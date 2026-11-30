@@ -1,0 +1,87 @@
+# Feuille de route : schémas, validation et moteurs de sérialisation
+
+Index des specs qui découlent de la comparaison NTConfig / BoostedYAML / fork night-config.
+Chaque spec vit dans le dépôt dont elle modifie le code. Ce document ne contient aucune exigence :
+il relie les specs, fixe l'ordre et le périmètre commun.
+
+## Specs
+
+| Id | Spec | Dépôt | Contenu | Dépend de |
+|---|---|---|---|---|
+| — | Clés inconnues conservées au save | NTConfig | Correctif, hors spec-kit (voir ci-dessous) | — |
+| A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Modèle de schéma, écriture draft-07 / 2020-12, validateur générique, **format du rapport**, API Kotlin | — |
+| B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schéma pour l'éditeur (YAML d'abord), référence de schéma au save, schémas par version | A, correctif |
+| C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Rapport avec chemin et raison, contraintes déclaratives, mode strict, récepteur d'avertissements | A, B, correctif |
+| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Point d'extension du moteur de conversion, sûreté YAML, reprise records / TOML 1.1, registre de synchro | — |
+| E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Moteurs Gson puis Jackson | D (US1), idéalement B et C |
+
+Les liens relatifs supposent les trois dépôts côte à côte dans le même dossier parent.
+
+## Branches
+
+- NTConfig : tout part de `dev`. La branche `feature/migration-from-files` est un POC (fichiers de
+  migration `ntconfig-migration/v1`), conservé en local comme référence ; aucune spec n'en dépend.
+- night-config : tout part de `dev` (10 commits d'avance sur `main`, dont de nouveaux types dans la
+  conversion).
+- NTSchema : `main` (pas de branche `dev`).
+
+## Ordre
+
+1. **Correctif clés inconnues**, tout de suite.
+2. **A** et **D** en parallèle : ils ne dépendent de rien et ne se croisent pas.
+3. **B**, puis **C** (C exporte ses contraintes dans le schéma de B).
+4. **E**.
+
+## Contrat partagé
+
+Le modèle de schéma et le format du rapport de validation (anomalie : chemin, catégorie, gravité,
+attendu, trouvé, message) sont définis **uniquement** dans la spec A. B et C y renvoient. Toute
+évolution du contrat passe par une modification de la spec A.
+
+## Correctif hors spec-kit : clés inconnues perdues au save
+
+Aujourd'hui, `save(Path, T)` construit une configuration vide puis y sérialise le POJO : toute clé du
+fichier absente du modèle disparaît. C'est un bug avec un critère de test clair, il ne justifie pas
+une spec.
+
+- Branche `fix/preserve-unknown-keys` depuis `dev`.
+- Test d'abord : une clé inconnue (racine, imbriquée, dans un élément de liste) survit à
+  chargement → `migrateAndLoad` → save.
+- Une clé supprimée explicitement par une migration ne réapparaît pas.
+- Sans fichier existant, le comportement est inchangé.
+
+## Choix techniques déjà tranchés
+
+- **NTSchema : cœur en Java, API Kotlin dans un module séparé.** Un cœur Kotlin imposerait
+  `kotlin-stdlib` à l'exécution (le build déclare la stdlib en `compileOnly`, donc la dépendance serait
+  cachée chez le consommateur), ce qui contredit l'exigence « zéro dépendance ». Dans l'écosystème
+  Minecraft, la stdlib Kotlin n'est pas garantie (Fabric passe par `fabric-language-kotlin`). Le cœur
+  de NTConfig est aussi en Java.
+- **Dialecte par défaut draft-07**, 2020-12 en option : le service JSON intégré à VS Code ne gère pas
+  correctement 2020-12, yaml-language-server gère les deux.
+- **Pas de `required`, pas de `const` sur la version** dans les schémas : une clé absente est complétée
+  par défaut, un fichier en ancienne version est valide.
+- **Clés inconnues : toujours conservées**, jamais supprimées implicitement. Signalées en avertissement,
+  en erreur en mode strict.
+- **Validation toujours active, mode strict désactivé par défaut** (global, modifiable par chargement).
+  Les conversions implicites (décimal entier → entier, perte de précision vers double) sont des
+  avertissements, des erreurs en mode strict.
+- **Avertissements via un récepteur** enregistré sur l'instance NTConfig ; par défaut le journal du JDK.
+- **Bornes de type** : chaque champ numérique est borné par la capacité de son type Java, dans le schéma
+  comme à la validation.
+- **`deprecated`** : `deprecationMessage` (extension VS Code) en draft-07.
+- **NTConfig : Kotlin seulement dans des modules dédiés.** Convention `ntconfig-build` (Java) et
+  `ntconfig-kotlin` ; les extensions `registerJson()`/`registerToml()`/`registerYaml()` passent dans
+  `modules/kotlin` (artefact `ntconfig-kotlin`, mêmes packages). Changement cassant assumé en 0.x.
+- **Gson avant Jackson.**
+
+## Hors périmètre commun
+
+- Améliorer ou exposer `ConfigSpec` de night-config (modèle en double, code d'origine).
+- Lire ou interpréter un JSON Schema tiers ; langage dédié de description de schéma.
+- Reconstruire les schémas historiques à partir des migrations.
+- Polymorphisme (types discriminés).
+- Plugin Gradle ou processeur d'annotations pour générer les schémas.
+- Numéros de ligne dans les rapports (night-config n'expose pas de positions).
+- HOCON.
+- Revenir aux noms de paquets d'origine du fork, ou changer sa numérotation de version (décisions séparées).
