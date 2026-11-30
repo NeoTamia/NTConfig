@@ -94,7 +94,7 @@ Les mêmes bénéfices sont disponibles, au mieux, pour les configurations JSON 
 **Génération**
 
 - **FR-001**: NTConfig DOIT produire, à partir d'un modèle de configuration et de son instance par défaut, un modèle de schéma NTSchema décrivant chaque clé avec son nom tel qu'écrit dans le fichier, son type, sa valeur par défaut et sa description issue des commentaires.
-- **FR-002**: La génération DOIT couvrir : textes, entiers, décimaux, nombres de précision arbitraire, booléens, énumérations, dates, heures, dates-heures, instants, chemins et adresses (décrits comme textes avec leur format), sections imbriquées (classes et records), listes, ensembles, tableaux, dictionnaires à clés textuelles, et types convertis par un adaptateur.
+- **FR-002**: La génération DOIT couvrir : textes, entiers, décimaux, nombres de précision arbitraire, booléens, énumérations, dates et instants (formats standard de NTSchema), dates-heures et heures sans décalage horaire (formats « date-heure locale » et « heure locale » de NTSchema), chemins et adresses (décrits comme textes avec leur format), sections imbriquées (classes et records), listes, ensembles, tableaux, dictionnaires à clés textuelles, et types convertis par un adaptateur.
 - **FR-003**: Les sections correspondant à des objets du modèle DOIVENT être fermées (clés inconnues signalées par l'éditeur).
 - **FR-004**: L'absence de valeur DOIT être acceptée uniquement pour les champs qui l'acceptent ; aucun champ NE DOIT être marqué obligatoire.
 - **FR-005**: Le champ de version NE DOIT PAS être contraint à une valeur fixe.

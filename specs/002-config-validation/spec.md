@@ -10,7 +10,7 @@
 
 ## Dépendances
 
-- **NTSchema `001-schema-model-validation`** : format du rapport (anomalie, catégories, gravité, chemin) et validateur de données génériques. Cette spec réutilise ce format tel quel et y ajoute les anomalies propres à NTConfig.
+- **NTSchema `001-schema-model-validation`** : format du rapport (anomalie, catégories, gravité, chemin) et validateur de données génériques. Cette spec réutilise ce format tel quel : chemins en JSONPath RFC 9535 (`$.servers[2].port`), catégories identifiées par un code texte stable, gravité par défaut alignée sur JSON Schema et remplaçable par catégorie via les options de validation. NTConfig y ajoute ses propres catégories, préfixées `ntconfig:`.
 - **NTConfig `001-editor-schema`** : traduction du modèle de configuration en modèle de schéma ; les contraintes déclarées ici y sont exportées.
 - **Correctif « clés inconnues conservées au save »** (hors spec-kit) : cette spec suppose que le save ne perd plus de clés.
 
@@ -44,7 +44,7 @@ Quand le fichier de configuration est invalide, l'administrateur reçoit un rapp
 
 **Acceptance Scenarios**:
 
-1. **Given** un fichier où `servers[2].port` vaut `"abc"`, **When** la configuration est validée, **Then** le rapport contient une erreur « type incorrect » au chemin `servers[2].port`, attendu « entier », trouvé `"abc"`.
+1. **Given** un fichier où `servers[2].port` vaut `"abc"`, **When** la configuration est validée, **Then** le rapport contient une erreur « type incorrect » au chemin `$.servers[2].port`, attendu « entier », trouvé `"abc"`.
 2. **Given** un fichier comportant trois erreurs indépendantes, **When** il est validé, **Then** le rapport contient les trois.
 3. **Given** un fichier valide, **When** il est validé, **Then** le rapport est vide et indique un succès.
 4. **Given** une valeur d'énumération inconnue, **When** le fichier est validé, **Then** le rapport liste les valeurs autorisées.
@@ -144,7 +144,7 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 - **FR-011**: Un entier dont la conversion vers un décimal perd de la précision DOIT produire une anomalie « perte de précision ».
 - **FR-013**: Un texte converti en nombre (nombres de précision arbitraire) DOIT produire une anomalie « nombre attendu, texte trouvé ».
 - **FR-014**: Un texte mal formé pour une date, une heure, un instant ou un autre type lu depuis du texte DOIT produire une erreur « format invalide » indiquant le format attendu.
-- **FR-012**: Ces anomalies DOIVENT être des avertissements en mode normal et des erreurs en mode strict.
+- **FR-012**: Ces anomalies DOIVENT être des avertissements en mode normal et des erreurs en mode strict. « Entier attendu, décimal trouvé » est une catégorie NTSchema, avertissement par défaut, que NTConfig passe en erreur en mode strict ; « perte de précision » et « nombre attendu, texte trouvé » sont des catégories NTConfig (`ntconfig:precision-loss`, `ntconfig:text-as-number`).
 
 **Avertissements**
 
@@ -162,13 +162,14 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 **Mode strict et clés inconnues**
 
 - **FR-040**: Le mode strict DOIT être désactivé par défaut, activable globalement sur l'instance NTConfig et modifiable pour un chargement donné.
-- **FR-041**: Les clés inconnues DOIVENT produire une anomalie « clé inconnue » : avertissement en mode normal, erreur en mode strict.
+- **FR-041**: Les clés inconnues DOIVENT produire l'anomalie « clé inconnue » de NTSchema (erreur par défaut) : en mode normal, NTConfig la passe en avertissement via les options de validation ; en mode strict, elle reste une erreur.
+- **FR-044**: Les anomalies propres à NTConfig DOIVENT utiliser des catégories NTSchema préfixées `ntconfig:` (au minimum : perte de précision, nombre attendu/texte trouvé, assertion échouée, erreur d'adaptateur), au code stable et documenté.
 - **FR-042**: Aucun mode NE DOIT supprimer une clé ; la suppression passe uniquement par une migration explicite.
 - **FR-043**: Le message d'une clé inconnue DOIT suggérer la clé connue la plus proche lorsqu'elle est suffisamment proche.
 
 ### Key Entities
 
-- **Rapport de validation** : défini par NTSchema ; enrichi ici des anomalies d'assertion, d'adaptateur, de conversion implicite et de clé inconnue.
+- **Rapport de validation** : défini par NTSchema (chemins JSONPath, catégories ouvertes, gravités par défaut remplaçables) ; enrichi ici des catégories `ntconfig:` (assertion, adaptateur, conversions implicites).
 - **Contrainte** : règle déclarée sur un champ, vérifiée et exportée.
 - **Mode strict** : réglage global, modifiable par chargement, qui transforme les avertissements en erreurs.
 - **Récepteur d'avertissements** : enregistré sur l'instance NTConfig ; par défaut, le journal standard de la plateforme.
@@ -194,7 +195,7 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 ### Hors périmètre
 
 - Suppression automatique des clés inconnues.
-- Réglage du mode par catégorie d'anomalie (le récepteur peut filtrer lui-même).
+- Réglage public de la gravité par catégorie côté NTConfig : NTConfig utilise en interne l'option de NTSchema pour le mode strict ; le récepteur peut filtrer lui-même.
 - Contraintes conditionnelles entre champs (« si A alors B ») dans cette version.
 - Numéros de ligne.
 - Validation via la spécification de configuration (`ConfigSpec`) de night-config.
