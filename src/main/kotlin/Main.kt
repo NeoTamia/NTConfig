@@ -145,7 +145,7 @@ fun main() {
     ntconfig.save("saveable.yaml", saveableConf)
     ntconfig.load("saveable.yaml", saveableConf)
 
-    ntconfig.registerMigrationSteps(ServerConfig::class.java, ServerWrapStep())
+//    ntconfig.registerMigrationSteps(ServerConfig::class.java, ServerWrapStep())
     ntconfig.registerMigrationSteps(
         ServerConfig::class.java,
         ConfigMigrationStep("1", "2") { config ->
