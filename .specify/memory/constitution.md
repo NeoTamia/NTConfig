@@ -60,7 +60,7 @@ les chargeurs à modules (NeoForge, JPMS) refusent les packages partagés entre 
 - Java 21 via les toolchains Gradle ; projet Gradle multi-module (`modules/`), logique de build dans
   `buildSrc` (plugins de convention `ntconfig-build`, `ntconfig-kotlin`,
   `ntconfig-kotlin-tests` et `ntconfig-publish`).
-- Spotless est obligatoire et NE DOIT PAS être contourné : Palantir Java Format, Cleanthat, ktlint
+- Spotless est obligatoire et NE DOIT PAS être contourné : Cleanthat, suppression des imports inutilisés et formatage des annotations pour Java, ktlint
   pour Kotlin. `./gradlew spotlessApply` après chaque modification.
 - Fins de ligne LF ; variables `final` partout où c'est possible ; Javadoc sur toute API publique.
 - Références entre modules par les accesseurs de projet typés.
