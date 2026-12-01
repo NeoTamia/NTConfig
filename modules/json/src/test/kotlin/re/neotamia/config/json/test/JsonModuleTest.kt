@@ -5,8 +5,11 @@ import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
 import re.neotamia.config.format.FormatModules
 import re.neotamia.config.json.registerJson
+import re.neotamia.nightconfig.core.ConfigFormat
+import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.test.assertContains
 import kotlin.test.assertTrue
 
 class JsonModuleTest {
@@ -41,5 +44,34 @@ class JsonModuleTest {
 
         assertTrue(Files.exists(path))
         assertTrue(Files.readString(path).contains("name"))
+    }
+
+    @Test
+    fun `service loader finds json format when the context class loader cannot see it`() {
+        // Plugin loaders (Paper, Bukkit) run plugin code with a context class loader that does not
+        // see the plugin's own JAR: discovery must not depend on it.
+        val thread = Thread.currentThread()
+        val previous = thread.contextClassLoader
+        thread.contextClassLoader = URLClassLoader(arrayOf(), ClassLoader.getPlatformClassLoader())
+        try {
+            // The format registry also feeds night-config's global FormatDetector, which other tests
+            // have already filled: observe the registrations themselves rather than a save.
+            val registered = mutableListOf<String>()
+            val ntConfig =
+                object : NTConfig() {
+                    override fun registerFormat(
+                        form: ConfigFormat<*>,
+                        vararg extensions: String,
+                    ) {
+                        registered += extensions
+                        super.registerFormat(form, *extensions)
+                    }
+                }
+            FormatModules.registerAvailable(ntConfig)
+
+            assertContains(registered, "json")
+        } finally {
+            thread.contextClassLoader = previous
+        }
     }
 }
