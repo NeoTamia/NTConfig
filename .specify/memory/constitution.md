@@ -23,15 +23,21 @@ pour laquelle `ConfigSpec` de night-config n'est pas utilisé.
 **Rationale** : les fichiers de configuration sont édités à la main par des administrateurs qui n'ont
 souvent pas d'autre retour que la console.
 
-### III. Java d'abord, Kotlin isolé
+### III. Java d'abord, Kotlin facultatif
 
-- Les modules principaux (core et formats) DOIVENT être écrits en Java et n'exposer qu'une API Java.
-- Le code Kotlin de production DOIT vivre dans des modules dédiés (`modules/kotlin`), appliquant le
-  plugin de convention `ntconfig-kotlin`.
-- La bibliothèque standard Kotlin NE DOIT jamais être une dépendance d'exécution d'un module
-  non-Kotlin. Les tests peuvent être écrits en Kotlin.
+- Les modules principaux (core et formats) DOIVENT être écrits en Java et toute leur fonctionnalité
+  DOIT être accessible depuis Java.
+- Un module Java PEUT contenir du Kotlin de production uniquement sous forme d'extensions
+  facultatives destinées aux projets Kotlin ; aucune fonctionnalité NE DOIT n'être accessible que
+  par elles. Ces modules appliquent le plugin de convention `ntconfig-kotlin`.
+- La bibliothèque standard Kotlin NE DOIT jamais apparaître dans le POM ni dans les dépendances
+  d'exécution publiées d'un module : elle est en `compileOnly`, fournie par le projet Kotlin
+  consommateur. Un module dont seuls les tests sont en Kotlin applique `ntconfig-kotlin-tests`, qui
+  interdit le Kotlin dans `src/main`.
+- Deux JAR publiés NE DOIVENT jamais contenir le même package.
 
-**Rationale** : dans l'écosystème Minecraft, la stdlib Kotlin n'est pas garantie à l'exécution.
+**Rationale** : dans l'écosystème Minecraft, la stdlib Kotlin n'est pas garantie à l'exécution, et
+les chargeurs à modules (NeoForge, JPMS) refusent les packages partagés entre JAR.
 
 ### IV. Dépendances minimales et optionnelles
 
@@ -40,6 +46,8 @@ souvent pas d'autre retour que la console.
   bibliothèque intégrée en `compileOnly` lorsque l'environnement la fournit.
 - Un projet qui n'utilise pas une intégration NE DOIT PAS en hériter transitivement.
 - Les modules de bibliothèque NE DOIVENT PAS publier de fat JAR.
+- La publication est opt-in : un module est publié si et seulement s'il applique le plugin de
+  convention `ntconfig-publish`. Une tâche de publication sans aucun module publiable DOIT échouer.
 
 ### V. Tests d'abord (NON NÉGOCIABLE)
 
@@ -79,4 +87,4 @@ SemVer (MAJOR : principe retiré ou redéfini de façon incompatible ; MINOR : p
 ajouté, ou règle notablement étendue ; PATCH : clarification). `AGENTS.md` donne les consignes
 d'exécution au quotidien et DOIT rester cohérent avec cette constitution.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01

@@ -70,10 +70,14 @@ une spec.
 - **Bornes de type** : chaque champ numérique est borné par la capacité de son type Java, dans le schéma
   comme à la validation.
 - **`deprecated`** : `deprecationMessage` (extension VS Code) en draft-07.
-- **NTConfig : Kotlin seulement dans des modules dédiés.** Convention `ntconfig-build` (Java) et
-  `ntconfig-kotlin` ; les extensions `registerJson()`/`registerToml()`/`registerYaml()` passent dans
-  `modules/kotlin` (artefact `ntconfig-kotlin`, mêmes packages). Changement cassant assumé en 0.x.
-- **Gson avant Jackson.**
+- **NTConfig : Java d'abord, Kotlin facultatif.** Les extensions `registerJson()`/`registerToml()`/
+  `registerYaml()` restent dans le `src/main/kotlin` de leur module de format, stdlib en `compileOnly`
+  (aucun package partagé entre JAR, pas de changement cassant). Plugins de convention explicites :
+  `ntconfig-build` (Java), `ntconfig-kotlin` (extensions facultatives), `ntconfig-kotlin-tests`
+  (Kotlin en test seulement, contrôle sur `check`), `ntconfig-publish` (publication opt-in).
+- **Pas de fat JAR pour les bibliothèques** (Shadow retiré). Publication opt-in par plugin ; une tâche
+  `publish` sans module publiable échoue au lieu de réussir à vide. Même règle dans java-template,
+  kotlin-template et plugin-template (où seul le JAR du plugin, relocalisé, est shadé).
 
 ## Hors périmètre commun
 
