@@ -1,8 +1,7 @@
 plugins {
-    id("ntconfig-build")
+    id("ntconfig-kotlin-tests")
+    id("ntconfig-publish")
 }
-
-extra["publish"] = true
 
 dependencies {
     api(libs.nightConfigCore)
