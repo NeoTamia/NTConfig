@@ -12,7 +12,7 @@
 
 - **NTSchema `001-schema-model-validation`** : format du rapport (anomalie, catégories, gravité, chemin) et validateur de données génériques. Cette spec réutilise ce format tel quel : chemins en JSONPath RFC 9535 (`$.servers[2].port`), catégories identifiées par un code texte stable, gravité par défaut alignée sur JSON Schema et remplaçable par catégorie via les options de validation. NTConfig y ajoute ses propres catégories, préfixées `ntconfig:`.
 - **NTConfig `001-editor-schema`** : traduction du modèle de configuration en modèle de schéma ; les contraintes déclarées ici y sont exportées.
-- **Correctif « clés inconnues conservées au save »** (hors spec-kit) : cette spec suppose que le save ne perd plus de clés.
+- **Correctif « clés inconnues signalées, backup, commentaires conservés »** (hors spec-kit) : cette spec remplace sa détection provisoire des clés inconnues par le rapport de validation.
 
 ## Comportement actuel (référence)
 
@@ -101,7 +101,7 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 
 **Acceptance Scenarios**:
 
-1. **Given** le mode normal (défaut), **When** le fichier contient une clé inconnue, **Then** le chargement réussit, la clé est conservée au save et un avertissement « clé inconnue » est transmis au récepteur.
+1. **Given** le mode normal (défaut), **When** le fichier contient une clé inconnue, **Then** le chargement réussit, un avertissement « clé inconnue » est transmis au récepteur, et la clé est retirée au save après un backup du fichier.
 2. **Given** le mode strict, **When** le fichier contient des clés inconnues ou des conversions implicites, **Then** le chargement échoue avec un rapport listant chacune en erreur.
 3. **Given** le mode strict activé globalement, **When** un chargement précis demande le mode normal, **Then** ce chargement s'exécute en mode normal (et inversement).
 4. **Given** une clé inconnue dans un élément de liste, **When** elle est signalée, **Then** son chemin inclut l'index.
@@ -164,7 +164,7 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 - **FR-040**: Le mode strict DOIT être désactivé par défaut, activable globalement sur l'instance NTConfig et modifiable pour un chargement donné.
 - **FR-041**: Les clés inconnues DOIVENT produire l'anomalie « clé inconnue » de NTSchema (erreur par défaut) : en mode normal, NTConfig la passe en avertissement via les options de validation ; en mode strict, elle reste une erreur.
 - **FR-044**: Les anomalies propres à NTConfig DOIVENT utiliser des catégories NTSchema préfixées `ntconfig:` (au minimum : perte de précision, nombre attendu/texte trouvé, assertion échouée, erreur d'adaptateur), au code stable et documenté.
-- **FR-042**: Aucun mode NE DOIT supprimer une clé ; la suppression passe uniquement par une migration explicite.
+- **FR-042**: Aucune clé NE DOIT être retirée sans avoir été signalée et sans backup préalable du fichier ; en mode strict, rien n'est écrit.
 - **FR-043**: Le message d'une clé inconnue DOIT suggérer la clé connue la plus proche lorsqu'elle est suffisamment proche.
 
 ### Key Entities
@@ -194,7 +194,7 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 
 ### Hors périmètre
 
-- Suppression automatique des clés inconnues.
+- Conservation des clés inconnues dans le fichier (écartée, voir la feuille de route).
 - Réglage public de la gravité par catégorie côté NTConfig : NTConfig utilise en interne l'option de NTSchema pour le mode strict ; le récepteur peut filtrer lui-même.
 - Contraintes conditionnelles entre champs (« si A alors B ») dans cette version.
 - Numéros de ligne.

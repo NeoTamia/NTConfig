@@ -8,7 +8,7 @@ il relie les specs, fixe l'ordre et le périmètre commun.
 
 | Id | Spec | Dépôt | Contenu | Dépend de |
 |---|---|---|---|---|
-| — | Clés inconnues conservées au save | NTConfig | Correctif, hors spec-kit (voir ci-dessous) | — |
+| — | Clés inconnues signalées, backup, commentaires conservés | NTConfig | Correctif, hors spec-kit (voir ci-dessous) | — |
 | A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Modèle de schéma, écriture draft-07 / 2020-12, validateur générique, **format du rapport**, API Kotlin | — |
 | B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schéma pour l'éditeur (YAML d'abord), référence de schéma au save, schémas par version | A, correctif |
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Rapport avec chemin et raison, contraintes déclaratives, mode strict, récepteur d'avertissements | A, B, correctif |
@@ -38,16 +38,22 @@ Le modèle de schéma et le format du rapport de validation (anomalie : chemin, 
 attendu, trouvé, message) sont définis **uniquement** dans la spec A. B et C y renvoient. Toute
 évolution du contrat passe par une modification de la spec A.
 
-## Correctif hors spec-kit : clés inconnues perdues au save
+## Correctif hors spec-kit : clés inconnues et commentaires perdus au save
 
 Aujourd'hui, `save(Path, T)` construit une configuration vide puis y sérialise le POJO : toute clé du
-fichier absente du modèle disparaît. C'est un bug avec un critère de test clair, il ne justifie pas
-une spec.
+fichier absente du modèle disparaît sans un mot, et tous les commentaires écrits par l'utilisateur
+aussi. C'est un bug avec un critère de test clair, il ne justifie pas une spec.
 
-- Branche `fix/preserve-unknown-keys` depuis `dev`.
-- Test d'abord : une clé inconnue (racine, imbriquée, dans un élément de liste) survit à
-  chargement → `migrateAndLoad` → save.
-- Une clé supprimée explicitement par une migration ne réapparaît pas.
+- Branche `fix/unknown-keys-warn-backup` depuis `dev`. La première approche, qui conservait les clés
+  inconnues dans le fichier (`fix/preserve-unknown-keys`), est abandonnée : trop de code fragile, et
+  les clés dans les listes restaient perdues.
+- Clés inconnues : détectées après toute la chaîne de migrations (chemin JSONPath, index de liste
+  inclus), signalées, puis retirées après un backup du fichier. En mode strict : erreur, rien n'est
+  écrit.
+- Backups : noms avec date et hash du contenu, plus aucun écrasement.
+- Commentaires : ceux du fichier sont repris au save et à la migration ; le commentaire du fichier
+  l'emporte sur `@Comment`, une migration peut le réinitialiser (`resetComment`). Les commentaires
+  de fin de ligne ne sont pas lus par le parseur YAML : limite documentée.
 - Sans fichier existant, le comportement est inchangé.
 
 ## Choix techniques déjà tranchés
@@ -61,8 +67,9 @@ une spec.
   correctement 2020-12, yaml-language-server gère les deux.
 - **Pas de `required`, pas de `const` sur la version** dans les schémas : une clé absente est complétée
   par défaut, un fichier en ancienne version est valide.
-- **Clés inconnues : toujours conservées**, jamais supprimées implicitement. Signalées en avertissement,
-  en erreur en mode strict.
+- **Clés inconnues : signalées puis retirées après backup**, jamais en silence. Avertissement en mode
+  normal, erreur sans écriture en mode strict. Les conserver dans le fichier a été écarté (code
+  fragile, listes non couvertes).
 - **Validation toujours active, mode strict désactivé par défaut** (global, modifiable par chargement).
   Les conversions implicites (décimal entier → entier, perte de précision vers double) sont des
   avertissements, des erreurs en mode strict.

@@ -14,8 +14,12 @@ pour laquelle `ConfigSpec` de night-config n'est pas utilisé.
 
 ### II. Aucune perte de données, aucun comportement silencieux
 
-- Une sauvegarde NE DOIT jamais supprimer une donnée que le modèle ne connaît pas ; la suppression
-  passe uniquement par une migration explicite.
+- Une sauvegarde NE DOIT jamais retirer une donnée en silence. Une clé que le modèle ne connaît pas
+  DOIT être signalée avec son chemin complet avant d'être retirée, et le fichier DOIT être copié dans
+  un backup avant toute écriture qui la retire. En mode strict, rien n'est écrit.
+- Les commentaires écrits par l'utilisateur au-dessus d'une clé DOIVENT survivre à une sauvegarde et
+  à une migration. Le commentaire du fichier l'emporte sur celui du modèle, sauf réinitialisation
+  explicite par une migration.
 - Toute conversion implicite, clé inconnue ou valeur refusée DOIT être signalée, avec le chemin
   complet de la valeur (index de liste inclus), ce qui était attendu et ce qui a été trouvé.
 - Une erreur NE DOIT PAS être masquée par une autre : un rapport liste toutes les anomalies.
@@ -88,4 +92,4 @@ SemVer (MAJOR : principe retiré ou redéfini de façon incompatible ; MINOR : p
 ajouté, ou règle notablement étendue ; PATCH : clarification). `AGENTS.md` donne les consignes
 d'exécution au quotidien et DOIT rester cohérent avec cette constitution.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 2.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-03

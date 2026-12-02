@@ -11,7 +11,7 @@
 ## Dépendances
 
 - **NTSchema `001-schema-model-validation`** : modèle de schéma, dialectes et écriture. Cette spec traduit le modèle de configuration NTConfig vers ce modèle ; elle ne redéfinit ni les types de formes ni les dialectes.
-- **Correctif « clés inconnues conservées au save »** (hors spec-kit, voir la feuille de route) : à livrer avant, pour que la référence de schéma réécrite au save ne s'accompagne pas d'une perte de clés.
+- **Correctif « clés inconnues signalées, backup, commentaires conservés »** (hors spec-kit, voir la feuille de route) : à livrer avant, pour que la référence de schéma réécrite au save ne fasse perdre ni clé sans avertissement ni commentaire de l'utilisateur.
 
 ## Acteurs
 
