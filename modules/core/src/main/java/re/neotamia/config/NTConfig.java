@@ -12,24 +12,38 @@ import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
 import re.neotamia.config.saveable.Saveable;
 import re.neotamia.config.saveable.SaveableCommented;
+import re.neotamia.nightconfig.core.CommentedConfig;
 import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.ConfigFormat;
+import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
+import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.file.CommentedFileConfig;
 import re.neotamia.nightconfig.core.file.FileConfig;
 import re.neotamia.nightconfig.core.serde.*;
 
+import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Main entry point for reading, writing, and migrating configuration files.
  */
 public class NTConfig {
+    private static final System.Logger LOGGER = System.getLogger("re.neotamia.config");
+    private static final UnknownKeyHandler LOGGING_UNKNOWN_KEY_HANDLER = NTConfig::logUnknownKeys;
+    private static final String UNKNOWN_KEYS_BACKUP_SUFFIX = "unknown-keys";
+    private static final String UNREADABLE_BACKUP_SUFFIX = "unreadable";
+
     private final FormatRegistry formatRegistry = new FormatRegistry();
     private final SerdeContext serdeContext;
     private final ConfigTreeMerger configTreeMerger = new ConfigTreeMerger();
     private ConfigMigrationManager migrationManager = new ConfigMigrationManager();
     private @NotNull NamingStrategy namingStrategy;
+    private volatile UnknownKeyHandler unknownKeyHandler = LOGGING_UNKNOWN_KEY_HANDLER;
+    private volatile boolean strictUnknownKeys;
 
     /**
      * Constructs an NTConfig instance with standard object serializer and deserializer.
@@ -88,6 +102,10 @@ public class NTConfig {
      * Serializes the provided configuration object and saves it to a file at the specified path.
      * This method creates a file configuration for the given path, serializes the fields of
      * the provided configuration object into it, and then saves the configuration to the file.
+     * <p>
+     * When the file already exists, its unknown keys are reported and dropped (see
+     * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
+     * the written file.
      *
      * @param <T>    the type of the configuration object
      * @param path   the path to the configuration file; must not be null
@@ -96,14 +114,17 @@ public class NTConfig {
      * @throws RuntimeException if any errors occur during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull Path path, @NotNull T config) throws RuntimeException {
-        FileConfig fileConfig = FileConfig.builder(path).sync().build();
-        return save(fileConfig, config);
+        return save(path, config, null, null).fileConfig();
     }
 
     /**
      * Serializes the provided configuration object and saves it to the specified file configuration.
      * This method serializes the fields of the given configuration object into the provided
      * file configuration and then saves the configuration to the file.
+     * <p>
+     * When the target file already exists, its unknown keys are reported and dropped (see
+     * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
+     * the written file.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to save to; must not be null
@@ -112,38 +133,164 @@ public class NTConfig {
      * @throws RuntimeException if any errors occur during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config) throws RuntimeException {
-        if (fileConfig instanceof CommentedFileConfig commentedFileConfig) {
-            ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
-            if (header != null && !header.value().isEmpty())
-                commentedFileConfig.setHeaderComment(header.value());
-        }
+        return save(fileConfig, config, null, null).fileConfig();
+    }
 
-        saveToConfig(fileConfig, config);
-
-        fileConfig.save();
-        return fileConfig;
+    private <T> @NotNull SaveOutcome save(@NotNull Path path, @NotNull T config, @Nullable Config existingTree,
+                                          @Nullable Path existingBackup) throws RuntimeException {
+        return save(FileConfig.builder(path).sync().build(), config, existingTree, existingBackup);
     }
 
     /**
-     * Saves the provided configuration object to the specified file configuration. The saving behavior
-     * depends on the type of the configuration object and the file configuration.
+     * Writes {@code config} to {@code fileConfig} in five steps: read the existing file, render the
+     * model in memory, detect the unknown keys (and apply the strict mode), back the file up, then
+     * copy the rendered tree into {@code fileConfig} and write it.
+     * <p>
+     * Nothing touches {@code fileConfig} before the strict check, so a rejected write leaves the
+     * caller's configuration untouched.
      *
-     * @param fileConfig the file configuration to which the data will be saved; must not be null
-     * @param config the configuration object to be saved; must not be null
-     * @param <T> the type of the configuration object
+     * @param fileConfig     the file configuration to write to
+     * @param config         the configuration object to serialize
+     * @param existingTree   the tree to compare with, typically the file content already loaded and
+     *                       migrated; when null the file on disk is read, when the file does not
+     *                       exist no comparison happens
+     * @param existingBackup a backup that already covers this write, if any
+     * @param <T>            the configuration type
+     * @return the written file configuration, the unknown keys and the backup covering them
      */
-    private <T> void saveToConfig(@NotNull FileConfig fileConfig, @NotNull T config) throws NTConfigException {
-        fileConfig.setSerdeContext(this.serdeContext);
-        if (config instanceof SaveableCommented saveableCommented && fileConfig instanceof CommentedFileConfig commentedFileConfig)
-            saveableCommented.save(commentedFileConfig);
-        else if (config instanceof Saveable saveable)
-            saveable.save(fileConfig);
-        else {
+    private <T> @NotNull SaveOutcome save(@NotNull FileConfig fileConfig, @NotNull T config, @Nullable Config existingTree,
+                                          @Nullable Path existingBackup) throws RuntimeException {
+        Path path = fileConfig.getNioPath();
+        FileConfig parsedFile = null;
+        Config fileTree = existingTree;
+        RuntimeException parseError = null;
+        if (fileTree == null && Files.exists(path)) {
             try {
-                this.serdeContext.getSerializer().serializeFields(config, fileConfig);
-            } catch (SerdeException e) {
-                throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("serialize", config.getClass().getName(), e), e);
+                parsedFile = FileConfig.builder(path, fileConfig.configFormat()).sync().build();
+                parsedFile.load();
+                fileTree = parsedFile;
+            } catch (RuntimeException e) {
+                parseError = e;
+                if (parsedFile != null) {
+                    parsedFile.close();
+                    parsedFile = null;
+                }
             }
+        }
+
+        try {
+            Config rendered = renderModel(path, fileConfig.configFormat(), config);
+            try {
+                List<String> unknownKeys = List.of();
+                Path backupPath = existingBackup;
+                if (fileTree != null) {
+                    unknownKeys = UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey(config), config, namingStrategy);
+                    if (!unknownKeys.isEmpty()) {
+                        if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
+                        if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
+                        unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
+                    }
+                } else if (parseError != null) {
+                    if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
+                    if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
+                    LOGGER.log(System.Logger.Level.WARNING, describeUnreadableFile(path, parseError, backupPath));
+                }
+
+                fileConfig.setSerdeContext(this.serdeContext);
+                writeTree(rendered, fileConfig, fileTree);
+                fileConfig.save();
+                return new SaveOutcome(fileConfig, unknownKeys, backupPath);
+            } finally {
+                closeQuietly(rendered);
+            }
+        } finally {
+            if (parsedFile != null) parsedFile.close();
+        }
+    }
+
+    /**
+     * Renders the model without touching the disk, so that the comparison and the strict check
+     * happen before anything is written.
+     *
+     * @param path   the target path, used by objects that own their file configuration
+     * @param format the target format
+     * @param config the configuration object to render
+     * @param <T>    the configuration type
+     * @return the rendered tree, in memory
+     */
+    private <T> @NotNull Config renderModel(@NotNull Path path, @NotNull ConfigFormat<?> format, @NotNull T config) {
+        Config rendered = config instanceof Saveable || config instanceof SaveableCommented
+                ? FileConfig.builder(path, format).sync().build()
+                : CommentedConfig.inMemory();
+        writeModel(rendered, config);
+
+        if (rendered instanceof CommentedConfig commentedConfig) {
+            ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
+            if (header != null && !header.value().isEmpty()) commentedConfig.setHeaderComment(header.value());
+        }
+        return rendered;
+    }
+
+    /**
+     * Copies the rendered tree into the target configuration. Only the top level keys that the file
+     * had and the model does not produce are removed: the keys the caller set in memory are kept, and
+     * the values of the rendered tree replace the sections and the lists wholesale, so the unknown
+     * keys they contain disappear with them.
+     *
+     * @param source   the rendered tree
+     * @param target   the configuration to write
+     * @param fileTree the tree read from the existing file, may be null
+     */
+    private static void writeTree(@NotNull Config source, @NotNull Config target, @Nullable Config fileTree) {
+        if (target instanceof CommentedConfig commentedTarget) commentedTarget.removeHeaderComment();
+        if (fileTree != null) {
+            for (UnmodifiableConfig.Entry entry : fileTree.entrySet()) {
+                List<String> keyPath = Collections.singletonList(entry.getKey());
+                if (!source.contains(keyPath)) target.remove(keyPath);
+            }
+        }
+        for (UnmodifiableConfig.Entry entry : source.entrySet()) {
+            target.set(Collections.singletonList(entry.getKey()), entry.getRawValue());
+        }
+        if (source instanceof UnmodifiableCommentedConfig commentedSource && target instanceof CommentedConfig commentedTarget)
+            UserComments.copyAll(commentedSource, commentedTarget);
+    }
+
+    private static void closeQuietly(@NotNull Config rendered) {
+        if (rendered instanceof FileConfig scratch) scratch.close();
+    }
+
+    private @Nullable Path backup(@NotNull Path path, @NotNull String suffix, @NotNull String reason) {
+        try {
+            return migrationManager.getBackupManager().createBackup(path, suffix);
+        } catch (IOException e) {
+            throw new NTConfigException("Failed to back up " + path + " before " + reason, e);
+        }
+    }
+
+    /**
+     * Writes the model into the destination tree. {@link Saveable} objects receive the destination
+     * they asked for, everything else is serialized field by field.
+     *
+     * @param destination the tree to fill
+     * @param config      the configuration object to render
+     * @param <T>         the configuration type
+     * @throws NTConfigException if the serialization fails
+     */
+    private <T> void writeModel(@NotNull Config destination, @NotNull T config) throws NTConfigException {
+        destination.setSerdeContext(this.serdeContext);
+        if (config instanceof SaveableCommented saveableCommented && destination instanceof CommentedFileConfig commentedFileConfig) {
+            saveableCommented.save(commentedFileConfig);
+            return;
+        }
+        if (config instanceof Saveable saveable && destination instanceof FileConfig fileConfig) {
+            saveable.save(fileConfig);
+            return;
+        }
+        try {
+            this.serdeContext.getSerializer().serializeFields(config, destination);
+        } catch (SerdeException e) {
+            throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("serialize", config.getClass().getName(), e), e);
         }
     }
 
@@ -330,32 +477,44 @@ public class NTConfig {
         if (strategy == null) strategy = migrationManager.getDefaultMergeStrategy();
 
         FileConfig fileConfig = FileConfig.builder(path).sync().build();
-        fileConfig.load();
-        fileConfig.close();
+        try {
+            fileConfig.load();
 
-        var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy);
+            var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy);
 
-        Config templateConfig = Config.inMemory();
-        serializeToConfig(templateConfig, currentTemplate);
+            Config templateConfig = Config.inMemory();
+            serializeToConfig(templateConfig, currentTemplate);
 
-        Config mergedForLoad = strategy == MergeStrategy.OVERRIDE ? templateConfig : configTreeMerger.mergeWithDefaults(templateConfig, fileConfig);
+            Config mergedForLoad = strategy == MergeStrategy.OVERRIDE ? templateConfig : configTreeMerger.mergeWithDefaults(templateConfig, fileConfig);
 
-        T instance = newInstance(clazz);
-        loadFromMergedConfig(fileConfig, mergedForLoad, instance);
+            T instance = newInstance(clazz);
+            loadFromMergedConfig(fileConfig, mergedForLoad, instance);
 
-        boolean mergedMissing = false;
-        if (strategy == MergeStrategy.MERGE_MISSING_ONLY) {
-            var mergeResult = configTreeMerger.mergeMissingOnly(fileConfig, templateConfig);
-            mergedMissing = mergeResult.wasMerged();
+            boolean mergedMissing = false;
+            if (strategy == MergeStrategy.MERGE_MISSING_ONLY) {
+                var mergeResult = configTreeMerger.mergeMissingOnly(fileConfig, templateConfig);
+                mergedMissing = mergeResult.wasMerged();
+            }
+
+            boolean shouldSave = rawResult.wasMigrated() || mergedMissing || strategy == MergeStrategy.OVERRIDE;
+            List<String> unknownKeys = List.of();
+            Path backupPath = rawResult.backupPath();
+            if (shouldSave) {
+                // The migrated tree is what the file currently holds: unknown keys are detected on it,
+                // after the whole migration chain, so that renamed keys are not reported.
+                var saved = strategy == MergeStrategy.OVERRIDE
+                        ? save(path, currentTemplate, fileConfig, backupPath)
+                        : save(path, instance, fileConfig, backupPath);
+                saved.fileConfig().close();
+                unknownKeys = saved.unknownKeys();
+                if (backupPath == null) backupPath = saved.backupPath();
+            }
+
+            return new ConfigMigrationManager.MigrationResult<>(instance, shouldSave, rawResult.oldVersion(), rawResult.newVersion(),
+                    backupPath, unknownKeys);
+        } finally {
+            fileConfig.close();
         }
-
-        boolean shouldSave = rawResult.wasMigrated() || mergedMissing || strategy == MergeStrategy.OVERRIDE;
-        if (shouldSave) {
-            var saved = strategy == MergeStrategy.OVERRIDE ? save(path, currentTemplate) : save(path, instance);
-            saved.close();
-        }
-
-        return new ConfigMigrationManager.MigrationResult<>(instance, shouldSave, rawResult.oldVersion(), rawResult.newVersion(), rawResult.backupPath());
     }
 
     /**
@@ -385,9 +544,12 @@ public class NTConfig {
     public <T> ConfigMigrationManager.MigrationResult<T> loadAndUpdate(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate, MergeStrategy strategy) {
         ConfigMigrationManager.MigrationResult<T> result = migrateAndLoad(path, clazz, currentTemplate, strategy);
         // Always save to ensure a file is up to date (comments, formatting, etc.)
-        var fileConfig = save(path, result.config());
-        fileConfig.close();
-        return result;
+        var saved = save(path, result.config(), null, null);
+        saved.fileConfig().close();
+        Path backupPath = result.backupPath() != null ? result.backupPath() : saved.backupPath();
+        List<String> unknownKeys = result.unknownKeys().isEmpty() ? saved.unknownKeys() : result.unknownKeys();
+        return new ConfigMigrationManager.MigrationResult<>(result.config(), result.wasMigrated(), result.oldVersion(), result.newVersion(),
+                backupPath, unknownKeys);
     }
 
     /**
@@ -478,4 +640,92 @@ public class NTConfig {
             }
         }
     }
+
+    /**
+     * Returns the handler notified when a write drops unknown keys.
+     *
+     * @return the current handler; never null
+     */
+    public @NotNull UnknownKeyHandler getUnknownKeyHandler() {
+        return unknownKeyHandler;
+    }
+
+    /**
+     * Sets the handler notified when a write drops unknown keys.
+     * <p>
+     * The handler is called right before the file is written without the reported keys, with the
+     * path of the backup that still holds them. The default handler logs a warning with
+     * {@link System.Logger}, so a plugin can route the report to its own logger instead.
+     *
+     * @param unknownKeyHandler the handler to use, or null to restore the default logging handler
+     */
+    public void setUnknownKeyHandler(@Nullable UnknownKeyHandler unknownKeyHandler) {
+        this.unknownKeyHandler = unknownKeyHandler != null ? unknownKeyHandler : LOGGING_UNKNOWN_KEY_HANDLER;
+    }
+
+    /**
+     * Returns whether an unknown key aborts the write instead of being reported and dropped.
+     *
+     * @return true if strict mode is enabled
+     */
+    public boolean isStrictUnknownKeys() {
+        return strictUnknownKeys;
+    }
+
+    /**
+     * Sets whether an unknown key aborts the write instead of being reported and dropped.
+     * <p>
+     * In strict mode, a {@link NTConfigException} listing the unknown key paths is thrown and the
+     * file is left untouched. When the same operation also migrated the file, the backup taken by
+     * the migration is kept.
+     *
+     * @param strictUnknownKeys true to fail on unknown keys, false (the default) to warn and drop them
+     */
+    public void setStrictUnknownKeys(boolean strictUnknownKeys) {
+        this.strictUnknownKeys = strictUnknownKeys;
+    }
+
+    private static @Nullable String versionKey(@NotNull Object config) {
+        Field versionField = VersionUtils.findVersionField(config.getClass());
+        return versionField != null ? versionField.getName() : null;
+    }
+
+    private static void logUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
+        LOGGER.log(System.Logger.Level.WARNING, describeUnknownKeys(configPath, unknownPaths, backupPath));
+    }
+
+    static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
+        return "Unknown configuration key(s) removed from " + configPath + ": " + String.join(", ", unknownPaths)
+                + ". They will not be written back. "
+                + (backupPath != null
+                        ? "A backup of the original file is available at " + backupPath + "."
+                        : "Backups are disabled for this configuration: the removed values are lost.");
+    }
+
+    private static @NotNull String strictUnknownKeysMessage(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
+        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
+                + ". Strict mode is enabled, the file was left unchanged.";
+    }
+
+    static @NotNull String describeUnreadableFile(@NotNull Path configPath, @NotNull Exception error, @Nullable Path backupPath) {
+        return "The existing configuration file " + configPath + " cannot be parsed (" + rootMessage(error)
+                + "), it is overwritten and its content is lost. "
+                + (backupPath != null
+                        ? "A backup of the original file is available at " + backupPath + "."
+                        : "Backups are disabled for this configuration: the overwritten values are lost.");
+    }
+
+    private static @NotNull String strictUnreadableMessage(@NotNull Path configPath, @NotNull Exception error) {
+        return "The existing configuration file " + configPath + " cannot be parsed (" + rootMessage(error)
+                + "). Strict mode is enabled, the file was left unchanged.";
+    }
+
+    private static @NotNull String rootMessage(@NotNull Throwable error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        String message = root.getMessage();
+        return message != null ? message : root.getClass().getSimpleName();
+    }
+
+    private record SaveOutcome(@NotNull FileConfig fileConfig, @NotNull List<String> unknownKeys, @Nullable Path backupPath) {}
 }
