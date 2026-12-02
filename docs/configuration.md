@@ -1,0 +1,107 @@
+# Configuration
+
+## Unknown keys
+
+NTConfig never keeps a key it does not know. When a write target already exists and contains a key
+that the model does not produce (`prot: 8080` instead of `port: 8080`, a leftover from an old
+version, ...), the key is reported, the file is backed up, and then the file is written without it.
+
+Detection compares the tree read from the file with the tree the model renders, recursively through
+sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. The
+version key of the model is never reported.
+
+Lists of sections are not matched by position. The shape of a list is the union, at every depth, of
+the shapes of all its rendered elements: a key of a file element is unknown only when no rendered
+element has it. Reordering the list reports nothing, the elements the model removed are not unknown
+keys, and a section or a free key map that only some elements carry is not reported either. The
+reported path carries the index of the element in the file. A list that the model renders empty
+reports nothing at all: the removal was intentional.
+
+A key that the model declares is known, even when the render omits it: a field skipped by
+`@SerdeSkipSerializingIf` (`IS_EMPTY`, `IS_NULL`, ...) still names a key of the file. The key of a
+field follows the same rules as the serializer: `@SerdeConfig` wins, and a blank `@SerdeConfig` key
+keeps the raw field name, then `@SerdeKey`, then the naming strategy. The keys of the values of a map
+are known inside each entry of the map.
+
+Fields that serde ignores both when reading and when writing are not declared keys: a `transient`
+field (the default serializer honours the modifier) or a field skipped by `@SerdeSkip` with `ALWAYS`
+is never looked at, so a file key naming it is reported and dropped.
+
+A key declared but omitted by the render is known as a whole value: when it holds a section, that
+section is not explored, so a typo nested inside a skipped section is removed without a warning.
+
+```java
+ntConfig.setUnknownKeyHandler((configPath, unknownPaths, backupPath) -> {
+    for (String path : unknownPaths) logger.warning("Unknown key " + path + " in " + configPath);
+    if (backupPath == null) logger.warning("Backups are disabled, the values are lost");
+});
+```
+
+The default handler logs a warning with `System.Logger`, listing every path, stating that the keys
+will not be written back, and giving the backup path (or warning that the values are lost when
+backups are disabled). Set your own handler to route the report to your logger.
+
+The backup is created with the `BackupManager` configured on the `ConfigMigrationManager`, with the
+`unknown-keys` suffix. When the same operation already migrated the file, the migration backup is
+reused: a single backup covers the operation.
+
+`ntConfig.setStrictUnknownKeys(true)` turns the warning into a `NTConfigException` listing the paths
+and nothing is written: the file stays byte for byte identical and the caller's `FileConfig`, if
+any, is not touched. When the very same operation also ran a migration, the backup that the
+migration took before it detected the keys is kept: it is harmless and lets you inspect what was
+there.
+
+### Unreadable files
+
+A file that exists but cannot be parsed is the worst case for a save, so it is never overwritten
+silently: the file is backed up with the `unreadable` suffix and a warning gives the parsing error
+and the backup path. In strict mode a `NTConfigException` is thrown and nothing is written.
+
+## Backups
+
+Backups are named `<name>_<suffix?>_<date>_<hash><extension>` (`config_v1_2024-05-01_12-00-00_1a2b3c4d.yml`).
+The hash is the first 8 hexadecimal characters of the SHA-256 of the content, so two backups of
+different contents taken in the same second never collide. The name is reserved by creating the file
+exclusively, then the content is moved onto it from a complete temporary file: a backup is never
+overwritten, not even by a concurrent writer, and a failed write never leaves a truncated file under
+a backup name. When the file found at the name already holds the same content it is reused as is, and
+when it holds something else (hash collision, corrupted file, a directory) the backup goes to
+`<name>-1`, `<name>-2`, ...
+
+## Comments
+
+When a comments-capable format (YAML, TOML) is written over an existing file, the comments read from
+the file are reported on the same keys, and the header of the file replaces `@ConfigHeader`. The
+comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
+have no comment in the file, typically new keys.
+
+The header is the leading block of `#` lines when it is separated from the content by a blank line,
+which is the shape NTConfig writes. The parsers do not expose it as a header, so NTConfig reads it
+from the file; the same block, which the parser attaches to the first key, is not written twice.
+
+With a migration, the comments of the migrated tree reach the written file. A migration step can
+change a comment:
+
+```java
+public class ResetCommentStep implements ICommentedConfigMigrationStep {
+    @Override
+    public void migrate(CommentedConfig config) {
+        ConfigMigrationHelpers.rename(config, "old-name", "new-name");
+        // Drop the comment of the file so that @SerdeComment applies again.
+        ConfigMigrationHelpers.resetComment(config, "new-name");
+        // Or force a comment, which wins over @SerdeComment.
+        ConfigMigrationHelpers.setComment(config, "value", "Now counts seconds");
+    }
+}
+```
+
+`rename`, `move`, `copy` and `wrapValue` carry the comment of the value along.
+
+Limitations:
+
+- end of line comments (`port: 80 # inline`) are not read by the YAML parser, so they are not kept;
+- the comment of an unknown key is dropped with the key, it stays in the backup;
+- comments of sections inside a list are only carried over by position when the list has the same
+  size in the file and in the rendered tree. As soon as the model adds or removes an element, the
+  positions no longer match, so those comments are not carried over (they stay in the backup only
+  when the key itself was unknown). A list modified by the model is the usual case.
