@@ -1,0 +1,141 @@
+package re.neotamia.config.yaml.test
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigException
+import re.neotamia.config.backup.BackupManager
+import re.neotamia.config.migration.core.ConfigMigrationManager
+import re.neotamia.config.yaml.registerYaml
+import re.neotamia.nightconfig.core.file.FileConfig
+import re.neotamia.nightconfig.yaml.YamlFormat
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readBytes
+import kotlin.io.path.readText
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class YamlFileConfigSaveTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    class BasicConfig {
+        var port: Int = 8080
+    }
+
+    private fun newNtConfig(): NTConfig {
+        val ntConfig = NTConfig()
+        ntConfig.registerYaml()
+        ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
+        return ntConfig
+    }
+
+    @Test
+    fun `save on an autosave FileConfig still reports unknown keys and backs up`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("autosave.yml")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+        val original = path.readBytes()
+        val reported = mutableListOf<List<String>>()
+        var backup: Path? = null
+        ntConfig.setUnknownKeyHandler { _, paths, backupPath ->
+            reported.add(paths)
+            backup = backupPath
+        }
+
+        FileConfig.builder(path).sync().autosave().build().use { fileConfig ->
+            ntConfig.save(fileConfig, BasicConfig())
+        }
+
+        assertEquals(listOf(listOf("$.prot")), reported)
+        assertContentEquals(original, requireNotNull(backup).readBytes())
+        assertFalse(path.readText().contains("prot"), path.readText())
+    }
+
+    @Test
+    fun `save on a FileConfig without autosave reports unknown keys`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("plain.yml")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+        val reported = mutableListOf<List<String>>()
+        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+
+        FileConfig.builder(path).sync().build().use { fileConfig ->
+            ntConfig.save(fileConfig, BasicConfig())
+        }
+
+        assertEquals(listOf(listOf("$.prot")), reported)
+        assertFalse(path.readText().contains("prot"), path.readText())
+    }
+
+    @Test
+    fun `strict mode does not touch the provided FileConfig`() {
+        val ntConfig = newNtConfig()
+        ntConfig.setStrictUnknownKeys(true)
+        val path = tempDir.resolve("strict-autosave.yml")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+        val original = path.readBytes()
+
+        FileConfig.builder(path).sync().autosave().build().use { fileConfig ->
+            assertFailsWith<NTConfigException> { ntConfig.save(fileConfig, BasicConfig()) }
+
+            assertFalse(fileConfig.contains("port"), "the caller's config must not be filled")
+            fileConfig.load()
+            assertEquals(9090, fileConfig.getInt("port"))
+        }
+
+        assertContentEquals(original, path.readBytes())
+        assertFalse(Files.exists(tempDir.resolve("backups")))
+    }
+
+    @Test
+    fun `save works on a FileConfig whose extension is not registered`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("server.conf")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+        val reported = mutableListOf<List<String>>()
+        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+
+        FileConfig.builder(path, YamlFormat.defaultInstance()).sync().build().use { fileConfig ->
+            ntConfig.save(fileConfig, BasicConfig())
+        }
+
+        assertEquals(listOf(listOf("$.prot")), reported)
+        assertTrue(path.readText().contains("port"))
+        assertFalse(path.readText().contains("prot"))
+    }
+
+    @Test
+    fun `a key put in memory on the FileConfig survives the save`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("extra.yml")
+
+        FileConfig.builder(path).sync().build().use { fileConfig ->
+            fileConfig.set<String>("extra", "kept")
+            ntConfig.save(fileConfig, BasicConfig())
+        }
+
+        val content = path.readText()
+        assertTrue(content.contains("extra: kept"), content)
+        assertTrue(content.contains("port: 8080"), content)
+    }
+
+    @Test
+    fun `a key loaded from the file and unknown is removed from the FileConfig`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("loaded.yml")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+
+        FileConfig.builder(path).sync().build().use { fileConfig ->
+            fileConfig.load()
+            ntConfig.save(fileConfig, BasicConfig())
+        }
+
+        assertFalse(path.readText().contains("prot"), path.readText())
+    }
+}
