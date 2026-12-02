@@ -190,6 +190,7 @@ public class NTConfig {
                         if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
                         unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
                     }
+                    copyUserComments(fileTree, rendered, path);
                 } else if (parseError != null) {
                     if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
                     if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
@@ -254,6 +255,11 @@ public class NTConfig {
         }
         if (source instanceof UnmodifiableCommentedConfig commentedSource && target instanceof CommentedConfig commentedTarget)
             UserComments.copyAll(commentedSource, commentedTarget);
+    }
+
+    private static void copyUserComments(@NotNull Config fileTree, @NotNull Config rendered, @NotNull Path path) {
+        if (fileTree instanceof UnmodifiableCommentedConfig commentedFileTree && rendered instanceof CommentedConfig commentedRendered)
+            UserComments.copy(commentedFileTree, commentedRendered, UserComments.readFileHeader(path));
     }
 
     private static void closeQuietly(@NotNull Config rendered) {
