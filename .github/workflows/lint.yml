@@ -32,7 +32,7 @@ concurrency:
 jobs:
   lint:
     name: Linting
-    uses: NeoTamia/actions/.github/workflows/jvm-lint.yml@main
+    uses: NeoTamia/actions/.github/workflows/jvm-lint.yml@360a3810b71f0bdc3a96ca8dd6610681be4baf79 # main
     permissions:
       contents: read
       issues: write
