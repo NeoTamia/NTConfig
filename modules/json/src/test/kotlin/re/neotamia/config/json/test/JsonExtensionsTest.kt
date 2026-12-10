@@ -8,6 +8,7 @@ import re.neotamia.nightconfig.core.file.FormatDetector
 import re.neotamia.nightconfig.json.JsonFormat
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.test.assertContains
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 
@@ -40,7 +41,7 @@ class JsonExtensionsTest {
 
         // Compact JSON: the minimal writer, not the default fancy one.
         assertFalse(content.contains("\n"), "minimal JSON should be written on a single line: $content")
-        assert(-1 != content.indexOf("\"name\":\"value\"")) { "unexpected minimal JSON: $content" }
+        assertContains(content, "\"name\":\"value\"", message = "unexpected minimal JSON: $content")
     }
 
     @Test
