@@ -21,15 +21,18 @@ usual dependency resolution applies.
 ## Installation
 
 The artifacts are published to the NeoTamia repository. Replace `<version>` with a released
-version (see the [releases](https://github.com/NeoTamia/NTConfig/releases)), or with a snapshot
-version when using the snapshots repository.
+version (see the [releases](https://github.com/NeoTamia/NTConfig/releases)).
+
+Both NeoTamia repositories are required: NTConfig releases are in `releases`, but the
+NightConfig fork they depend on (`re.neotamia.night-config`) is only published to `snapshots` for
+now. Its releases will land in `releases` once published, and `snapshots` can then be dropped.
 
 ```kotlin
 repositories {
     mavenCentral()
     maven("https://repo.neotamia.re/releases")
-    // Development builds:
-    // maven("https://repo.neotamia.re/snapshots")
+    // Required for `re.neotamia.night-config`, which is not in `releases` yet.
+    maven("https://repo.neotamia.re/snapshots")
 }
 
 dependencies {
