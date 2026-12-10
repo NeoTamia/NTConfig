@@ -17,6 +17,12 @@ plugins {
 // Path-based, so it does not matter whether `ntconfig-kotlin` was applied before this plugin.
 val publishedArtifactId = moduleArtifactId()
 
+// No module may publish while another one leaks the Kotlin runtime, so every publication also
+// waits for the aggregator of the root build script, which depends on the check of every module.
+// `matching {}` rather than `named()`: the collection is resolved when the task graph is built, and
+// a root script without the aggregator leaves it empty instead of failing the configuration.
+val buildWideKotlinRuntimeCheck = rootProject.tasks.matching { it.name == "checkNoKotlinRuntime" }
+
 pluginManager.withPlugin("java-library") {
     // A published module must never ship the Kotlin runtime: `kotlin.stdlib.default.dependency`
     // is only a setting, this task is the actual guarantee.
@@ -36,9 +42,10 @@ pluginManager.withPlugin("java-library") {
         dependsOn(checkNoKotlinRuntime)
     }
 
-    // A manual `publish*` must not be able to bypass the control.
+    // A manual `publish*` must not be able to bypass the control, neither of this module nor of
+    // another one.
     tasks.withType<AbstractPublishToMaven>().configureEach {
-        dependsOn(checkNoKotlinRuntime)
+        dependsOn(checkNoKotlinRuntime, buildWideKotlinRuntimeCheck)
     }
 
     // The published files only name direct dependencies: a transitive leak (`kotlinx-coroutines-core`

@@ -13,7 +13,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
     - `ntconfig-build`: Java-only base plugin. `java-library`, `idea`, Spotless, JDK 21 toolchain, the `Automatic-Module-Name` manifest entry, `withSourcesJar()`/`withJavadocJar()`, `copyJars`, test configuration and the shared repositories. It brings no Kotlin dependency and does not publish.
     - `ntconfig-kotlin`: for modules whose production Kotlin is limited to optional extensions. Applies `kotlin("jvm")` **before** `ntconfig-build`, declares the Kotlin stdlib as `compileOnly` plus a test dependency, compiles with `languageVersion`/`apiVersion` 2.1 (the oldest the compiler accepts without a deprecation warning, so Kotlin 2.1+ consumers can use the extensions), and adds the Kotlin Spotless/ktlint block.
     - `ntconfig-kotlin-tests`: for modules whose Kotlin is limited to tests (`core`). Applies `kotlin("jvm")` before `ntconfig-build`, puts the stdlib on the test classpath only, and wires `checkNoProductionKotlin` into `check`.
-    - `ntconfig-publish`: publication. Applying it in a module's `plugins {}` block is what makes that module published. It declares the POM and publishes `components["java"]`; the sources and javadoc jars themselves are produced by `withSourcesJar()`/`withJavadocJar()` in `ntconfig-build`. It also wires `checkNoKotlinRuntime` into `check`.
+    - `ntconfig-publish`: publication. Applying it in a module's `plugins {}` block is what makes that module published. It declares the POM and publishes `components["java"]`; the sources and javadoc jars themselves are produced by `withSourcesJar()`/`withJavadocJar()` in `ntconfig-build`. It also wires `checkNoKotlinRuntime` into `check` and makes every `publish*` task wait for the root `checkNoKotlinRuntime` aggregator.
 - **Tooling**:
   - Uses Gradle toolchains for JDK 21.
   - Plain JARs only: dependencies are declared, never bundled or relocated. `copyJars` copies the regular JAR to `build/repo` when `localJarRepo` is set.
@@ -32,7 +32,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 ## Publishing Rules
 1. A module is published only if it applies `ntconfig-publish` in its `plugins {}` block. There is no `extra["publish"]` flag anymore.
 2. If a `publish` or `publishToMavenLocal` run reaches no such module, the root guard fails the build instead of succeeding with nothing published. The guard registers no task of its own, so it never appears in `./gradlew tasks` and cannot collide with `maven-publish`. `build` never triggers it.
-3. A published module must not expose the Kotlin runtime: `checkNoKotlinRuntime` fails `check`, and runs before every `publish*` task, as soon as an `org.jetbrains.kotlin` artifact is published, or a `kotlin-stdlib*` is reached transitively through a published variant.
+3. A published module must not expose the Kotlin runtime: `checkNoKotlinRuntime` fails `check` as soon as an `org.jetbrains.kotlin` artifact is published, or a `kotlin-stdlib*` is reached transitively through a published variant. The root build script registers a `checkNoKotlinRuntime` aggregator over every module, and every `publish*` task depends on it: no module publishes while another one leaks.
 
 ## Development Rules
 1. **Code Style**: 

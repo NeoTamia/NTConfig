@@ -15,8 +15,17 @@ dependencies {
     runtimeOnly(libs.kotlinStdlib)
 }
 
+// Build-wide publication gate: `ntconfig-publish` makes every publish task of every module depend on
+// this aggregator, which depends on the `checkNoKotlinRuntime` of every module, so no module
+// publishes while another one leaks the Kotlin runtime. The task collection is live, so a module
+// configured after this script is still picked up. No group nor description: it only exists as a
+// dependency target, and running it runs every module's check.
+tasks.register("checkNoKotlinRuntime") {
+    dependsOn(subprojects.map { it.tasks.withType<CheckNoKotlinRuntimeTask>() })
+}
+
 // `ntconfig-publish` is opt-in per module. A publish run that reaches no such module would
-// succeed while publishing nothing, so this guard fails it. No task is registered here, so
+// succeed while publishing nothing, so this guard fails it. It registers no task of its own, so
 // nothing named `publish` shows up in `./gradlew tasks` and no collision is possible if this
 // project ever applies `maven-publish` itself.
 fun nothingPublishedMessage(requested: String): String =
