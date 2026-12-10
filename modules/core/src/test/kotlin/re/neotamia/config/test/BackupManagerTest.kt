@@ -5,8 +5,10 @@ import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.backup.BackupManager
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -141,5 +143,36 @@ class BackupManagerTest {
         assertEquals("name: value\n", second.readText())
         assertTrue(Files.isDirectory(first))
         assertEquals(setOf(first, second), backupDirectory.listDirectoryEntries().toSet())
+    }
+
+    /** Two different contents whose 8 hexadecimal hash characters are the same. */
+    private fun collidingContents(): Pair<ByteArray, ByteArray> {
+        val seen = HashMap<Int, ByteArray>()
+        var index = 0
+        while (true) {
+            val content = "name: ${index++}\n".toByteArray()
+            val digest = MessageDigest.getInstance("SHA-256").digest(content)
+            val prefix = (digest[0].toInt() shl 24) or ((digest[1].toInt() and 0xff) shl 16) or
+                ((digest[2].toInt() and 0xff) shl 8) or (digest[3].toInt() and 0xff)
+            val previous = seen.putIfAbsent(prefix, content)
+            if (previous != null) return previous to content
+        }
+    }
+
+    @Test
+    fun `a hash collision never reuses a backup of another content`() {
+        val backupDirectory = tempDir.resolve("backups")
+        val manager = BackupManager(backupDirectory)
+        val configPath = tempDir.resolve("config.yml")
+        val (first, second) = collidingContents()
+
+        Files.write(configPath, first)
+        val firstBackup = requireNotNull(manager.createBackup(configPath, "unknown-keys"))
+        Files.write(configPath, second)
+        val secondBackup = requireNotNull(manager.createBackup(configPath, "unknown-keys"))
+
+        assertContentEquals(first, Files.readAllBytes(firstBackup))
+        assertContentEquals(second, Files.readAllBytes(secondBackup))
+        assertNotEquals(firstBackup, secondBackup)
     }
 }

@@ -70,9 +70,9 @@ The hash is the first 8 hexadecimal characters of the SHA-256 of the content, so
 different contents taken in the same second never collide. The name is reserved by creating the file
 exclusively, then the content is moved onto it from a complete temporary file: a backup is never
 overwritten, not even by a concurrent writer, and a failed write never leaves a truncated file under
-a backup name. When the file found at the name already holds the same content it is reused as is, and
+a backup name. When the file found at the name already holds the same bytes it is reused as is, and
 when it holds something else (hash collision, corrupted file, a directory) the backup goes to
-`<name>-1`, `<name>-2`, ...
+`<name>-1`, `<name>-2`, ... The full content is compared, never just the hash.
 
 ## Comments
 
