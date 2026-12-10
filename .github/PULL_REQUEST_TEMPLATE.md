@@ -25,7 +25,7 @@ Please describe the tests that you ran to verify your changes. Provide instructi
 **Test Configuration**:
 * **OS** (Windows 11 64 Bit, Ubuntu 22.04 64 Bit, ...): 
 * **Java Version** (17, 21, ...):
-* **Kotlin Version** (1.9.10, ...) (if you use the Kotlin extensions):
+* **Kotlin Version** (2.1.0, 2.3.21, ..., 2.1+ required) (if you use the Kotlin extensions):
 
 ## Checklist:
 

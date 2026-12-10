@@ -26,7 +26,7 @@ Please provide any relevant information about your setup, which will help us ens
 
 * Project Version [e.g. 0.0.1.0]:
 * Operating System [e.g. Windows 11]:
-* Kotlin Version [e.g. 1.9.10]:
+* Kotlin Version [e.g. 2.1.0, 2.1+ required]:
 * Java Version [e.g. 17 or 21]:
 * Gradle Version [e.g. 8.3]:
 
