@@ -87,7 +87,8 @@ spotless {
 
 // Spotless keeps its dependency registry under `build/tmp`; `clean` deletes `build/`, so the two
 // race when they share a command line (`./gradlew spotlessApply clean build`).
-tasks.matching { it.name.startsWith("spotless") }.configureEach {
+// `named(Spec)` filters by name only, so the other tasks are not realized.
+tasks.named { it.startsWith("spotless") }.configureEach {
     mustRunAfter(tasks.named("clean"))
 }
 
