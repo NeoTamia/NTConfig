@@ -25,14 +25,14 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 
 ## Kotlin Rules
 1. **Kotlin stays an optional extra.** The libraries are Java artifacts: a `.kt` file under `src/main` is only allowed when it is an optional extension for Kotlin consumers, and the module then applies `ntconfig-kotlin`. `core` has no production Kotlin, and `check` enforces it through `checkNoProductionKotlin`.
-2. The Kotlin stdlib is declared `compileOnly` in `ntconfig-kotlin` and test-only in `ntconfig-kotlin-tests`. No module declares it as `api` or `implementation`: the consuming Kotlin project provides it. `checkNoKotlinRuntime` rejects any `org.jetbrains.kotlin` artifact declared on `apiElements`/`runtimeElements` (what the POM and the `.module` are built from) and any stdlib pulled transitively through `runtimeClasspath`; it runs on `check` and before every `publish*` task.
+2. The Kotlin stdlib is declared `compileOnly` in `ntconfig-kotlin` and test-only in `ntconfig-kotlin-tests`. No module declares it as `api` or `implementation`: the consuming Kotlin project provides it. `checkNoKotlinRuntime` resolves both published views of the module, the API (`api` + `compileOnlyApi`, what `apiElements` and the POM compile scope expose) and `runtimeClasspath` (what `runtimeElements` exposes), and rejects any `org.jetbrains.kotlin` artifact declared directly plus any `kotlin-stdlib*` reached transitively (e.g. through `kotlinx-coroutines-core`); it runs on `check` and before every `publish*` task.
 3. Every extension function is documented with KDoc stating that a Java project should call `XModule.register` instead.
 4. Precompiled script plugins have no `libs.` accessors: read the version catalog with `catalogLibrary("<alias>")` (`VersionCatalogSupport.kt`), which fails with the alias name when it is missing.
 
 ## Publishing Rules
 1. A module is published only if it applies `ntconfig-publish` in its `plugins {}` block. There is no `extra["publish"]` flag anymore.
 2. If a `publish` or `publishToMavenLocal` run reaches no such module, the root guard fails the build instead of succeeding with nothing published. The guard registers no task of its own, so it never appears in `./gradlew tasks` and cannot collide with `maven-publish`. `build` never triggers it.
-3. A published module must not expose the Kotlin runtime: `checkNoKotlinRuntime` fails `check`, and runs before every `publish*` task, as soon as an `org.jetbrains.kotlin` artifact would end up in `apiElements`, `runtimeElements` or transitively in `runtimeClasspath`.
+3. A published module must not expose the Kotlin runtime: `checkNoKotlinRuntime` fails `check`, and runs before every `publish*` task, as soon as an `org.jetbrains.kotlin` artifact is declared on the published API or runtime, or a `kotlin-stdlib*` is reached transitively through either.
 
 ## Development Rules
 1. **Code Style**: 

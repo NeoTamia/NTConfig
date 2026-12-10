@@ -12,33 +12,43 @@ plugins {
     `maven-publish`
 }
 
-private val kotlinGroup = "org.jetbrains.kotlin"
-
 // Path-based, so it does not matter whether `ntconfig-kotlin` was applied before this plugin.
 val publishedArtifactId = moduleArtifactId()
 
-// Reading the declarations of the publication configurations is what catches `compileOnlyApi`:
-// it shows up in the POM and the `.module`, but never on `runtimeClasspath`. The whole
-// `org.jetbrains.kotlin` group is rejected, not only `kotlin-stdlib*`: `kotlin-reflect` published
-// in compile scope brings the stdlib back to every consumer.
-fun kotlinArtifactsDeclaredOn(configuration: String): List<String> =
-    configurations
-        .getByName(configuration)
-        .allDependencies
-        .filter { it.group == kotlinGroup }
-        .map { dependency -> listOfNotNull(dependency.group, dependency.name, dependency.version).joinToString(":") }
-
 pluginManager.withPlugin("java-library") {
+    // What `apiElements` publishes (compile scope of the POM), as a graph that can be resolved:
+    // `apiElements` itself is consumable only. `compileOnlyApi` never reaches `runtimeClasspath`,
+    // so without this view a `compileOnlyApi(kotlinx-coroutines-core)` would publish the stdlib
+    // unnoticed.
+    val publishedApiClasspath =
+        configurations.resolvable("publishedApiClasspath") {
+            description = "Resolves the published API (api + compileOnlyApi) for checkNoKotlinRuntime."
+            extendsFrom(configurations.getByName("api"), configurations.getByName("compileOnlyApi"))
+            attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_API))
+                attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+                attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+                attribute(
+                    TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                    objects.named(TargetJvmEnvironment.STANDARD_JVM)
+                )
+            }
+        }
+
     // A published module must never ship the Kotlin runtime: `kotlin.stdlib.default.dependency`
     // is only a setting, this task is the actual guarantee.
     val checkNoKotlinRuntime = tasks.register<CheckNoKotlinRuntimeTask>("checkNoKotlinRuntime") {
         group = "verification"
         description = "Fails when the Kotlin stdlib would be published by this module."
+        publishedApiComponent.set(publishedApiClasspath.flatMap { it.incoming.resolutionResult.rootComponent })
         runtimeClasspathComponent.set(
             configurations
                 .named("runtimeClasspath")
                 .flatMap { it.incoming.resolutionResult.rootComponent }
         )
+        // `project.group` explicitly: inside this lambda `group` is the task's own group.
+        moduleCoordinates.set(provider { "${project.group}:$publishedArtifactId" })
     }
 
     tasks.named("check") {
@@ -51,16 +61,6 @@ pluginManager.withPlugin("java-library") {
     }
 
     project.afterEvaluate {
-        // Resolved here, outside the task configuration lambda: inside it `group` would be the
-        // task's own group (`verification`).
-        val publishedCoordinates = "${project.group}:$publishedArtifactId"
-
-        checkNoKotlinRuntime.configure {
-            apiElementsDependencies.set(kotlinArtifactsDeclaredOn("apiElements"))
-            runtimeElementsDependencies.set(kotlinArtifactsDeclaredOn("runtimeElements"))
-            moduleCoordinates.set(publishedCoordinates)
-        }
-
         publishing {
             repositories {
                 mavenLocal()
