@@ -1,6 +1,6 @@
 # NTConfig
 
-Java configuration library built on [NightConfig](https://github.com/TheElectronWill/night-config):
+Java configuration library built on [NeoTamia's NightConfig fork](https://github.com/NeoTamia/night-config):
 serialization of POJOs, comments, backups and versioned migrations, with JSON, TOML and YAML
 formats available as separate modules.
 
