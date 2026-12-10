@@ -10,6 +10,11 @@ Detection compares the tree read from the file with the tree the model renders, 
 sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. The
 version key of the model is never reported.
 
+Unknown keys are only detected when a save happens: `load` alone reports nothing, and
+`migrateAndLoad` only when it writes the file (a migration ran, missing values were merged, or the
+strategy is `OVERRIDE`). `loadAndUpdate` always saves, so it always checks. A typo in a file that is
+only ever loaded is not reported.
+
 Lists of sections are not matched by position. The shape of a list is the union, at every depth, of
 the shapes of all its rendered elements: a key of a file element is unknown only when no rendered
 element has it. Reordering the list reports nothing, the elements the model removed are not unknown
@@ -119,6 +124,16 @@ When a comments-capable format (YAML, TOML) is written over an existing file, th
 the file are reported on the same keys, and the header of the file replaces `@ConfigHeader`. The
 comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
 have no comment in the file, typically new keys.
+
+Since the file wins, keep in mind that:
+
+- changing the text of a `@SerdeComment` does not update existing files. Only new files and keys
+  without a comment get the new text, unless a migration step drops the comment of the file with
+  `ConfigMigrationHelpers.resetComment` (see below);
+- a comment the user deleted comes back: the key has no comment in the file any more, so the
+  `@SerdeComment` of the model applies again at the next save;
+- a header present in the file shadows `@ConfigHeader`, so a changed `@ConfigHeader` does not reach
+  existing files. When the user deleted the header, `@ConfigHeader` comes back.
 
 The header is the leading block of `#` lines when it is separated from the content by a blank line,
 which is the shape NTConfig writes. The parsers do not expose it as a header, so NTConfig reads it
