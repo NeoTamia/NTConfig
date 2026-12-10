@@ -1,11 +1,15 @@
 package re.neotamia.config.test
 
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.backup.BackupManager
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.test.assertContentEquals
@@ -174,5 +178,43 @@ class BackupManagerTest {
         assertContentEquals(first, Files.readAllBytes(firstBackup))
         assertContentEquals(second, Files.readAllBytes(secondBackup))
         assertNotEquals(firstBackup, secondBackup)
+    }
+
+    @Test
+    fun `a backup keeps the permissions of the original file`() {
+        assumeTrue(tempDir.fileSystem.supportedFileAttributeViews().contains("posix"))
+        val manager = BackupManager(tempDir.resolve("backups"))
+        val configPath = tempDir.resolve("config.yml")
+        Files.writeString(configPath, "name: value\n")
+        Files.setPosixFilePermissions(configPath, PosixFilePermissions.fromString("rw-r-----"))
+
+        val backup = requireNotNull(manager.createBackup(configPath, "unknown-keys"))
+
+        assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(backup)))
+    }
+
+    @Test
+    fun `concurrent backups each hold their content and leave no temporary file`() {
+        val backupDirectory = tempDir.resolve("backups")
+        val manager = BackupManager(backupDirectory)
+        val executor = Executors.newFixedThreadPool(8)
+        val tasks = (0 until 200).map { index ->
+            executor.submit<Pair<String, Path>> {
+                val directory = Files.createDirectories(tempDir.resolve("source-$index"))
+                val configPath = directory.resolve("config.yml")
+                // Half of the tasks share a content, so they race on the very same backup name.
+                val content = if (index % 2 == 0) "name: shared\n" else "name: $index\n"
+                Files.writeString(configPath, content)
+                content to requireNotNull(manager.createBackup(configPath, "unknown-keys"))
+            }
+        }
+        val results = tasks.map { it.get() }
+        executor.shutdown()
+        assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS))
+
+        for ((content, backup) in results) assertEquals(content, backup.readText())
+        val files = backupDirectory.listDirectoryEntries()
+        assertTrue(files.none { it.fileName.toString().endsWith(".tmp") }, files.toString())
+        assertTrue(files.none { Files.size(it) == 0L }, files.toString())
     }
 }

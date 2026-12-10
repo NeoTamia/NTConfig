@@ -6,6 +6,7 @@ import re.neotamia.config.migration.version.MigrationVersion;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -57,9 +58,13 @@ public record BackupManager(@NotNull Path backupDirectory, boolean enabled) {
      * first 8 hexadecimal characters of the SHA-256 of the content, so two backups of different
      * contents taken in the same second never collide.
      * <p>
-     * The name is reserved by creating the file exclusively, then the content is moved onto it from
-     * a complete temporary file: a backup is therefore never overwritten, not even by a concurrent
-     * writer, and a failed write never leaves a truncated file under a backup name. When the file to
+     * The content is first written to a temporary file in the backup directory, which gets the
+     * permissions of the original file when the file system supports POSIX permissions. That
+     * complete file is then published under the backup name with a hard link, which fails when the
+     * name is taken: a backup is therefore never overwritten, not even by a concurrent writer, and
+     * no empty or truncated file ever appears under a backup name, even if the process is killed.
+     * On a file system without hard links the temporary file is moved without replacing an
+     * existing file instead. When the file to
      * create already holds the same bytes it is reused as is, and when it holds something else (a
      * hash collision, a corrupted file, a directory) the backup goes to {@code <name>-1},
      * {@code <name>-2}, ... instead. The comparison is made on the full content, not on the hash.
@@ -89,27 +94,19 @@ public record BackupManager(@NotNull Path backupDirectory, boolean enabled) {
         sb.append("_").append(hash);
         String backupName = sb.toString();
 
-        // The content is written to a temporary file first, so that a failure in the middle of the
-        // write can never leave a truncated file under a backup name.
-        Path temporary = Files.createTempFile(backupDirectory, TEMP_FILE_PREFIX, TEMP_FILE_SUFFIX);
+        // The content is complete in a temporary file before any backup name points to it.
+        final Path temporary = Files.createTempFile(backupDirectory, TEMP_FILE_PREFIX, TEMP_FILE_SUFFIX);
         try {
             Files.write(temporary, content);
+            copyPermissions(configPath, temporary);
 
             for (int attempt = 0; attempt < MAX_BACKUP_ATTEMPTS; attempt++) {
-                Path candidate = backupDirectory.resolve(attempt == 0 ? backupName + extension : backupName + "-" + attempt + extension);
+                final Path candidate = backupDirectory.resolve(attempt == 0 ? backupName + extension : backupName + "-" + attempt + extension);
                 try {
-                    Files.createFile(candidate);
+                    publish(temporary, candidate);
+                    return candidate;
                 } catch (FileAlreadyExistsException e) {
                     if (holdsContent(candidate, content)) return candidate;
-                    continue;
-                }
-
-                try {
-                    Files.move(temporary, candidate, StandardCopyOption.ATOMIC_MOVE);
-                    return candidate;
-                } catch (IOException | RuntimeException e) {
-                    Files.deleteIfExists(candidate);
-                    throw e;
                 }
             }
             throw new IOException("Could not find a free backup name for " + configPath + " in " + backupDirectory);
@@ -138,6 +135,42 @@ public record BackupManager(@NotNull Path backupDirectory, boolean enabled) {
      */
     public void restoreBackup(@NotNull Path backupPath, @NotNull Path configPath) throws IOException {
         Files.copy(backupPath, configPath, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * Publishes a complete file under a name, atomically, failing if the name is already taken.
+     *
+     * @param temporary the complete file
+     * @param candidate the backup name
+     * @throws FileAlreadyExistsException if the name is taken
+     * @throws IOException                if the file cannot be published
+     */
+    private static void publish(@NotNull Path temporary, @NotNull Path candidate) throws IOException {
+        try {
+            Files.createLink(candidate, temporary);
+        } catch (FileAlreadyExistsException e) {
+            throw e;
+        } catch (UnsupportedOperationException | FileSystemException e) {
+            // No hard links here: a move without REPLACE_EXISTING still refuses a taken name.
+            Files.move(temporary, candidate);
+        }
+    }
+
+    /**
+     * Gives the backup the POSIX permissions of the original file, like a copy made with the umask
+     * would have, instead of the owner-only permissions of a temporary file. Nothing happens on a
+     * file system without POSIX permissions or when they cannot be read or set.
+     *
+     * @param source the original file
+     * @param target the backup being written
+     */
+    private static void copyPermissions(@NotNull Path source, @NotNull Path target) {
+        if (!target.getFileSystem().supportedFileAttributeViews().contains("posix")) return;
+        try {
+            Files.setPosixFilePermissions(target, Files.getPosixFilePermissions(source));
+        } catch (IOException | UnsupportedOperationException e) {
+            // The backup keeps the owner-only permissions of the temporary file.
+        }
     }
 
     private @NotNull String getFileNameWithoutExtension(@NotNull String fileName) {

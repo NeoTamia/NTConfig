@@ -98,12 +98,18 @@ must go: file I/O is NTConfig's job.
 
 Backups are named `<name>_<suffix?>_<date>_<hash><extension>` (`config_v1_2024-05-01_12-00-00_1a2b3c4d.yml`).
 The hash is the first 8 hexadecimal characters of the SHA-256 of the content, so two backups of
-different contents taken in the same second never collide. The name is reserved by creating the file
-exclusively, then the content is moved onto it from a complete temporary file: a backup is never
-overwritten, not even by a concurrent writer, and a failed write never leaves a truncated file under
-a backup name. When the file found at the name already holds the same bytes it is reused as is, and
-when it holds something else (hash collision, corrupted file, a directory) the backup goes to
-`<name>-1`, `<name>-2`, ... The full content is compared, never just the hash.
+different contents taken in the same second never collide.
+
+The content is first written to a temporary file in the backup directory, with the permissions of
+the original file, then published under the backup name with a hard link, which fails when the name
+is taken: a backup is never overwritten, not even by a concurrent writer, and no empty or truncated
+file ever appears under a backup name, even if the process is killed (at worst a `.backup*.tmp` file
+is left behind). On a file system without hard links, the temporary file is moved without replacing
+an existing file.
+
+When the file found at the name already holds the same bytes it is reused as is, and when it holds
+something else (hash collision, corrupted file, a directory) the backup goes to `<name>-1`,
+`<name>-2`, ... The full content is compared, never just the hash.
 
 ## Comments
 
