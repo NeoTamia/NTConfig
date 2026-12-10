@@ -17,6 +17,12 @@ keys, and a section or a free key map that only some elements carry is not repor
 reported path carries the index of the element in the file. A list that the model renders empty
 reports nothing at all: the removal was intentional.
 
+The keys of a `Map` field are chosen by the code, so they are never unknown: an entry that the file
+has and the model no longer holds (`homes.remove("alice")`) was removed on purpose and is dropped
+without a warning or a backup, in strict mode too. Only the entries present on both sides are
+explored, through nested maps and lists, so a typo inside a remaining entry
+(`$.homes.bob.yy`) is still reported.
+
 A key that the model declares is known, even when the render omits it: a field skipped by
 `@SerdeSkipSerializingIf` (`IS_EMPTY`, `IS_NULL`, ...) still names a key of the file. The key of a
 field follows the same rules as the serializer: `@SerdeConfig` wins, and a blank `@SerdeConfig` key

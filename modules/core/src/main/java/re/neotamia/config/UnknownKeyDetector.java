@@ -32,12 +32,25 @@ import java.util.Map;
  * key of the file. The keys serde ignores on both reads and writes are not declared: a
  * {@code transient} field or a field annotated with {@code @SerdeSkip} whose condition is
  * {@code ALWAYS} is never looked at, so a file key naming it is unknown.
+ * <p>
+ * The keys of a {@link Map} held by the model are chosen by the code, not declared: an entry that
+ * the file has and the render does not was removed on purpose and is never reported. Only the entries
+ * present on both sides are explored, so a typo inside a remaining entry is still reported.
  */
 final class UnknownKeyDetector {
     private static final String ROOT = "$";
     private static final Object LEAF = new Object();
 
     private UnknownKeyDetector() {}
+
+    /**
+     * The known shape of a section: its keys, each mapped to {@link #LEAF} or to the shape of the
+     * section it holds. The keys of a shape built from a {@link Map} of the model are free: a key
+     * missing from it is not unknown.
+     */
+    private static final class Shape extends LinkedHashMap<String, Object> {
+        private boolean freeKeys;
+    }
 
     /**
      * Returns the paths of the keys present in {@code fileTree} but absent from {@code renderedTree}.
@@ -67,7 +80,7 @@ final class UnknownKeyDetector {
      * @return the shape of the tree
      */
     private static @NotNull Map<String, Object> shapeOf(@NotNull Config renderedTree) {
-        Map<String, Object> shape = new LinkedHashMap<>();
+        final Map<String, Object> shape = new Shape();
         for (UnmodifiableConfig.Entry entry : renderedTree.entrySet()) {
             shape.put(entry.getKey(), shapeOfValue(entry.getValue()));
         }
@@ -88,7 +101,7 @@ final class UnknownKeyDetector {
      * @return the merged shape, or {@link #LEAF} when the list holds no section at all
      */
     private static @NotNull Object shapeOfList(@NotNull List<?> renderedList) {
-        Map<String, Object> merged = new LinkedHashMap<>();
+        final Map<String, Object> merged = new Shape();
         boolean hasSection = false;
         for (Object item : renderedList) {
             Object itemShape = shapeOfValue(item);
@@ -156,7 +169,7 @@ final class UnknownKeyDetector {
     /**
      * Adds the keys declared by the elements of a value to the shape of every section it can
      * produce. The keys of the values of a map belong to each entry of the map, not to the map
-     * itself, so they are added to the shape of every entry.
+     * itself, so they are added to the shape of every entry; the keys of the map itself are free.
      *
      * @param shape          the shape of the sections the value renders
      * @param value          the value of a model field
@@ -166,6 +179,7 @@ final class UnknownKeyDetector {
                                                @Nullable NamingStrategy namingStrategy) {
         if (value == null) return;
         if (value instanceof Map<?, ?> map) {
+            if (shape instanceof Shape mapShape) mapShape.freeKeys = true;
             for (Object item : map.values()) {
                 for (Object entryShape : new ArrayList<>(shape.values())) {
                     if (entryShape instanceof Map<?, ?> entry) {
@@ -272,7 +286,8 @@ final class UnknownKeyDetector {
             String path = basePath + "." + key;
             Object expected = shape.get(key);
             if (expected == null) {
-                unknownPaths.add(path);
+                // An entry of a map that the model no longer holds was removed by the code.
+                if (!(shape instanceof Shape mapShape && mapShape.freeKeys)) unknownPaths.add(path);
                 continue;
             }
             if (expected instanceof Map<?, ?> childShape) {
