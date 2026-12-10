@@ -18,11 +18,50 @@ Requires Java 21.
 Every module publishes plain JARs: dependencies are declared in the POM and never bundled, so the
 usual dependency resolution applies.
 
+## Installation
+
+The artifacts are published to the NeoTamia repository. Replace `<version>` with a released
+version (see the [releases](https://github.com/NeoTamia/NTConfig/releases)), or with a snapshot
+version when using the snapshots repository.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://repo.neotamia.re/releases")
+    // Development builds:
+    // maven("https://repo.neotamia.re/snapshots")
+}
+
+dependencies {
+    // Each format module brings `ntconfig-core` as an `api` dependency.
+    implementation("re.neotamia.config:ntconfig-json:<version>")
+    implementation("re.neotamia.config:ntconfig-yaml:<version>")
+}
+```
+
+## Registering formats
+
+A Java project registers each format module through its `XModule.register` method:
+
+```java
+import re.neotamia.config.NTConfig;
+import re.neotamia.config.json.JsonModule;
+import re.neotamia.config.yaml.YamlModule;
+
+final NTConfig ntConfig = new NTConfig();
+JsonModule.register(ntConfig);
+YamlModule.register(ntConfig);
+```
+
 ## Kotlin extensions (optional)
 
 The format modules ship optional Kotlin extensions for projects written in Kotlin:
 
 ```kotlin
+import re.neotamia.config.NTConfig
+import re.neotamia.config.json.registerJson
+import re.neotamia.config.yaml.registerYaml
+
 val ntConfig = NTConfig()
 ntConfig.registerJson()
 ntConfig.registerYaml()
@@ -32,6 +71,9 @@ They are a convenience only. The Kotlin standard library is a `compileOnly` depe
 format modules, so it never appears in their POM: it is the calling Kotlin project that provides
 it. A Java project uses `JsonModule.register`, `TomlModule.register` and `YamlModule.register`
 instead, and needs no Kotlin runtime at all.
+
+The extensions are compiled with Kotlin `languageVersion` and `apiVersion` 1.9, so they require
+**Kotlin 1.9 or newer** (compiler and standard library) in the consuming project.
 
 ## Building
 
