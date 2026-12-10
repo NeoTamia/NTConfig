@@ -85,7 +85,8 @@ public class NTConfig {
     /**
      * Serializes the provided configuration object and saves it to a file at the specified path.
      * This method creates a file configuration for the given path, serializes the fields of
-     * the provided configuration object into it, and then saves the configuration to the file.
+     * the provided configuration object into it, and then saves the configuration to the file,
+     * atomically, as {@link #save(Path, Object)} does.
      *
      * @param <T>    the type of the configuration object
      * @param path   the path to the configuration file; must not be null
@@ -105,6 +106,13 @@ public class NTConfig {
      * When the file already exists, its unknown keys are reported and dropped (see
      * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
      * the written file.
+     * <p>
+     * The file is replaced atomically: the content is written to a temporary file next to it, which
+     * is then renamed over it, so a crash never leaves a truncated file. The replaced file keeps its
+     * POSIX permissions, a read-only file is refused, and a symbolic link is followed: the file it
+     * points to is replaced and the link is kept (the returned configuration then targets that
+     * file). The returned configuration replaces the file atomically on later saves too, but those
+     * go straight through night-config, which gives the file the default permissions of a new file.
      *
      * @param <T>    the type of the configuration object
      * @param path   the path to the configuration file; must not be null
@@ -124,6 +132,10 @@ public class NTConfig {
      * When the target file already exists, its unknown keys are reported and dropped (see
      * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
      * the written file.
+     * <p>
+     * The file is written with the settings of {@code fileConfig}, its {@code WritingMode} included:
+     * unlike {@link #save(Path, Object)}, this method does not make the write atomic. Build the
+     * configuration with {@code writingMode(WritingMode.REPLACE_ATOMIC)} for that.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to save to; must not be null
@@ -132,14 +144,14 @@ public class NTConfig {
      * @throws RuntimeException if any errors occur during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config) throws RuntimeException {
-        return save(fileConfig, config, null, null).fileConfig();
+        return save(fileConfig, config, null, null, false).fileConfig();
     }
 
     private <T> @NotNull SaveOutcome save(@NotNull Path path, @NotNull T config, @Nullable Config existingTree,
                                           @Nullable Path existingBackup) throws RuntimeException {
-        final FileConfig fileConfig = FileConfig.builder(path).sync().build();
+        final FileConfig fileConfig = AtomicWrites.open(path);
         try {
-            return save(fileConfig, config, existingTree, existingBackup);
+            return save(fileConfig, config, existingTree, existingBackup, true);
         } catch (RuntimeException e) {
             // On success the caller owns the configuration and closes it.
             fileConfig.close();
@@ -161,11 +173,13 @@ public class NTConfig {
      *                       migrated; when null the file on disk is read, when the file does not
      *                       exist no comparison happens
      * @param existingBackup a backup that already covers this write, if any
+     * @param atomic         whether {@code fileConfig} was built by {@link AtomicWrites#open(Path)}
+     *                       and must be saved by {@link AtomicWrites#save(FileConfig)}
      * @param <T>            the configuration type
      * @return the written file configuration, the unknown keys and the backup covering them
      */
     private <T> @NotNull SaveOutcome save(@NotNull FileConfig fileConfig, @NotNull T config, @Nullable Config existingTree,
-                                          @Nullable Path existingBackup) throws RuntimeException {
+                                          @Nullable Path existingBackup, final boolean atomic) throws RuntimeException {
         Path path = fileConfig.getNioPath();
         FileConfig parsedFile = null;
         Config fileTree = existingTree;
@@ -202,7 +216,8 @@ public class NTConfig {
 
             fileConfig.setSerdeContext(this.serdeContext);
             writeTree(rendered, fileConfig, fileTree);
-            fileConfig.save();
+            if (atomic) AtomicWrites.save(fileConfig);
+            else fileConfig.save();
             // Reported once the file is written, so that the report is true: the keys are gone.
             if (!unknownKeys.isEmpty()) unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
             if (fileTree == null && parseError != null)
@@ -472,6 +487,8 @@ public class NTConfig {
      * <p>
      * The method loads the raw {@link FileConfig}, applies registered raw migration steps,
      * merges missing values from the provided template, and then deserializes into the target class.
+     * <p>
+     * Writes replace the file atomically, as {@link #save(Path, Object)} does.
      *
      * @param path            the configuration file path
      * @param clazz           the configuration class
@@ -548,6 +565,8 @@ public class NTConfig {
     /**
      * Loads and updates a configuration, always saving the result.
      * This is useful for ensuring configuration files are up to date with current templates.
+     * <p>
+     * Writes replace the file atomically, as {@link #save(Path, Object)} does.
      *
      * @param path            the configuration file path
      * @param clazz           the configuration class

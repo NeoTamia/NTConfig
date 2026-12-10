@@ -101,6 +101,32 @@ parameter types as above; the calls on the tree (`set`, `get`, `setComment`, `se
 `getTyped`, ...) stay the same, and calls such as `save()` or `load()` on the file configuration
 must go: file I/O is NTConfig's job.
 
+## Atomic writes
+
+The files NTConfig writes itself (`save(Path)`, `save(String)`, `migrateAndLoad`, `loadAndUpdate`)
+are replaced atomically: the content goes to a temporary file in the same directory
+(`config.new.tmp.yml` for `config.yml`), which is then renamed over the file. A crash or a kill during
+a save leaves either the old file or the new one, never a truncated one; at worst a `*.new.tmp.*` file
+is left behind and the next save overwrites it.
+
+A rename replaces the file instead of rewriting it, so NTConfig keeps what the old file carried:
+
+- the POSIX permissions: the temporary file is created with the permissions of the file before the
+  first byte is written, so a `rw-------` file is never readable by others, not even during the save;
+- symbolic links: the link is followed and the file it points to is replaced, next to it, so the link
+  stays a link. The `FileConfig` returned by `save(Path)` then targets that file;
+- read-only files: a file that cannot be written is refused, as before, although the rename alone
+  would only need the directory to be writable.
+
+The replaced file belongs to the user that writes it, and a hard link to the old file keeps the old
+content. When the file system cannot rename atomically, the save fails and the old file is left
+untouched.
+
+`save(FileConfig)` writes with the settings of the given configuration, its `WritingMode` included:
+build it with `writingMode(WritingMode.REPLACE_ATOMIC)` to make its writes atomic. Later saves on the
+`FileConfig` returned by `save(Path)` are atomic too, but they go straight through night-config, which
+gives the file the permissions of a new file.
+
 ## Backups
 
 Backups are named `<name>_<suffix?>_<date>_<hash><extension>` (`config_v1_2024-05-01_12-00-00_1a2b3c4d.yml`).
