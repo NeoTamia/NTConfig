@@ -1,4 +1,6 @@
 import org.gradle.api.publish.maven.tasks.AbstractPublishToMaven
+import org.gradle.api.publish.maven.tasks.GenerateMavenPom
+import org.gradle.api.publish.tasks.GenerateModuleMetadata
 import org.gradle.internal.extensions.stdlib.capitalized
 
 // Publication convention plugin: a module is published only if it applies this plugin.
@@ -16,40 +18,19 @@ plugins {
 val publishedArtifactId = moduleArtifactId()
 
 pluginManager.withPlugin("java-library") {
-    // What `apiElements` publishes (compile scope of the POM), as a graph that can be resolved:
-    // `apiElements` itself is consumable only. `compileOnlyApi` never reaches `runtimeClasspath`,
-    // so without this view a `compileOnlyApi(kotlinx-coroutines-core)` would publish the stdlib
-    // unnoticed.
-    val publishedApiClasspath =
-        configurations.resolvable("publishedApiClasspath") {
-            description = "Resolves the published API (api + compileOnlyApi) for checkNoKotlinRuntime."
-            extendsFrom(configurations.getByName("api"), configurations.getByName("compileOnlyApi"))
-            attributes {
-                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_API))
-                attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
-                attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
-                attribute(
-                    TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
-                    objects.named(TargetJvmEnvironment.STANDARD_JVM)
-                )
-            }
-        }
-
     // A published module must never ship the Kotlin runtime: `kotlin.stdlib.default.dependency`
     // is only a setting, this task is the actual guarantee.
-    val checkNoKotlinRuntime = tasks.register<CheckNoKotlinRuntimeTask>("checkNoKotlinRuntime") {
-        group = "verification"
-        description = "Fails when the Kotlin stdlib would be published by this module."
-        publishedApiComponent.set(publishedApiClasspath.flatMap { it.incoming.resolutionResult.rootComponent })
-        runtimeClasspathComponent.set(
-            configurations
-                .named("runtimeClasspath")
-                .flatMap { it.incoming.resolutionResult.rootComponent }
-        )
-        // `project.group` explicitly: inside this lambda `group` is the task's own group.
-        moduleCoordinates.set(provider { "${project.group}:$publishedArtifactId" })
-    }
+    val checkNoKotlinRuntime =
+        tasks.register<CheckNoKotlinRuntimeTask>("checkNoKotlinRuntime") {
+            group = "verification"
+            description = "Fails when the Kotlin runtime would be published by this module."
+            // `project.group` explicitly: inside this lambda `group` is the task's own group.
+            moduleCoordinates.set(provider { "${project.group}:$publishedArtifactId" })
+            // What the publication really emits. A task collection is a live file collection, so the
+            // publication created in `afterEvaluate` below is picked up, and both files are generated
+            // before the check runs.
+            metadataFiles.from(tasks.withType<GenerateMavenPom>(), tasks.withType<GenerateModuleMetadata>())
+        }
 
     tasks.named("check") {
         dependsOn(checkNoKotlinRuntime)
@@ -58,6 +39,54 @@ pluginManager.withPlugin("java-library") {
     // A manual `publish*` must not be able to bypass the control.
     tasks.withType<AbstractPublishToMaven>().configureEach {
         dependsOn(checkNoKotlinRuntime)
+    }
+
+    // The published files only name direct dependencies: a transitive leak (`kotlinx-coroutines-core`
+    // brings the stdlib) only shows in a resolved graph. Each consumable configuration (`apiElements`,
+    // `runtimeElements`, or a custom variant added to the java component) is resolved on its own,
+    // from a detached copy of its dependencies: unlike `runtimeClasspath`, no exclude, substitution
+    // or `configurations.all {}` rule of the project reaches it, so it resolves what a consumer of
+    // the POM resolves. Only the excludes of the variant itself are kept, they are published too.
+    //
+    // `default` and `archives` are legacy configurations the java component does not publish, and
+    // `mainSourceElements` only repeats `implementation`, which `runtimeElements` already covers.
+    project.afterEvaluate {
+        val skipped = setOf("default", "archives", "mainSourceElements")
+        configurations
+            .filter { it.isCanBeConsumed && it.name !in skipped && it.allDependencies.isNotEmpty() }
+            .forEach { variant ->
+                val variantName = variant.name
+                val view =
+                    configurations.detachedConfiguration(*variant.allDependencies.toTypedArray()).apply {
+                        dependencyConstraints.addAll(variant.allDependencyConstraints)
+                        variant.hierarchy.flatMap { it.excludeRules }.forEach { rule ->
+                            exclude(
+                                buildMap {
+                                    rule.group?.let { put("group", it) }
+                                    rule.module?.let { put("module", it) }
+                                }
+                            )
+                        }
+                        // The runtime view of each dependency, a superset of its API: what a
+                        // consumer finally runs with.
+                        attributes {
+                            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+                            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+                            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+                            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+                            attribute(
+                                TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                                objects.named(TargetJvmEnvironment.STANDARD_JVM)
+                            )
+                        }
+                    }
+                checkNoKotlinRuntime.configure {
+                    publishedVariantLeaks.addAll(
+                        view.incoming.resolutionResult.rootComponent
+                            .map { KotlinRuntimeLeaks.resolvedVariantLeaks(variantName, it) }
+                    )
+                }
+            }
     }
 
     project.afterEvaluate {

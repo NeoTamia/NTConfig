@@ -1,42 +1,37 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
-import org.gradle.api.artifacts.component.ComponentIdentifier
-import org.gradle.api.artifacts.component.ModuleComponentIdentifier
-import org.gradle.api.artifacts.component.ModuleComponentSelector
-import org.gradle.api.artifacts.result.ResolvedComponentResult
-import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Fails when the Kotlin stdlib would be published by a module.
+ * Fails when the Kotlin runtime would be published by a module.
  *
- * `kotlin.stdlib.default.dependency=false` is a setting, not a guarantee, and a runtime-only check
- * misses what a publication actually exposes: `compileOnlyApi` leaks into the POM and the Gradle
- * module metadata without ever reaching `runtimeClasspath`.
+ * `kotlin.stdlib.default.dependency=false` is a setting, not a guarantee, and a classpath is not a
+ * publication: an exclude or a substitution on `runtimeClasspath` hides a leak that the POM still
+ * carries, and a dependency declared on `runtimeElements` or on a custom variant never reaches any
+ * classpath. So the task reads what is published:
+ * - [publishedVariantLeaks]: the leaks of every consumable configuration, each resolved on its own
+ *   from a detached copy of its dependencies, which no rule of the project's configurations reaches;
+ * - [metadataFiles]: the generated POM and Gradle module metadata, read as files.
  *
- * Two resolved graphs are walked, one per published view of the module:
- * - the published API (`api` + `compileOnlyApi`, resolved with `java-api` attributes), which is
- *   what `apiElements` and the compile scope of the POM expose;
- * - `runtimeClasspath`, which covers `implementation`, `runtimeOnly` and `api`, that is what
- *   `runtimeElements` and the runtime scope of the POM expose.
- *
- * In each graph, any `org.jetbrains.kotlin` artifact declared directly by the module is rejected
- * (`kotlin-reflect` in compile scope brings the stdlib back to every consumer), and so is any
- * `kotlin-stdlib*` reached transitively, for instance through `kotlinx-coroutines-core`.
- *
- * The graphs are read from providers, so the task never touches the `Project` at execution time
- * and stays configuration-cache compatible.
+ * The readers live in [KotlinRuntimeLeaks]. Everything comes from task inputs, so the task never
+ * touches the `Project` at execution time and stays configuration-cache compatible.
  */
 abstract class CheckNoKotlinRuntimeTask : DefaultTask() {
-    /** Root of the resolved published API graph (`api` + `compileOnlyApi`). */
+    /** Leaks found in the resolved graph of each published variant, already described. */
     @get:Input
-    abstract val publishedApiComponent: Property<ResolvedComponentResult>
+    abstract val publishedVariantLeaks: ListProperty<String>
 
-    /** Root of the resolved `runtimeClasspath` graph. */
-    @get:Input
-    abstract val runtimeClasspathComponent: Property<ResolvedComponentResult>
+    /** Generated POM and Gradle module metadata of the module's publications. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val metadataFiles: ConfigurableFileCollection
 
     /** `group:artifactId` of the checked module, used in the failure message. */
     @get:Input
@@ -45,53 +40,32 @@ abstract class CheckNoKotlinRuntimeTask : DefaultTask() {
     @TaskAction
     fun check() {
         val leaks =
-            kotlinLeaks("published API", publishedApiComponent.get()) +
-                kotlinLeaks("runtimeClasspath", runtimeClasspathComponent.get())
+            buildList {
+                addAll(publishedVariantLeaks.get())
+                metadataFiles.files.sortedBy { it.name }.forEach { file ->
+                    when {
+                        file.name.endsWith(".module") || file.name == "module.json" -> {
+                            addAll(KotlinRuntimeLeaks.moduleMetadataLeaks(file))
+                        }
+                        file.name.endsWith(".pom") || file.name.endsWith(".xml") -> {
+                            addAll(KotlinRuntimeLeaks.pomLeaks(file))
+                        }
+                    }
+                }
+            }.distinct()
 
         if (leaks.isEmpty()) return
 
         throw GradleException(
-            "${moduleCoordinates.get()} would expose the Kotlin runtime to its consumers: " +
-                leaks.distinct().joinToString("; ") +
-                ". This library is Java: no `org.jetbrains.kotlin` artifact may be published and no " +
-                "published dependency may bring `kotlin-stdlib`, so keep them out of `api`, " +
-                "`compileOnlyApi`, `implementation` and `runtimeOnly` (use `compileOnly` or a test " +
-                "dependency) and Java consumers inherit nothing."
+            buildString {
+                appendLine("${moduleCoordinates.get()} would expose the Kotlin runtime to its consumers:")
+                leaks.forEach { appendLine("  - $it") }
+                appendLine()
+                appendLine("This library is Java: no `org.jetbrains.kotlin` artifact may be published and no published")
+                appendLine("dependency may bring `kotlin-stdlib`. Keep them out of `api`, `compileOnlyApi`, `implementation`,")
+                appendLine("`runtimeOnly` and every published variant (use `compileOnly` or a test dependency). An exclude")
+                appendLine("or a substitution on `runtimeClasspath` does not help: the POM still declares the dependency.")
+            }
         )
-    }
-
-    private fun kotlinLeaks(graph: String, root: ResolvedComponentResult): List<String> {
-        val leaks = mutableListOf<String>()
-
-        // Direct declarations: the requested selector also covers a dependency that failed to resolve.
-        root.dependencies
-            .map { it.requested }
-            .filterIsInstance<ModuleComponentSelector>()
-            .filter { it.group == KOTLIN_GROUP }
-            .sortedBy { it.displayName }
-            .forEach { leaks += "$graph -> ${it.displayName} (declared)" }
-
-        val visited = mutableSetOf<ComponentIdentifier>()
-
-        fun walk(component: ResolvedComponentResult) {
-            if (!visited.add(component.id)) return
-
-            val id = component.id
-            if (id is ModuleComponentIdentifier && id.group == KOTLIN_GROUP && id.module.startsWith(KOTLIN_STDLIB_PREFIX)) {
-                leaks += "$graph -> ${id.group}:${id.module}:${id.version}"
-            }
-
-            component.dependencies.forEach { dependency ->
-                if (dependency is ResolvedDependencyResult) walk(dependency.selected)
-            }
-        }
-
-        walk(root)
-        return leaks
-    }
-
-    private companion object {
-        const val KOTLIN_GROUP = "org.jetbrains.kotlin"
-        const val KOTLIN_STDLIB_PREFIX = "kotlin-stdlib"
     }
 }
