@@ -37,7 +37,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 ## Development Rules
 1. **Code Style**: 
    - Strictly follow the styles enforced by Spotless.
-   - Always run `./gradlew spotlessApply` after any code modification (add `-p buildSrc` for `buildSrc` changes).
+   - Always run `./gradlew spotlessApply` after any code modification; it also formats `buildSrc` (through `spotlessApplyBuildSrc`).
    - Use Unix (LF) line endings.
 2. **Java Best Practices**:
    - Use `final` variables whenever possible.
