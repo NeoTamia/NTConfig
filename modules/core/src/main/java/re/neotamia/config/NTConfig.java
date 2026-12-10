@@ -17,7 +17,6 @@ import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
-import re.neotamia.nightconfig.core.file.CommentedFileConfig;
 import re.neotamia.nightconfig.core.file.FileConfig;
 import re.neotamia.nightconfig.core.serde.*;
 
@@ -179,56 +178,47 @@ public class NTConfig {
         }
 
         try {
-            Config rendered = renderModel(path, fileConfig.configFormat(), config);
-            try {
-                List<String> unknownKeys = List.of();
-                Path backupPath = existingBackup;
-                if (fileTree != null) {
-                    unknownKeys = UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey(config), config, namingStrategy);
-                    if (!unknownKeys.isEmpty()) {
-                        if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
-                        if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
-                        unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
-                    }
-                    copyUserComments(fileTree, rendered, path);
-                } else if (parseError != null) {
-                    if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
-                    if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
-                    LOGGER.log(System.Logger.Level.WARNING, describeUnreadableFile(path, parseError, backupPath));
+            final Config rendered = renderModel(config);
+            List<String> unknownKeys = List.of();
+            Path backupPath = existingBackup;
+            if (fileTree != null) {
+                unknownKeys = UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey(config), config, namingStrategy);
+                if (!unknownKeys.isEmpty()) {
+                    if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
+                    if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
+                    unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
                 }
-
-                fileConfig.setSerdeContext(this.serdeContext);
-                writeTree(rendered, fileConfig, fileTree);
-                fileConfig.save();
-                return new SaveOutcome(fileConfig, unknownKeys, backupPath);
-            } finally {
-                closeQuietly(rendered);
+                copyUserComments(fileTree, rendered, path);
+            } else if (parseError != null) {
+                if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
+                if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
+                LOGGER.log(System.Logger.Level.WARNING, describeUnreadableFile(path, parseError, backupPath));
             }
+
+            fileConfig.setSerdeContext(this.serdeContext);
+            writeTree(rendered, fileConfig, fileTree);
+            fileConfig.save();
+            return new SaveOutcome(fileConfig, unknownKeys, backupPath);
         } finally {
             if (parsedFile != null) parsedFile.close();
         }
     }
 
     /**
-     * Renders the model without touching the disk, so that the comparison and the strict check
-     * happen before anything is written.
+     * Renders the model in memory, so that the comparison, the strict check and the backup happen
+     * before anything is written. A {@link Saveable} fills that in-memory tree too: it never sees a
+     * file configuration, so it cannot write the file behind NTConfig's back.
      *
-     * @param path   the target path, used by objects that own their file configuration
-     * @param format the target format
      * @param config the configuration object to render
      * @param <T>    the configuration type
      * @return the rendered tree, in memory
      */
-    private <T> @NotNull Config renderModel(@NotNull Path path, @NotNull ConfigFormat<?> format, @NotNull T config) {
-        Config rendered = config instanceof Saveable || config instanceof SaveableCommented
-                ? FileConfig.builder(path, format).sync().build()
-                : CommentedConfig.inMemory();
+    private <T> @NotNull Config renderModel(@NotNull T config) {
+        final CommentedConfig rendered = CommentedConfig.inMemory();
         writeModel(rendered, config);
 
-        if (rendered instanceof CommentedConfig commentedConfig) {
-            ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
-            if (header != null && !header.value().isEmpty()) commentedConfig.setHeaderComment(header.value());
-        }
+        final ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
+        if (header != null && !header.value().isEmpty()) rendered.setHeaderComment(header.value());
         return rendered;
     }
 
@@ -262,10 +252,6 @@ public class NTConfig {
             UserComments.copy(commentedFileTree, commentedRendered, UserComments.readFileHeader(path));
     }
 
-    private static void closeQuietly(@NotNull Config rendered) {
-        if (rendered instanceof FileConfig scratch) scratch.close();
-    }
-
     private @Nullable Path backup(@NotNull Path path, @NotNull String suffix, @NotNull String reason) {
         try {
             return migrationManager.getBackupManager().createBackup(path, suffix);
@@ -275,22 +261,22 @@ public class NTConfig {
     }
 
     /**
-     * Writes the model into the destination tree. {@link Saveable} objects receive the destination
-     * they asked for, everything else is serialized field by field.
+     * Writes the model into the in-memory destination tree. {@link SaveableCommented} and
+     * {@link Saveable} objects fill it themselves, everything else is serialized field by field.
      *
-     * @param destination the tree to fill
+     * @param destination the in-memory tree to fill
      * @param config      the configuration object to render
      * @param <T>         the configuration type
      * @throws NTConfigException if the serialization fails
      */
-    private <T> void writeModel(@NotNull Config destination, @NotNull T config) throws NTConfigException {
+    private <T> void writeModel(@NotNull CommentedConfig destination, @NotNull T config) throws NTConfigException {
         destination.setSerdeContext(this.serdeContext);
-        if (config instanceof SaveableCommented saveableCommented && destination instanceof CommentedFileConfig commentedFileConfig) {
-            saveableCommented.save(commentedFileConfig);
+        if (config instanceof SaveableCommented saveableCommented) {
+            saveableCommented.save(destination);
             return;
         }
-        if (config instanceof Saveable saveable && destination instanceof FileConfig fileConfig) {
-            saveable.save(fileConfig);
+        if (config instanceof Saveable saveable) {
+            saveable.save(destination);
             return;
         }
         try {
@@ -384,10 +370,10 @@ public class NTConfig {
      */
     private <T> void loadFromConfig(@NotNull FileConfig fileConfig, @NotNull T instance) throws NTConfigException {
         fileConfig.setSerdeContext(this.serdeContext);
-        if (instance instanceof SaveableCommented saveableCommented && fileConfig instanceof CommentedFileConfig commentedFileConfig)
-            saveableCommented.load(commentedFileConfig);
+        if (instance instanceof SaveableCommented saveableCommented)
+            saveableCommented.load(commentedView(fileConfig));
         else if (instance instanceof Saveable saveable)
-            saveable.load(fileConfig);
+            saveable.load(fileConfig.unmodifiable());
         else {
             try {
                 this.serdeContext.getDeserializer().deserializeFields(fileConfig, instance);
@@ -395,6 +381,20 @@ public class NTConfig {
                 throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("deserialize", instance.getClass().getName(), e), e);
             }
         }
+    }
+
+    /**
+     * Returns a read-only commented view of a loaded tree for a {@link SaveableCommented}. A format
+     * without comments is copied into a commented tree that carries the serde context.
+     *
+     * @param config the loaded tree, with the serde context attached
+     * @return a read-only view of the tree
+     */
+    private @NotNull UnmodifiableCommentedConfig commentedView(@NotNull Config config) {
+        if (config instanceof CommentedConfig commentedConfig) return commentedConfig.unmodifiable();
+        final CommentedConfig copy = CommentedConfig.copy(config);
+        copy.setSerdeContext(this.serdeContext);
+        return copy.unmodifiable();
     }
 
     /**
@@ -634,10 +634,10 @@ public class NTConfig {
 
     private <T> void loadFromMergedConfig(@NotNull FileConfig fileConfig, @NotNull Config mergedConfig, @NotNull T instance) throws NTConfigException {
         fileConfig.setSerdeContext(this.serdeContext);
-        if (instance instanceof SaveableCommented saveableCommented && fileConfig instanceof CommentedFileConfig commentedFileConfig) {
-            saveableCommented.load(commentedFileConfig);
+        if (instance instanceof SaveableCommented saveableCommented) {
+            saveableCommented.load(commentedView(fileConfig));
         } else if (instance instanceof Saveable saveable) {
-            saveable.load(fileConfig);
+            saveable.load(fileConfig.unmodifiable());
         } else {
             try {
                 this.serdeContext.getDeserializer().deserializeFields(mergedConfig, instance);

@@ -1,23 +1,30 @@
 package re.neotamia.config.saveable;
 
-import re.neotamia.nightconfig.core.file.CommentedFileConfig;
+import re.neotamia.nightconfig.core.CommentedConfig;
+import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 
 /**
- * Interface for configuration objects that can save and load themselves
- * using a {@link CommentedFileConfig}, allowing for comments and headers.
+ * Interface for configuration objects that write and read their own keys, comments and header
+ * instead of being serialized field by field.
+ * <p>
+ * The object only fills and reads an in-memory tree: reading and writing the file stays the job of
+ * {@link re.neotamia.config.NTConfig}, which compares the tree with the existing file, backs it up
+ * and writes it. The comments of an existing file win over the comments set here, see the
+ * configuration documentation.
  */
 public interface SaveableCommented {
     /**
-     * Saves the configuration state to the provided {@link CommentedFileConfig}.
+     * Writes the configuration state, its comments and its header into the provided tree.
      *
-     * @param fileConfig the file configuration to save to
+     * @param config the in-memory tree to fill; a serde context is attached, so typed setters work
      */
-    void save(CommentedFileConfig fileConfig);
+    void save(CommentedConfig config);
 
     /**
-     * Loads the configuration state from the provided {@link CommentedFileConfig}.
+     * Reads the configuration state from the provided tree.
      *
-     * @param fileConfig the file configuration to load from
+     * @param config a read-only view of the tree read from the file; a serde context is attached, so
+     *               typed getters work
      */
-    void load(CommentedFileConfig fileConfig);
+    void load(UnmodifiableCommentedConfig config);
 }

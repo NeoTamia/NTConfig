@@ -63,6 +63,37 @@ A file that exists but cannot be parsed is the worst case for a save, so it is n
 silently: the file is backed up with the `unreadable` suffix and a warning gives the parsing error
 and the backup path. In strict mode a `NTConfigException` is thrown and nothing is written.
 
+## Saveable objects
+
+A class implementing `Saveable` or `SaveableCommented` writes and reads its own keys instead of being
+serialized field by field. It only fills an in-memory tree (`save(Config)`,
+`save(CommentedConfig)`) and reads a read-only view of the loaded tree (`load(UnmodifiableConfig)`,
+`load(UnmodifiableCommentedConfig)`): it never receives a `FileConfig`, so it cannot write the file
+itself. The tree it renders goes through the same steps as any model: unknown keys are reported
+against it, the file is backed up, and only then NTConfig writes the file.
+
+```java
+public class ManualConfig implements SaveableCommented {
+    private String value = "default";
+
+    @Override
+    public void save(CommentedConfig config) {
+        config.set("manual-value", value);
+        config.setComment("manual-value", "Set by hand");
+    }
+
+    @Override
+    public void load(UnmodifiableCommentedConfig config) {
+        value = config.getOrElse("manual-value", "default");
+    }
+}
+```
+
+Up to 0.1.1 these methods took a `FileConfig` / `CommentedFileConfig`. To migrate, change the
+parameter types as above; the calls on the tree (`set`, `get`, `setComment`, `setTyped`,
+`getTyped`, ...) stay the same, and calls such as `save()` or `load()` on the file configuration
+must go: file I/O is NTConfig's job.
+
 ## Backups
 
 Backups are named `<name>_<suffix?>_<date>_<hash><extension>` (`config_v1_2024-05-01_12-00-00_1a2b3c4d.yml`).
