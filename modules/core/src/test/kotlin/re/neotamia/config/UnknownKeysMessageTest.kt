@@ -19,7 +19,7 @@ class UnknownKeysMessageTest {
         assertContains(message, "$.prot")
         assertContains(message, "$.server.prot")
         assertContains(message, backup.toString())
-        assertContains(message, "will not be written back")
+        assertContains(message, "were not written back")
     }
 
     @Test

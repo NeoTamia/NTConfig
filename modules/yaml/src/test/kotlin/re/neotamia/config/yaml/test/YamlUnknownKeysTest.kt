@@ -1,5 +1,6 @@
 package re.neotamia.config.yaml.test
 
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
@@ -9,6 +10,7 @@ import re.neotamia.config.migration.core.ConfigMigrationManager
 import re.neotamia.config.yaml.registerYaml
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 
 import kotlin.io.path.readBytes
 import kotlin.io.path.readText
@@ -16,6 +18,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class YamlUnknownKeysTest {
@@ -157,5 +160,23 @@ class YamlUnknownKeysTest {
         assertTrue(called)
         assertEquals(null, backup)
         assertFalse(Files.exists(tempDir.resolve("backups")))
+    }
+
+    @Test
+    fun `unknown keys are not reported when the write fails`() {
+        val backupDirectory = tempDir.resolve("backups")
+        val ntConfig = newNtConfig(backupDirectory)
+        val path = tempDir.resolve("readonly.yml")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--r--r--"))
+        assumeFalse(Files.isWritable(path), "running with permissions that ignore read-only files")
+        var called = false
+        ntConfig.setUnknownKeyHandler { _, _, _ -> called = true }
+
+        val failure = runCatching { ntConfig.save(path, BasicConfig()).close() }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertFalse(called)
+        assertTrue(path.readText().contains("prot"))
     }
 }

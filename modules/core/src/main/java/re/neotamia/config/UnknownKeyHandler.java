@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Receives the unknown configuration keys that a write is about to drop.
+ * Receives the unknown configuration keys that a write dropped.
  * <p>
  * A key is unknown when it exists in the configuration file but is absent from the tree rendered
  * from the model. NTConfig never keeps such keys: it reports them (through this handler), backs the
@@ -23,9 +23,10 @@ import java.util.List;
 @FunctionalInterface
 public interface UnknownKeyHandler {
     /**
-     * Called right before a file is written without the unknown keys it currently contains.
+     * Called once a file has been written without the unknown keys it contained. It is not called
+     * when the write fails.
      *
-     * @param configPath   the configuration file that is about to be written
+     * @param configPath   the configuration file that was written
      * @param unknownPaths the unknown key paths, in JSONPath form (for example {@code $.server.prot}
      *                     or {@code $.servers[2].nmae}); never empty
      * @param backupPath   the backup holding the file as it was before the removal, or {@code null}

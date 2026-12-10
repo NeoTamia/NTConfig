@@ -141,9 +141,9 @@ public class NTConfig {
     }
 
     /**
-     * Writes {@code config} to {@code fileConfig} in five steps: read the existing file, render the
-     * model in memory, detect the unknown keys (and apply the strict mode), back the file up, then
-     * copy the rendered tree into {@code fileConfig} and write it.
+     * Writes {@code config} to {@code fileConfig} in six steps: read the existing file, render the
+     * model in memory, detect the unknown keys (and apply the strict mode), back the file up, copy
+     * the rendered tree into {@code fileConfig} and write it, then report the removed keys.
      * <p>
      * Nothing touches {@code fileConfig} before the strict check, so a rejected write leaves the
      * caller's configuration untouched.
@@ -186,18 +186,20 @@ public class NTConfig {
                 if (!unknownKeys.isEmpty()) {
                     if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
                     if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
-                    unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
                 }
                 copyUserComments(fileTree, rendered, path);
             } else if (parseError != null) {
                 if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
-                LOGGER.log(System.Logger.Level.WARNING, describeUnreadableFile(path, parseError, backupPath));
             }
 
             fileConfig.setSerdeContext(this.serdeContext);
             writeTree(rendered, fileConfig, fileTree);
             fileConfig.save();
+            // Reported once the file is written, so that the report is true: the keys are gone.
+            if (!unknownKeys.isEmpty()) unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
+            if (fileTree == null && parseError != null)
+                LOGGER.log(System.Logger.Level.WARNING, describeUnreadableFile(path, parseError, backupPath));
             return new SaveOutcome(fileConfig, unknownKeys, backupPath);
         } finally {
             if (parsedFile != null) parsedFile.close();
@@ -659,8 +661,8 @@ public class NTConfig {
     /**
      * Sets the handler notified when a write drops unknown keys.
      * <p>
-     * The handler is called right before the file is written without the reported keys, with the
-     * path of the backup that still holds them. The default handler logs a warning with
+     * The handler is called once the file has been written without the reported keys, with the path
+     * of the backup that still holds them. It is not called when the write fails. The default handler logs a warning with
      * {@link System.Logger}, so a plugin can route the report to its own logger instead.
      *
      * @param unknownKeyHandler the handler to use, or null to restore the default logging handler
@@ -702,7 +704,7 @@ public class NTConfig {
 
     static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
         return "Unknown configuration key(s) removed from " + configPath + ": " + String.join(", ", unknownPaths)
-                + ". They will not be written back. "
+                + ". They were not written back. "
                 + (backupPath != null
                         ? "A backup of the original file is available at " + backupPath + "."
                         : "Backups are disabled for this configuration: the removed values are lost.");
@@ -715,7 +717,7 @@ public class NTConfig {
 
     static @NotNull String describeUnreadableFile(@NotNull Path configPath, @NotNull Exception error, @Nullable Path backupPath) {
         return "The existing configuration file " + configPath + " cannot be parsed (" + rootMessage(error)
-                + "), it is overwritten and its content is lost. "
+                + "), it was overwritten. "
                 + (backupPath != null
                         ? "A backup of the original file is available at " + backupPath + "."
                         : "Backups are disabled for this configuration: the overwritten values are lost.");

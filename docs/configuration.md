@@ -43,9 +43,11 @@ ntConfig.setUnknownKeyHandler((configPath, unknownPaths, backupPath) -> {
 });
 ```
 
-The default handler logs a warning with `System.Logger`, listing every path, stating that the keys
-will not be written back, and giving the backup path (or warning that the values are lost when
-backups are disabled). Set your own handler to route the report to your logger.
+The handler runs once the file has been written without the keys; it is not called when the write
+fails (the backup, taken before the write, is kept). The default handler logs a warning with
+`System.Logger`, listing every path, stating that the keys were not written back, and giving the
+backup path (or warning that the values are lost when backups are disabled). Set your own handler to
+route the report to your logger.
 
 The backup is created with the `BackupManager` configured on the `ConfigMigrationManager`, with the
 `unknown-keys` suffix. When the same operation already migrated the file, the migration backup is
