@@ -137,7 +137,14 @@ public class NTConfig {
 
     private <T> @NotNull SaveOutcome save(@NotNull Path path, @NotNull T config, @Nullable Config existingTree,
                                           @Nullable Path existingBackup) throws RuntimeException {
-        return save(FileConfig.builder(path).sync().build(), config, existingTree, existingBackup);
+        final FileConfig fileConfig = FileConfig.builder(path).sync().build();
+        try {
+            return save(fileConfig, config, existingTree, existingBackup);
+        } catch (RuntimeException e) {
+            // On success the caller owns the configuration and closes it.
+            fileConfig.close();
+            throw e;
+        }
     }
 
     /**
