@@ -72,8 +72,8 @@ format modules, so it never appears in their POM: it is the calling Kotlin proje
 it. A Java project uses `JsonModule.register`, `TomlModule.register` and `YamlModule.register`
 instead, and needs no Kotlin runtime at all.
 
-The extensions are compiled with Kotlin `languageVersion` and `apiVersion` 1.9, so they require
-**Kotlin 1.9 or newer** (compiler and standard library) in the consuming project.
+The extensions are compiled with Kotlin `languageVersion` and `apiVersion` 2.1, so they require
+**Kotlin 2.1 or newer** (compiler and standard library) in the consuming project.
 
 ## Building
 

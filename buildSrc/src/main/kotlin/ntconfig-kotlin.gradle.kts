@@ -24,12 +24,12 @@ kotlin {
     jvmToolchain(21)
 
     // The consuming Kotlin project brings its own compiler and stdlib, so the extensions are built
-    // for the oldest Kotlin the current compiler still accepts (1.9; 1.8 is rejected), not for
-    // the compiler's own 2.x: metadata and stdlib calls stay readable by Kotlin 1.9+ consumers.
-    // The compiler reports 1.9 as deprecated: raise it when a Kotlin update rejects it.
+    // for Kotlin 2.1, not for the compiler's own version: metadata and stdlib calls stay readable
+    // by Kotlin 2.1+ consumers. 2.1 is the oldest version the compiler accepts without a
+    // deprecation warning (1.9 and 2.0 still compile but warn on every build, 1.8 is rejected).
     compilerOptions {
-        languageVersion.set(KotlinVersion.KOTLIN_1_9)
-        apiVersion.set(KotlinVersion.KOTLIN_1_9)
+        languageVersion.set(KotlinVersion.KOTLIN_2_1)
+        apiVersion.set(KotlinVersion.KOTLIN_2_1)
     }
 }
 
