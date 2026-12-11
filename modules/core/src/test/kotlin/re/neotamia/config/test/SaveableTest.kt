@@ -3,8 +3,10 @@ package re.neotamia.config.test
 import re.neotamia.config.NTConfig
 import re.neotamia.config.saveable.Saveable
 import re.neotamia.config.saveable.SaveableCommented
-import re.neotamia.nightconfig.core.file.CommentedFileConfig
-import re.neotamia.nightconfig.core.file.FileConfig
+import re.neotamia.nightconfig.core.CommentedConfig
+import re.neotamia.nightconfig.core.Config
+import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig
+import re.neotamia.nightconfig.core.UnmodifiableConfig
 import re.neotamia.nightconfig.yaml.YamlFormat
 import java.nio.file.Files
 import java.nio.file.Path
@@ -35,13 +37,13 @@ class SaveableTest {
         var saved: Boolean = false
         var loaded: Boolean = false
 
-        override fun save(fileConfig: FileConfig) {
-            fileConfig.set<String>("manual-value", value)
+        override fun save(config: Config) {
+            config.set<String>("manual-value", value)
             saved = true
         }
 
-        override fun load(fileConfig: FileConfig) {
-            value = fileConfig.getOrElse("manual-value", "failed")
+        override fun load(config: UnmodifiableConfig) {
+            value = config.getOrElse("manual-value", "failed")
             loaded = true
         }
     }
@@ -51,14 +53,14 @@ class SaveableTest {
         var saved: Boolean = false
         var loaded: Boolean = false
 
-        override fun save(fileConfig: CommentedFileConfig) {
-            fileConfig.set<String>("manual-value", value)
-            fileConfig.setComment("manual-value", "This is a comment")
+        override fun save(config: CommentedConfig) {
+            config.set<String>("manual-value", value)
+            config.setComment("manual-value", "This is a comment")
             saved = true
         }
 
-        override fun load(fileConfig: CommentedFileConfig) {
-            value = fileConfig.getOrElse("manual-value", "failed")
+        override fun load(config: UnmodifiableCommentedConfig) {
+            value = config.getOrElse("manual-value", "failed")
             loaded = true
         }
     }
