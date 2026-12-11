@@ -4,19 +4,26 @@
 
 [versions]
 kotlin = "2.3.21"
-shadow = "9.4.2"
 spotless = "8.2.1"
 
 nightConfig = "3.10.5"
 
+# Same version night-config:yaml brings at runtime; only needed to build a custom YamlFormat.
+snakeyamlEngine = "2.10"
+
+annotations = "26.0.2"
+
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
-shadowGradlePlugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
+kotlinStdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
+kotlinTest = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
 spotlessGradlePlugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
 #
 nightConfigCore = { module = "re.neotamia.night-config:core", version.ref = "nightConfig" }
 nightConfigToml = { module = "re.neotamia.night-config:toml", version.ref = "nightConfig" }
 nightConfigYaml = { module = "re.neotamia.night-config:yaml", version.ref = "nightConfig" }
+snakeyamlEngine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyamlEngine" }
 nightConfigJson = { module = "re.neotamia.night-config:json", version.ref = "nightConfig" }
 nightConfigHocon = { module = "re.neotamia.night-config:hocon", version.ref = "nightConfig" }
 
@@ -29,4 +36,5 @@ nightConfigModule = ["nightConfigCore", "nightConfigToml", "nightConfigYaml", "n
 
 [plugins]
 kotlin = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 
