@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.1.2](https://github.com/NeoTamia/NTConfig/compare/v0.1.1...v0.1.2) (2026-12-11)
+
+
+### 🐛 Bug Fixes
+
+* **build:** Catch Kotlin stdlib leaks through the published API ([9952239](https://github.com/NeoTamia/NTConfig/commit/9952239db8b5c5b3a9478c2ef9d63e5e7499a187))
+* **core:** Discover format modules from NTConfig's own class loader ([b86a839](https://github.com/NeoTamia/NTConfig/commit/b86a839439b8682e0592f2590fd694fa246c8f59))
+
+
+### 📚 Documentation
+
+* **agents:** Root spotlessApply already formats buildSrc ([eea26e2](https://github.com/NeoTamia/NTConfig/commit/eea26e252f1ed43e1a944d15243c6c54cf401333))
+* Describe the optional Kotlin extensions ([16848e9](https://github.com/NeoTamia/NTConfig/commit/16848e98962f891d756fe97d422d02d50ec94e46))
+* **github:** Use Kotlin 2.1+ in the template version examples ([038e671](https://github.com/NeoTamia/NTConfig/commit/038e671e70245058b035180c6018c55b4b6f0401))
+* Link the NeoTamia night-config fork ([660c3e0](https://github.com/NeoTamia/NTConfig/commit/660c3e06d7a018acd4f2d7e742215718efc4f774))
+* **readme:** Add installation, Java registration and Kotlin minimum ([99fd2e8](https://github.com/NeoTamia/NTConfig/commit/99fd2e82df34a88ac621184b5065bebeb4dc7829))
+* **readme:** List the snapshots repository required by night-config ([67aefc7](https://github.com/NeoTamia/NTConfig/commit/67aefc77017929dfa457e09f9e158b7f0d5a3aa8))
+
+
+### ♻️ Code Refactoring
+
+* **core:** Update migration step interfaces and simplify configuration migration framework ([349c115](https://github.com/NeoTamia/NTConfig/commit/349c115d5aae24638a30ed8f0431b19c0e2dd9a0))
+* **migration:** Replace ConfigMigrationStep with IConfigMigrationStep in migration classes ([77afe6d](https://github.com/NeoTamia/NTConfig/commit/77afe6d96c9d9fdb32a298d7d8c759dcd3711920))
+
+
+### 🧪 Tests
+
+* Cover the Kotlin extension overloads per format module ([444352b](https://github.com/NeoTamia/NTConfig/commit/444352bf5bb66845397e5dad9b350cc7c56f28fc))
+* **json:** Use assertContains instead of assert ([ac0f317](https://github.com/NeoTamia/NTConfig/commit/ac0f317864a9105faf8c009e128714142e3ac022))
+
+
+### 🔧 Build System
+
+* **deps:** Bump Kotlin version to 2.3.21 in build configuration ([3652a38](https://github.com/NeoTamia/NTConfig/commit/3652a38f0fcf030016c55777d3e79dd10df249b5))
+* **deps:** Bump Shadow plugin version to 9.4.1 in build configuration ([fdabf0a](https://github.com/NeoTamia/NTConfig/commit/fdabf0aed89ff3aeaf9893d559ee5dfac82f3eea))
+* **deps:** Update dependency com.gradleup.shadow:shadow-gradle-plugin to v9.3.2 ([#27](https://github.com/NeoTamia/NTConfig/issues/27)) ([a85a929](https://github.com/NeoTamia/NTConfig/commit/a85a9299d89ca1a06ac2372350e82b9b672fa518))
+* **deps:** Update dependency com.gradleup.shadow:shadow-gradle-plugin to v9.4.2 ([#36](https://github.com/NeoTamia/NTConfig/issues/36)) ([473b7bf](https://github.com/NeoTamia/NTConfig/commit/473b7bf1169d46f2eb8316ff72c4a98ba0447dfd))
+* **deps:** Update dependency org.jetbrains.kotlin.jvm to v2.3.20 ([#32](https://github.com/NeoTamia/NTConfig/issues/32)) ([243a394](https://github.com/NeoTamia/NTConfig/commit/243a394e6699715e9f922539a185d877be7269e2))
+* **deps:** Update gradle to v9.4.1 ([#29](https://github.com/NeoTamia/NTConfig/issues/29)) ([5bbfa20](https://github.com/NeoTamia/NTConfig/commit/5bbfa20a9407e35d3fe9910898da8fa236a08fab))
+* **deps:** Update gradle to v9.5.1 ([#35](https://github.com/NeoTamia/NTConfig/issues/35)) ([a326546](https://github.com/NeoTamia/NTConfig/commit/a326546687d225c7f8e16279c760526534b30d5d))
+* **kotlin:** Compile the extensions for Kotlin 1.9 consumers ([29cf070](https://github.com/NeoTamia/NTConfig/commit/29cf0704d92b0facad9f2b0bc8e591893c56ad1e))
+* **kotlin:** Target Kotlin 2.1 to keep the build free of deprecation warnings ([a54ea2e](https://github.com/NeoTamia/NTConfig/commit/a54ea2eaefe699d0a5ca4d0f99ca08208a42a67a))
+* Optional Kotlin extensions, plain JARs without the Kotlin runtime ([9967a0d](https://github.com/NeoTamia/NTConfig/commit/9967a0ddcc40203df3ee0f410c003b28f4c18493))
+* **publish:** Check the published POM, module metadata and variants for Kotlin leaks ([8b3d3a3](https://github.com/NeoTamia/NTConfig/commit/8b3d3a3cfa323fb2d6e59a83b8f06fe6ec80deb3))
+* **publish:** Gate every publication on the leak check of all modules ([e6417a0](https://github.com/NeoTamia/NTConfig/commit/e6417a016cb11689046472ff39fb648701270775))
+* Split the convention plugins and publish plain JARs ([c652d0c](https://github.com/NeoTamia/NTConfig/commit/c652d0c5e6135d363e0cde9d8a4a81f6ecbb12fa))
+* Stop realizing every task for the Spotless ordering ([8baa517](https://github.com/NeoTamia/NTConfig/commit/8baa5170c1a77c6ece21dd7090c34c574cb15a5c))
+
 ## [0.1.1](https://github.com/NeoTamia/NTConfig/compare/v0.1.0...v0.1.1) (2026-02-08)
 
 
