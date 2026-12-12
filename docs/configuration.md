@@ -104,28 +104,29 @@ must go: file I/O is NTConfig's job.
 ## Atomic writes
 
 The files NTConfig writes itself (`save(Path)`, `save(String)`, `migrateAndLoad`, `loadAndUpdate`)
-are replaced atomically: the content goes to a temporary file in the same directory
-(`config.new.tmp.yml` for `config.yml`), which is then renamed over the file. A crash or a kill during
-a save leaves either the old file or the new one, never a truncated one; at worst a `*.new.tmp.*` file
-is left behind and the next save overwrites it.
+are replaced atomically, with night-config's `WritingMode.REPLACE_ATOMIC`: the content goes to a
+temporary file of its own in the same directory (`config.new.<random>.tmp.yml` for `config.yml`),
+which is then renamed over the file. A crash or a kill during a save leaves either the old file or
+the new one, never a truncated one; at worst a `*.tmp.*` file is left behind, which no later save
+reuses or removes.
 
-A rename replaces the file instead of rewriting it, so NTConfig keeps what the old file carried:
+A rename replaces the file instead of rewriting it, so night-config keeps what the old file carried:
 
 - the POSIX permissions: the temporary file is created with the permissions of the file before the
   first byte is written, so a `rw-------` file is never readable by others, not even during the save;
 - symbolic links: the link is followed and the file it points to is replaced, next to it, so the link
-  stays a link. The `FileConfig` returned by `save(Path)` then targets that file;
-- read-only files: a file that cannot be written is refused, as before, although the rename alone
-  would only need the directory to be writable.
+  stays a link;
+- read-only files: a file that cannot be written is refused, although the rename alone would only
+  need the directory to be writable.
 
 The replaced file belongs to the user that writes it, and a hard link to the old file keeps the old
 content. When the file system cannot rename atomically, the save fails and the old file is left
-untouched.
+untouched. A save that cannot write the file, a read-only file or a cycle of symbolic links for
+instance, fails with an `NTConfigException` whose cause tells why.
 
 `save(FileConfig)` writes with the settings of the given configuration, its `WritingMode` included:
-build it with `writingMode(WritingMode.REPLACE_ATOMIC)` to make its writes atomic. Later saves on the
-`FileConfig` returned by `save(Path)` are atomic too, but they go straight through night-config, which
-gives the file the permissions of a new file.
+build it with `writingMode(WritingMode.REPLACE_ATOMIC)` to get the same guarantees. Later saves on
+the `FileConfig` returned by `save(Path)` write the same way.
 
 ## Backups
 
@@ -162,8 +163,8 @@ Since the file wins, keep in mind that:
   existing files. When the user deleted the header, `@ConfigHeader` comes back.
 
 The header is the leading block of `#` lines when it is separated from the content by a blank line,
-which is the shape NTConfig writes. The parsers do not expose it as a header, so NTConfig reads it
-from the file; the same block, which the parser attaches to the first key, is not written twice.
+which is the shape NTConfig writes. The parsers read it as the header of the file, not as the
+comment of the first key, so it is written once, with the indentation of its lines.
 
 With a migration, the comments of the migrated tree reach the written file. A migration step can
 change a comment:

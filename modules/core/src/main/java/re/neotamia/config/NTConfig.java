@@ -18,6 +18,7 @@ import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.file.FileConfig;
+import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
@@ -108,18 +109,19 @@ public class NTConfig {
      * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
      * the written file.
      * <p>
-     * The file is replaced atomically: the content is written to a temporary file next to it, which
-     * is then renamed over it, so a crash never leaves a truncated file. The replaced file keeps its
-     * POSIX permissions, a read-only file is refused, and a symbolic link is followed: the file it
-     * points to is replaced and the link is kept (the returned configuration then targets that
-     * file). The returned configuration replaces the file atomically on later saves too, but those
-     * go straight through night-config, which gives the file the default permissions of a new file.
+     * The file is replaced atomically, with {@code WritingMode.REPLACE_ATOMIC}: the content is
+     * written to a temporary file next to it, which is then renamed over it, so a crash never leaves
+     * a truncated file. The replaced file keeps its POSIX permissions, a read-only file is refused,
+     * and a symbolic link is followed: the file it points to is replaced and the link is kept. The
+     * returned configuration writes the same way on later saves.
      *
      * @param <T>    the type of the configuration object
      * @param path   the path to the configuration file; must not be null
      * @param config the configuration object to serialize and save; must not be null
      * @return the file configuration used for saving; never null
-     * @throws RuntimeException if any errors occur during the serialization or saving process
+     * @throws NTConfigException if the file cannot be written, a read-only file or a cycle of
+     *                           symbolic links for instance: the cause tells why
+     * @throws RuntimeException  if any other error occurs during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull Path path, @NotNull T config) throws RuntimeException {
         return save(path, config, null, null).fileConfig();
@@ -136,13 +138,15 @@ public class NTConfig {
      * <p>
      * The file is written with the settings of {@code fileConfig}, its {@code WritingMode} included:
      * unlike {@link #save(Path, Object)}, this method does not make the write atomic. Build the
-     * configuration with {@code writingMode(WritingMode.REPLACE_ATOMIC)} for that.
+     * configuration with {@code writingMode(WritingMode.REPLACE_ATOMIC)} for that: it then writes
+     * with the same guarantees.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to save to; must not be null
      * @param config     the configuration object to serialize and save; must not be null
      * @return the provided file configuration after saving; never null
-     * @throws RuntimeException if any errors occur during the serialization or saving process
+     * @throws NTConfigException if the file cannot be written: the cause tells why
+     * @throws RuntimeException  if any other error occurs during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config) throws RuntimeException {
         return save(fileConfig, config, null, null).fileConfig();
@@ -218,7 +222,11 @@ public class NTConfig {
 
             fileConfig.setSerdeContext(this.serdeContext);
             writeTree(rendered, fileConfig, fileTree);
-            fileConfig.save();
+            try {
+                fileConfig.save();
+            } catch (WritingException e) {
+                throw new NTConfigException("Failed to write " + path, e);
+            }
             // Reported once the file is written, so that the report is true: the keys are gone.
             if (!unknownKeys.isEmpty()) unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
             if (fileTree == null && parseError != null)

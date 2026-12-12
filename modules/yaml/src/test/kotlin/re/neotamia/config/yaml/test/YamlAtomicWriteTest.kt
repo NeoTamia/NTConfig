@@ -1,18 +1,23 @@
 package re.neotamia.config.yaml.test
 
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigException
 import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationManager
 import re.neotamia.config.yaml.registerYaml
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class YamlAtomicWriteTest {
@@ -54,7 +59,7 @@ class YamlAtomicWriteTest {
     }
 
     @Test
-    fun `a leftover temporary file does not leak its permissions`() {
+    fun `a leftover temporary file of an older version is left untouched`() {
         assumePosix()
         val directory = Files.createDirectory(tempDir.resolve("config"))
         val path = directory.resolve("secret.yml")
@@ -84,8 +89,12 @@ class YamlAtomicWriteTest {
         Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rw-r-----"))
         val link = Files.createSymbolicLink(linkDirectory.resolve("config.yml"), Path.of("../real/config.yml"))
         val reported = mutableListOf<List<String>>()
+        val reportedFiles = mutableListOf<Path>()
         val ntConfig = newNtConfig()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setUnknownKeyHandler { file, paths, _ ->
+            reportedFiles.add(file)
+            reported.add(paths)
+        }
 
         ntConfig.save(link, BasicConfig()).close()
 
@@ -94,8 +103,59 @@ class YamlAtomicWriteTest {
         assertEquals("port: 8080", target.readText().trim())
         assertEquals("rw-r-----", permissions(target))
         assertEquals(listOf(listOf("$.prot")), reported)
+        assertEquals(listOf(link), reportedFiles, "the file is reported by the path it was saved at")
         assertEquals(listOf(link), linkDirectory.listDirectoryEntries())
         assertEquals(listOf(target), realDirectory.listDirectoryEntries())
+    }
+
+    @Test
+    fun `later saves of the returned configuration keep the permissions`() {
+        assumePosix()
+        val directory = Files.createDirectory(tempDir.resolve("config"))
+        val path = directory.resolve("secret.yml")
+        Files.writeString(path, "port: 9090\n")
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+
+        newNtConfig().save(path, BasicConfig()).use { fileConfig ->
+            fileConfig.set<Int>("port", 1)
+            fileConfig.save()
+        }
+
+        assertEquals("rw-------", permissions(path))
+        assertEquals("port: 1", path.readText().trim())
+        assertEquals(listOf(path), directory.listDirectoryEntries())
+    }
+
+    @Test
+    fun `a read-only file is refused and left as it is`() {
+        assumePosix()
+        val directory = Files.createDirectory(tempDir.resolve("config"))
+        val path = directory.resolve("readonly.yml")
+        Files.writeString(path, "port: 9090\n")
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--r--r--"))
+        assumeFalse(Files.isWritable(path), "running with permissions that ignore read-only files")
+
+        val failure = assertFailsWith<NTConfigException> { newNtConfig().save(path, BasicConfig()).close() }
+
+        assertTrue(failure.message!!.contains(path.toString()), failure.message)
+        assertIs<AccessDeniedException>(failure.cause?.cause, failure.stackTraceToString())
+        assertEquals("port: 9090", path.readText().trim())
+        assertEquals(listOf(path), directory.listDirectoryEntries(), "no temporary file is left behind")
+    }
+
+    @Test
+    fun `a cycle of symbolic links is refused`() {
+        assumePosix()
+        val directory = Files.createDirectory(tempDir.resolve("config"))
+        val first = directory.resolve("first.yml")
+        val second = directory.resolve("second.yml")
+        Files.createSymbolicLink(first, second.fileName)
+        Files.createSymbolicLink(second, first.fileName)
+
+        assertFailsWith<NTConfigException> { newNtConfig().save(first, BasicConfig()).close() }
+
+        assertTrue(Files.isSymbolicLink(first) && Files.isSymbolicLink(second), "the links must stay links")
+        assertEquals(setOf(first, second), directory.listDirectoryEntries().toSet())
     }
 
     @Test

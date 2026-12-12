@@ -8,8 +8,6 @@ spotless = "8.2.1"
 
 nightConfig = "3.11.0"
 
-# Same version night-config:yaml brings at runtime; only needed to build a custom YamlFormat.
-
 annotations = "26.0.2"
 
 [libraries]
