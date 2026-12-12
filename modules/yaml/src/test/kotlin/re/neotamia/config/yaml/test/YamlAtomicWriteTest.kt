@@ -60,7 +60,8 @@ class YamlAtomicWriteTest {
         val path = directory.resolve("secret.yml")
         Files.writeString(path, "port: 9090\n")
         Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
-        // What an interrupted save leaves behind, readable by everyone.
+        // What an interrupted save of an older version left behind, readable by everyone. Each
+        // save now writes a temporary file of its own, so the leftover is never reused.
         val leftover = directory.resolve("secret.new.tmp.yml")
         Files.writeString(leftover, "half a fi")
         Files.setPosixFilePermissions(leftover, PosixFilePermissions.fromString("rw-rw-rw-"))
@@ -69,7 +70,8 @@ class YamlAtomicWriteTest {
 
         assertEquals("rw-------", permissions(path))
         assertEquals("port: 8080", path.readText().trim())
-        assertEquals(listOf(path), directory.listDirectoryEntries())
+        assertEquals("half a fi", leftover.readText(), "the leftover is left as it is")
+        assertEquals(setOf(path, leftover), directory.listDirectoryEntries().toSet())
     }
 
     @Test

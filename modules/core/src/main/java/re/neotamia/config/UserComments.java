@@ -5,11 +5,6 @@ import org.jetbrains.annotations.Nullable;
 import re.neotamia.nightconfig.core.CommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -23,8 +18,6 @@ import java.util.List;
  * the rendered tree.
  */
 final class UserComments {
-    private static final int MAX_HEADER_LINES = 64;
-
     private UserComments() {}
 
     /**
@@ -32,14 +25,13 @@ final class UserComments {
      * {@code target}. The comments already present on {@code target} (typically the ones generated
      * from the model) are replaced, so the file wins.
      *
-     * @param source     the tree read from the existing file
-     * @param target     the tree rendered from the model, about to be written
-     * @param fileHeader the header read from the raw file, or null if it has none
+     * @param source the tree read from the existing file
+     * @param target the tree rendered from the model, about to be written
      */
-    static void copy(@NotNull UnmodifiableCommentedConfig source, @NotNull CommentedConfig target, @Nullable String fileHeader) {
-        String header = fileHeader != null ? fileHeader : source.getHeaderComment();
+    static void copy(@NotNull UnmodifiableCommentedConfig source, @NotNull CommentedConfig target) {
+        String header = source.getHeaderComment();
         if (isMeaningful(header)) target.setHeaderComment(header);
-        copyKeys(source, target, fileHeader);
+        copyKeys(source, target);
     }
 
     /**
@@ -59,49 +51,11 @@ final class UserComments {
         }
     }
 
-    /**
-     * Reads the header comment of a file: the leading block of {@code #} lines when it is separated
-     * from the content by a blank line, which is the shape NTConfig writes headers with.
-     * <p>
-     * The parsers do not expose that block as a header, they attach it, blank line included, to the
-     * first key instead.
-     *
-     * @param path the file to read
-     * @return the header text, or null if the file has no such block or cannot be read
-     */
-    static @Nullable String readFileHeader(@NotNull Path path) {
-        try (BufferedReader reader = Files.newBufferedReader(path)) {
-            List<String> lines = new ArrayList<>();
-            for (int index = 0; index < MAX_HEADER_LINES; index++) {
-                String line = reader.readLine();
-                if (line == null) return null;
-                String trimmed = line.trim();
-                if (trimmed.startsWith("#")) {
-                    lines.add(stripCommentMark(trimmed));
-                    continue;
-                }
-                if (lines.isEmpty() || !trimmed.isEmpty()) return null;
-                String header = String.join("\n", lines);
-                return header.isBlank() ? null : header;
-            }
-        } catch (IOException e) {
-            return null;
-        }
-        return null;
-    }
-
-    private static void copyKeys(@NotNull UnmodifiableCommentedConfig source, @NotNull CommentedConfig target, @Nullable String fileHeader) {
-        boolean first = true;
+    private static void copyKeys(@NotNull UnmodifiableCommentedConfig source, @NotNull CommentedConfig target) {
         for (UnmodifiableCommentedConfig.Entry entry : source.entrySet()) {
             String key = entry.getKey();
             List<String> keyPath = Collections.singletonList(key);
             String comment = entry.getComment();
-            if (first) {
-                first = false;
-                // The parser attaches the header block, and the blank line that follows it, to the
-                // first key: drop it, the header is written on its own.
-                if (fileHeader != null) comment = dropHeader(comment, fileHeader);
-            }
 
             if (!target.contains(keyPath)) continue;
             if (isMeaningful(comment)) target.setComment(keyPath, comment);
@@ -112,7 +66,7 @@ final class UserComments {
 
     private static void copyValues(@Nullable Object sourceValue, @Nullable Object targetValue) {
         if (sourceValue instanceof UnmodifiableCommentedConfig sourceConfig && targetValue instanceof CommentedConfig targetConfig) {
-            copyKeys(sourceConfig, targetConfig, null);
+            copyKeys(sourceConfig, targetConfig);
             return;
         }
         if (sourceValue instanceof List<?> sourceList && targetValue instanceof List<?> targetList) {
@@ -123,38 +77,6 @@ final class UserComments {
                 copyValues(sourceList.get(index), targetList.get(index));
             }
         }
-    }
-
-    /**
-     * Removes the header lines, and the blank lines that follow them, from a key comment.
-     *
-     * @param comment the comment read for the key, may be null
-     * @param header  the header read from the file
-     * @return the comment without the header, or null if nothing is left
-     */
-    private static @Nullable String dropHeader(@Nullable String comment, @NotNull String header) {
-        if (comment == null) return null;
-        List<String> headerLines = splitLines(header);
-        List<String> commentLines = splitLines(comment);
-        int index = 0;
-        while (index < headerLines.size() && index < commentLines.size()
-                && commentLines.get(index).trim().equals(headerLines.get(index).trim())) {
-            index++;
-        }
-        if (index == 0) return comment;
-        while (index < commentLines.size() && commentLines.get(index).isBlank()) index++;
-        String rest = String.join("\n", commentLines.subList(index, commentLines.size())).trim();
-        return rest.isBlank() ? null : rest;
-    }
-
-    private static @NotNull List<String> splitLines(@NotNull String text) {
-        return new ArrayList<>(List.of(text.split("\n", -1)));
-    }
-
-    private static @NotNull String stripCommentMark(@NotNull String line) {
-        String comment = line.substring(1);
-        if (comment.startsWith(" ")) comment = comment.substring(1);
-        return comment;
     }
 
     private static boolean isMeaningful(@Nullable String comment) {

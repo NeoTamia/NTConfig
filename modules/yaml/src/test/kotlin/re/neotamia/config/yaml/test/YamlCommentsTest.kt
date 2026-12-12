@@ -182,6 +182,21 @@ class YamlCommentsTest {
     }
 
     @Test
+    fun `a user header of several lines keeps the indentation of its lines`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("indented-header.yml")
+        Files.writeString(path, "#   indented header\n# plain header\n\n# user name comment\nname: custom\nport: 1\n")
+
+        ntConfig.save(path, HeaderedData()).close()
+        ntConfig.save(path, HeaderedData()).close()
+
+        val content = path.readText()
+        assertTrue(content.startsWith("#   indented header\n# plain header\n"), content)
+        assertEquals(1, content.split("indented header").size - 1, content)
+        assertEquals(1, content.split("# user name comment").size - 1, content)
+    }
+
+    @Test
     fun `saving repeatedly keeps the user header and the first key comment`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("user-header.yml")

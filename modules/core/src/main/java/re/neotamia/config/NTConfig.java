@@ -18,6 +18,7 @@ import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.file.FileConfig;
+import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
@@ -144,14 +145,17 @@ public class NTConfig {
      * @throws RuntimeException if any errors occur during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config) throws RuntimeException {
-        return save(fileConfig, config, null, null, false).fileConfig();
+        return save(fileConfig, config, null, null).fileConfig();
     }
 
     private <T> @NotNull SaveOutcome save(@NotNull Path path, @NotNull T config, @Nullable Config existingTree,
                                           @Nullable Path existingBackup) throws RuntimeException {
-        final FileConfig fileConfig = AtomicWrites.open(path);
+        final FileConfig fileConfig = FileConfig.builder(path)
+                .sync()
+                .writingMode(WritingMode.REPLACE_ATOMIC)
+                .build();
         try {
-            return save(fileConfig, config, existingTree, existingBackup, true);
+            return save(fileConfig, config, existingTree, existingBackup);
         } catch (RuntimeException e) {
             // On success the caller owns the configuration and closes it.
             fileConfig.close();
@@ -173,13 +177,11 @@ public class NTConfig {
      *                       migrated; when null the file on disk is read, when the file does not
      *                       exist no comparison happens
      * @param existingBackup a backup that already covers this write, if any
-     * @param atomic         whether {@code fileConfig} was built by {@link AtomicWrites#open(Path)}
-     *                       and must be saved by {@link AtomicWrites#save(FileConfig)}
      * @param <T>            the configuration type
      * @return the written file configuration, the unknown keys and the backup covering them
      */
     private <T> @NotNull SaveOutcome save(@NotNull FileConfig fileConfig, @NotNull T config, @Nullable Config existingTree,
-                                          @Nullable Path existingBackup, final boolean atomic) throws RuntimeException {
+                                          @Nullable Path existingBackup) throws RuntimeException {
         Path path = fileConfig.getNioPath();
         FileConfig parsedFile = null;
         Config fileTree = existingTree;
@@ -208,7 +210,7 @@ public class NTConfig {
                     if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
                     if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
                 }
-                copyUserComments(fileTree, rendered, path);
+                copyUserComments(fileTree, rendered);
             } else if (parseError != null) {
                 if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
@@ -216,8 +218,7 @@ public class NTConfig {
 
             fileConfig.setSerdeContext(this.serdeContext);
             writeTree(rendered, fileConfig, fileTree);
-            if (atomic) AtomicWrites.save(fileConfig);
-            else fileConfig.save();
+            fileConfig.save();
             // Reported once the file is written, so that the report is true: the keys are gone.
             if (!unknownKeys.isEmpty()) unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
             if (fileTree == null && parseError != null)
@@ -271,9 +272,9 @@ public class NTConfig {
             UserComments.copyAll(commentedSource, commentedTarget);
     }
 
-    private static void copyUserComments(@NotNull Config fileTree, @NotNull Config rendered, @NotNull Path path) {
+    private static void copyUserComments(@NotNull Config fileTree, @NotNull Config rendered) {
         if (fileTree instanceof UnmodifiableCommentedConfig commentedFileTree && rendered instanceof CommentedConfig commentedRendered)
-            UserComments.copy(commentedFileTree, commentedRendered, UserComments.readFileHeader(path));
+            UserComments.copy(commentedFileTree, commentedRendered);
     }
 
     private @Nullable Path backup(@NotNull Path path, @NotNull String suffix, @NotNull String reason) {
