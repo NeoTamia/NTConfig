@@ -1,23 +1,30 @@
 import com.diffplug.spotless.LineEnding
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import org.gradle.internal.extensions.stdlib.capitalized
 
+// Java-only convention plugin: applied by every module, and by the Kotlin convention plugins.
+// It must never pull a Kotlin dependency, so that modules using it stay Kotlin-free at compile
+// and at runtime. Publishing is deliberately not part of it: see `ntconfig-publish`.
 plugins {
-    kotlin("jvm")
     idea
-    `maven-publish`
     `java-library`
-    id("com.gradleup.shadow")
     id("com.diffplug.spotless")
 }
 
 group = "re.neotamia.config"
 version = findProperty("version")!!
 
-val moduleName = project.path.removePrefix(":modules").replace(":", "-")
-val baseName = if (moduleName == "-" || moduleName.isEmpty()) "NTConfig" else "NTConfig$moduleName"
+// Shared with `ntconfig-publish` (`ModuleNames.kt`), so the artifact id never depends on when
+// this plugin set `archivesName`.
 base {
-    archivesName.set(baseName)
+    archivesName.set(moduleBaseName())
+}
+
+// Stable module name, so JPMS consumers do not depend on the JAR file name (automatic modules
+// derive it from there and a renamed artifact would otherwise change the module name).
+tasks.named<Jar>("jar") {
+    manifest {
+        attributes("Automatic-Module-Name" to automaticModuleName())
+    }
 }
 
 repositories {
@@ -42,18 +49,18 @@ repositories {
 }
 
 dependencies {
-    compileOnly(kotlin("stdlib"))
-
-    testImplementation(kotlin("test"))
+    // `@NotNull`/`@Nullable` used by the Java sources. `compileOnly` keeps them out of the POM:
+    // they are annotations, resolved with CLASS retention, and never needed at runtime.
+    compileOnly(catalogLibrary("annotations"))
 }
 
 java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+
     withSourcesJar()
     withJavadocJar()
-}
-
-kotlin {
-    jvmToolchain(21)
 }
 
 spotless {
@@ -70,12 +77,7 @@ spotless {
         formatAnnotations()
     }
 
-    kotlin {
-        toggleOffOn()
-        targetExclude("**/src/test/**")
-        ktlint()
-    }
-
+    // Gradle scripts are Kotlin whatever the module is written in, so they are formatted here.
     kotlinGradle {
         toggleOffOn()
         target("*.gradle.kts")
@@ -83,10 +85,17 @@ spotless {
     }
 }
 
+// Spotless keeps its dependency registry under `build/tmp`; `clean` deletes `build/`, so the two
+// race when they share a command line (`./gradlew spotlessApply clean build`).
+// `named(Spec)` filters by name only, so the other tasks are not realized.
+tasks.named { it.startsWith("spotless") }.configureEach {
+    mustRunAfter(tasks.named("clean"))
+}
+
 val copyJars = tasks.register<Copy>("copyJars") {
     group = "publishing"
     description = "Copies the built JAR to a local directory."
-    from(tasks.shadowJar)
+    from(tasks.jar)
     enabled = false
 }
 
@@ -100,7 +109,6 @@ project.afterEvaluate {
 }
 
 tasks.build {
-    dependsOn(tasks.shadowJar)
     finalizedBy(copyJars)
 }
 
@@ -113,49 +121,5 @@ tasks.withType<Test>().configureEach {
             TestLogEvent.PASSED,
             TestLogEvent.SKIPPED
         )
-    }
-}
-
-project.afterEvaluate {
-    if (project.extra.has("publish")) {
-        publishing {
-            repositories {
-                mavenLocal()
-                maven {
-                    var repository = System.getProperty("repository.name", "snapshots")
-                    name = "neotamia${repository.capitalized()}"
-                    url = uri("https://repo.neotamia.re/$repository")
-                    credentials(PasswordCredentials::class) {
-                        username = (findProperty("${name}Username") ?: System.getenv("MAVEN_USERNAME")) as String?
-                        password = (findProperty("${name}Password") ?: System.getenv("MAVEN_PASSWORD")) as String?
-                    }
-                }
-            }
-
-            publications {
-                create<MavenPublication>("mavenJava") {
-                    val kebabName = baseName.replace(Regex("(?<=[a-z])(?=[A-Z])"), "-").lowercase()
-                    artifactId = kebabName
-                    pom {
-                        name = "NTConfig ${project.name}"
-                        description = "NTConfig, ${project.name} module."
-                        url = "https://github.com/NeoTamia/NTConfig"
-                        developers {
-                            developer {
-                                id = "NeoTamia"
-                                url = "https://github.com/NeoTamia"
-                            }
-                        }
-                        scm {
-                            connection = "scm:git:https://github.com/NeoTamia/NTConfig.git"
-                            developerConnection = "scm:git:ssh://git@github.com:NeoTamia/NTConfig.git"
-                            url = "https://github.com/NeoTamia/NTConfig"
-                        }
-                    }
-                    // javadoc & sources jars already added with `components["java"]`
-                    from(components["java"])
-                }
-            }
-        }
     }
 }

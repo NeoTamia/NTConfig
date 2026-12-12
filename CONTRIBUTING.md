@@ -302,12 +302,18 @@ If your pull request reduces our test coverage because it lacks tests then it wi
 
 #### Code Formatting Rules
 
-Please follow the **Kotlin Official Convention** and **Spotless** (which uses **ktlint**). </br>
+Formatting is enforced by **Spotless**:
+
+- Java: `removeUnusedImports`, **Cleanthat** and `formatAnnotations`.
+- Kotlin and `*.gradle.kts`: **ktlint**.
+- `buildSrc` is formatted too (`ktlint` on its Kotlin sources and scripts). The root `spotlessCheck`/`spotlessApply` drive it as a separate build through the `spotlessCheckBuildSrc`/`spotlessApplyBuildSrc` tasks, so a format error there never blocks `build`; `-Pspotless.enforceCheck=false` relaxes both.
+
 You can run it with:
 
 ```bash
-./gradlew spotlessCheck # To run the linter
-./gradlew spotlessApply # To run the linter and fix the errors
+./gradlew spotlessCheck # To run the linter (buildSrc included)
+./gradlew spotlessApply # To run the linter and fix the errors (buildSrc included)
+./gradlew -p buildSrc spotlessApply # buildSrc on its own
 ```
 
 #### AI Agent Guidelines

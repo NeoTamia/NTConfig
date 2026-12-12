@@ -1,0 +1,89 @@
+# NTConfig
+
+Java configuration library built on [NeoTamia's NightConfig fork](https://github.com/NeoTamia/night-config):
+serialization of POJOs, comments, backups and versioned migrations, with JSON, TOML and YAML
+formats available as separate modules.
+
+Requires Java 21.
+
+## Modules
+
+| Artifact | Content |
+|---|---|
+| `re.neotamia.config:ntconfig-core` | `NTConfig`, serialization, migrations, backups, format registry |
+| `re.neotamia.config:ntconfig-json` | JSON format module |
+| `re.neotamia.config:ntconfig-toml` | TOML format module |
+| `re.neotamia.config:ntconfig-yaml` | YAML format module |
+
+Every module publishes plain JARs: dependencies are declared in the POM and never bundled, so the
+usual dependency resolution applies.
+
+## Installation
+
+The artifacts are published to the NeoTamia repository. Replace `<version>` with a released
+version (see the [releases](https://github.com/NeoTamia/NTConfig/releases)).
+
+Both NeoTamia repositories are required: NTConfig releases are in `releases`, but the
+NightConfig fork they depend on (`re.neotamia.night-config`) is only published to `snapshots` for
+now. Its releases will land in `releases` once published, and `snapshots` can then be dropped.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://repo.neotamia.re/releases")
+    // Required for `re.neotamia.night-config`, which is not in `releases` yet.
+    maven("https://repo.neotamia.re/snapshots")
+}
+
+dependencies {
+    // Each format module brings `ntconfig-core` as an `api` dependency.
+    implementation("re.neotamia.config:ntconfig-json:<version>")
+    implementation("re.neotamia.config:ntconfig-yaml:<version>")
+}
+```
+
+## Registering formats
+
+A Java project registers each format module through its `XModule.register` method:
+
+```java
+import re.neotamia.config.NTConfig;
+import re.neotamia.config.json.JsonModule;
+import re.neotamia.config.yaml.YamlModule;
+
+final NTConfig ntConfig = new NTConfig();
+JsonModule.register(ntConfig);
+YamlModule.register(ntConfig);
+```
+
+## Kotlin extensions (optional)
+
+The format modules ship optional Kotlin extensions for projects written in Kotlin:
+
+```kotlin
+import re.neotamia.config.NTConfig
+import re.neotamia.config.json.registerJson
+import re.neotamia.config.yaml.registerYaml
+
+val ntConfig = NTConfig()
+ntConfig.registerJson()
+ntConfig.registerYaml()
+```
+
+They are a convenience only. The Kotlin standard library is a `compileOnly` dependency of the
+format modules, so it never appears in their POM: it is the calling Kotlin project that provides
+it. A Java project uses `JsonModule.register`, `TomlModule.register` and `YamlModule.register`
+instead, and needs no Kotlin runtime at all.
+
+The extensions are compiled with Kotlin `languageVersion` and `apiVersion` 2.1, so they require
+**Kotlin 2.1 or newer** (compiler and standard library) in the consuming project.
+
+## Building
+
+Build logic lives in `buildSrc` as convention plugins; see [AGENTS.md](AGENTS.md) for their
+responsibilities and for the coding rules.
+
+```
+./gradlew build
+./gradlew publishToMavenLocal
+```

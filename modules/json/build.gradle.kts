@@ -1,8 +1,7 @@
 plugins {
-    id("ntconfig-build")
+    id("ntconfig-kotlin")
+    id("ntconfig-publish")
 }
-
-extra["publish"] = true
 
 dependencies {
     api(projects.modules.core)
