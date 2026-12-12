@@ -1,23 +1,29 @@
 package re.neotamia.config.saveable;
 
-import re.neotamia.nightconfig.core.file.FileConfig;
+import re.neotamia.nightconfig.core.Config;
+import re.neotamia.nightconfig.core.UnmodifiableConfig;
 
 /**
- * Interface for configuration objects that can save and load themselves
- * using a {@link FileConfig}.
+ * Interface for configuration objects that write and read their own keys instead of being
+ * serialized field by field.
+ * <p>
+ * The object only fills and reads an in-memory tree: reading and writing the file stays the job of
+ * {@link re.neotamia.config.NTConfig}, which compares the tree with the existing file, backs it up
+ * and writes it.
  */
 public interface Saveable {
     /**
-     * Saves the configuration state to the provided {@link FileConfig}.
+     * Writes the configuration state into the provided tree.
      *
-     * @param fileConfig the file configuration to save to
+     * @param config the in-memory tree to fill; a serde context is attached, so typed setters work
      */
-    void save(FileConfig fileConfig);
+    void save(Config config);
 
     /**
-     * Loads the configuration state from the provided {@link FileConfig}.
+     * Reads the configuration state from the provided tree.
      *
-     * @param fileConfig the file configuration to load from
+     * @param config a read-only view of the tree read from the file; a serde context is attached, so
+     *               typed getters work
      */
-    void load(FileConfig fileConfig);
+    void load(UnmodifiableConfig config);
 }

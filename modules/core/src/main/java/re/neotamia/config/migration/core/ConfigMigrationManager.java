@@ -309,14 +309,38 @@ public class ConfigMigrationManager {
     /**
      * Result of a migration operation.
      *
-     * @param <T>        the configuration type
-     * @param config     the migrated configuration instance
-     * @param migrated   whether migration was performed
-     * @param oldVersion the version before migration
-     * @param newVersion the version after migration
-     * @param backupPath the backup path, if any
+     * @param <T>         the configuration type
+     * @param config      the migrated configuration instance
+     * @param migrated    whether migration was performed
+     * @param oldVersion  the version before migration
+     * @param newVersion  the version after migration
+     * @param backupPath  the backup path, if any
+     * @param unknownKeys the keys that the written file had but the model does not know, already
+     *                    reported and removed; empty if none
      */
-    public record MigrationResult<T>(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath) {
+    public record MigrationResult<T>(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath,
+                                     @NotNull List<String> unknownKeys) {
+        /**
+         * Checks the unknown keys list, which a caller may leave null, and copies it so that later
+         * changes of the given list do not leak into the result.
+         */
+        public MigrationResult {
+            unknownKeys = unknownKeys != null ? List.copyOf(unknownKeys) : List.of();
+        }
+
+        /**
+         * Creates a result without unknown keys.
+         *
+         * @param config     the migrated configuration instance
+         * @param migrated   whether migration was performed
+         * @param oldVersion the version before migration
+         * @param newVersion the version after migration
+         * @param backupPath the backup path, if any
+         */
+        public MigrationResult(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath) {
+            this(config, migrated, oldVersion, newVersion, backupPath, List.of());
+        }
+
         /**
          * Returns whether migration was performed.
          *
@@ -335,6 +359,15 @@ public class ConfigMigrationManager {
             return backupPath != null;
         }
 
+        /**
+         * Returns whether the written file had keys that the model does not know.
+         *
+         * @return true if unknown keys were reported and removed
+         */
+        public boolean hasUnknownKeys() {
+            return !unknownKeys.isEmpty();
+        }
+
         @Override
         public @NotNull String toString() {
             return "MigrationResult{" +
@@ -343,6 +376,7 @@ public class ConfigMigrationManager {
                     ", oldVersion=" + oldVersion +
                     ", newVersion=" + newVersion +
                     ", backupPath=" + backupPath +
+                    ", unknownKeys=" + unknownKeys +
                     '}';
         }
     }

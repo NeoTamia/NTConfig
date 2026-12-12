@@ -6,10 +6,7 @@
 kotlin = "2.3.21"
 spotless = "8.2.1"
 
-nightConfig = "3.10.5"
-
-# Same version night-config:yaml brings at runtime; only needed to build a custom YamlFormat.
-snakeyamlEngine = "2.10"
+nightConfig = "3.11.0"
 
 annotations = "26.0.2"
 
@@ -23,7 +20,6 @@ spotlessGradlePlugin = { module = "com.diffplug.spotless:spotless-plugin-gradle"
 nightConfigCore = { module = "re.neotamia.night-config:core", version.ref = "nightConfig" }
 nightConfigToml = { module = "re.neotamia.night-config:toml", version.ref = "nightConfig" }
 nightConfigYaml = { module = "re.neotamia.night-config:yaml", version.ref = "nightConfig" }
-snakeyamlEngine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyamlEngine" }
 nightConfigJson = { module = "re.neotamia.night-config:json", version.ref = "nightConfig" }
 nightConfigHocon = { module = "re.neotamia.night-config:hocon", version.ref = "nightConfig" }
 

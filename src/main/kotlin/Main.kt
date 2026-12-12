@@ -11,8 +11,9 @@ import re.neotamia.config.migration.version.MigrationVersion
 import re.neotamia.config.saveable.SaveableCommented
 import re.neotamia.config.toml.registerToml
 import re.neotamia.config.yaml.registerYaml
+import re.neotamia.nightconfig.core.CommentedConfig
 import re.neotamia.nightconfig.core.Config
-import re.neotamia.nightconfig.core.file.CommentedFileConfig
+import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig
 import re.neotamia.nightconfig.core.serde.DeserializerContext
 import re.neotamia.nightconfig.core.serde.SerializerContext
 import re.neotamia.nightconfig.core.serde.TypeAdapter
@@ -88,23 +89,23 @@ data class SaveableConfig(
     var value: Int = 100,
     var rl: ResourceLocation = ResourceLocation("minecraft:stone")
 ) : SaveableCommented {
-    override fun save(fileConfig: CommentedFileConfig) {
-        fileConfig.setHeaderComment("This is a saveable config file.\nYou can add comments to each entry.")
+    override fun save(config: CommentedConfig) {
+        config.setHeaderComment("This is a saveable config file.\nYou can add comments to each entry.")
 
-        fileConfig.set<String>("name", name)
-        fileConfig.setComment("name", "The name of the saveable config")
+        config.set<String>("name", name)
+        config.setComment("name", "The name of the saveable config")
 
-        fileConfig.set<Int>("value", value)
-        fileConfig.setComment("value", "An integer value")
+        config.set<Int>("value", value)
+        config.setComment("value", "An integer value")
 
-        fileConfig.setTyped<ResourceLocation>("rl", rl)
-        fileConfig.setComment("rl", "A resource location")
+        config.setTyped<ResourceLocation>("rl", rl)
+        config.setComment("rl", "A resource location")
     }
 
-    override fun load(fileConfig: CommentedFileConfig) {
-        name = fileConfig.getStringOrElse("name", "SaveableConfig")
-        value = fileConfig.getIntOrElse("value", 100)
-        rl = fileConfig.getTypedOrElse("rl", ResourceLocation::class.java, ResourceLocation("minecraft:granite"))
+    override fun load(config: UnmodifiableCommentedConfig) {
+        name = config.getStringOrElse("name", "SaveableConfig")
+        value = config.getIntOrElse("value", 100)
+        rl = config.getTypedOrElse("rl", ResourceLocation::class.java, ResourceLocation("minecraft:granite"))
     }
 }
 
