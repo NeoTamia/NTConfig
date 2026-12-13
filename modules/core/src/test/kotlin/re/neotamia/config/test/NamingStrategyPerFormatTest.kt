@@ -258,6 +258,24 @@ class NamingStrategyPerFormatTest {
     }
 
     @Test
+    fun `a type adapter registered after the contexts were built applies to them`() {
+        val ntConfig = newNtConfig()
+        val yamlContext = ntConfig.getSerdeContext(YamlFormat.defaultInstance())
+        val jsonContext = ntConfig.getSerdeContext(JsonFormat.fancyInstance())
+        ntConfig.registerTypeAdapter(CoordsAdapter())
+        val yaml = tempDir.resolve("late.yml")
+        val json = tempDir.resolve("late.json")
+
+        ntConfig.save(yaml, Spawn()).close()
+        ntConfig.save(json, Spawn()).close()
+
+        assertSame(yamlContext, ntConfig.getSerdeContext(YamlFormat.defaultInstance()))
+        assertSame(jsonContext, ntConfig.getSerdeContext(JsonFormat.fancyInstance()))
+        assertEquals(mapOf("spawn-point" to "1,2"), readTree(yaml))
+        assertEquals(mapOf("spawnPoint" to "1,2"), readTree(json))
+    }
+
+    @Test
     fun `concurrent saves of yaml and json never mix their strategies`() {
         val ntConfig = newNtConfig()
         val threads = 8

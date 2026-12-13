@@ -19,8 +19,7 @@ sealed interface SerdeContexts {
      * Returns the context that converts with a naming strategy.
      *
      * @param namingStrategy the naming strategy
-     * @return the context, the same instance on every call for the same strategy until a type
-     * adapter is registered
+     * @return the context, the same instance on every call for the same strategy
      */
     @NotNull SerdeContext contextFor(@NotNull NamingStrategy namingStrategy);
 
@@ -48,11 +47,15 @@ sealed interface SerdeContexts {
     void defaultNamingStrategyChanged(@NotNull NamingStrategy namingStrategy);
 
     /**
-     * Contexts built from the builders given to NTConfig, one per naming strategy.
+     * Contexts built from the builders given to NTConfig, one per naming strategy, built once and
+     * kept.
      * <p>
-     * night-config builds the serializers of one builder on the same lists of providers, so a type
-     * adapter is registered once, on the builders; the cached contexts are dropped then, so that the
-     * next ones are built with it whatever night-config shares.
+     * night-config builds every serializer of a builder on the builder's own lists of providers,
+     * shared and not copied, and the same for the deserializers: an adapter added to the builders
+     * is seen by every context already built from them and by those built later. A type adapter is
+     * therefore registered once, on the builders, and the contexts stay the same instances.
+     * {@code NamingStrategyPerFormatTest} checks that an adapter registered after a context was
+     * built applies to it.
      */
     final class Derived implements SerdeContexts {
         private final ObjectSerializerBuilder serializerBuilder;
@@ -81,7 +84,6 @@ sealed interface SerdeContexts {
         public synchronized void registerTypeAdapter(@NotNull TypeAdapter<?, ?> adapter) {
             serializerBuilder.withTypeAdapter(adapter);
             deserializerBuilder.withTypeAdapter(adapter);
-            contexts.clear();
         }
 
         @Override
