@@ -15,7 +15,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -81,8 +80,9 @@ public final class ConfigMigrationHelpers {
      * It walks the model recursively, guided by the declared types of the fields:
      * <ul>
      *   <li>a field whose type is a model class is a section: its keys are renamed too;</li>
-     *   <li>a list or an array of sections has the keys of each element renamed, through nested
-     *       lists too;</li>
+     *   <li>a list, any {@link Iterable} or an array of sections, which the serializer writes as a
+     *       list, has the keys of each element renamed, through nested lists too; the wildcards
+     *       Kotlin puts in nested types ({@code List<? extends List<Item>>}) are unwrapped;</li>
      *   <li>the keys of a {@link java.util.Map} are data, not field names: they are never renamed,
      *       but the values of a map whose value type is a model class are sections, as the
      *       serializer writes them, and have their keys renamed;</li>
@@ -174,23 +174,26 @@ public final class ConfigMigrationHelpers {
 
     private static int renameValue(@Nullable Object value, @Nullable Type type, @NotNull NamingStrategy from, @NotNull NamingStrategy to,
                                    @NotNull Predicate<Type> opaque) {
-        final Class<?> raw = rawClass(type);
-        if (value == null || raw == null || isOpaque(opaque, type)) return 0;
-        if (Collection.class.isAssignableFrom(raw) || raw.isArray()) {
-            if (!(value instanceof List<?> list)) return 0;
-            final Type elementType = elementType(type);
-            int renamed = 0;
-            for (final Object element : list) renamed += renameValue(element, elementType, from, to, opaque);
-            return renamed;
-        }
+        final Type resolved = resolve(type);
+        final Class<?> raw = rawClass(resolved);
+        if (value == null || raw == null || isOpaque(opaque, resolved)) return 0;
+        // The same order as the standard serializers of night-config: a map, then any iterable or
+        // array, written as a list.
         if (Map.class.isAssignableFrom(raw)) {
             // The keys of a map are data: only the sections it holds are walked.
             if (!(value instanceof Config map)) return 0;
-            final Type valueType = type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 2
-                    ? parameterized.getActualTypeArguments()[1]
+            final Type valueType = resolved instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 2
+                    ? resolve(parameterized.getActualTypeArguments()[1])
                     : null;
             int renamed = 0;
             for (final var entry : map.entrySet()) renamed += renameValue(entry.getRawValue(), valueType, from, to, opaque);
+            return renamed;
+        }
+        if (Iterable.class.isAssignableFrom(raw) || raw.isArray()) {
+            if (!(value instanceof List<?> list)) return 0;
+            final Type elementType = elementType(resolved);
+            int renamed = 0;
+            for (final Object element : list) renamed += renameValue(element, elementType, from, to, opaque);
             return renamed;
         }
         if (value instanceof Config section && ConfigKeys.isModelType(raw)) return renameSection(section, raw, from, to, opaque);
@@ -244,11 +247,29 @@ public final class ConfigMigrationHelpers {
      * unknown.
      */
     private static @Nullable Type elementType(@Nullable Type type) {
-        if (type instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
-        if (type instanceof GenericArrayType arrayType) return arrayType.getGenericComponentType();
-        if (type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
-            return parameterized.getActualTypeArguments()[0];
+        final Type resolved = resolve(type);
+        if (resolved instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
+        if (resolved instanceof GenericArrayType arrayType) return resolve(arrayType.getGenericComponentType());
+        if (resolved instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
+            return resolve(parameterized.getActualTypeArguments()[0]);
         return null;
+    }
+
+    /**
+     * Unwraps the wildcards and the type variables of a declared type: a wildcard becomes its upper
+     * bound and a type variable its first bound. Kotlin declares {@code List<List<Item>>} as
+     * {@code List<? extends List<Item>>}.
+     *
+     * @param type the declared type
+     * @return the type behind it
+     */
+    private static @Nullable Type resolve(@Nullable Type type) {
+        Type current = type;
+        while (true) {
+            if (current instanceof WildcardType wildcard) current = wildcard.getUpperBounds()[0];
+            else if (current instanceof TypeVariable<?> variable) current = variable.getBounds()[0];
+            else return current;
+        }
     }
 
     /**

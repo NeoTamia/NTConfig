@@ -264,21 +264,19 @@ final class UnknownKeyDetector {
      * of its elements, a map a shape with free keys whose entries all have the shape of the declared
      * value type. Anything else, or a type already being walked (a recursive type), is a leaf.
      *
-     * @param type           the declared type
+     * @param declaredType   the declared type; its wildcards and type variables are unwrapped
      * @param rules the naming strategy and the adapted types
      * @param walking        the model classes being walked, to stop on recursive types
      * @return the shape, or {@link #LEAF}
      */
-    private static @NotNull Object declaredShape(@Nullable Type type, @NotNull KeyRules rules,
+    private static @NotNull Object declaredShape(@Nullable Type declaredType, @NotNull KeyRules rules,
                                                  @NotNull Set<Class<?>> walking) {
+        final Type type = resolve(declaredType);
         Class<?> raw = rawClass(type);
         // The keys of an adapted type are the ones its adapter writes, not those of its fields.
         if (raw == null || rules.isAdapted(type)) return LEAF;
-        if (Collection.class.isAssignableFrom(raw) || raw.isArray()) {
-            Object elementShape = declaredShape(elementType(type), rules, walking);
-            // A list of scalars is not explored.
-            return elementShape instanceof Shape ? elementShape : LEAF;
-        }
+        // The same order as the standard serializers of night-config: a map, then any iterable or
+        // array, written as a list.
         if (Map.class.isAssignableFrom(raw)) {
             Shape mapShape = new Shape();
             mapShape.freeKeys = true;
@@ -287,6 +285,11 @@ final class UnknownKeyDetector {
                     : null;
             if (declaredShape(valueType, rules, walking) instanceof Shape entryShape) mapShape.entryShape = entryShape;
             return mapShape;
+        }
+        if (Iterable.class.isAssignableFrom(raw) || raw.isArray()) {
+            Object elementShape = declaredShape(elementType(type), rules, walking);
+            // A list of scalars is not explored.
+            return elementShape instanceof Shape ? elementShape : LEAF;
         }
         if (!ConfigKeys.isModelType(raw) || !walking.add(raw)) return LEAF;
 
@@ -308,11 +311,29 @@ final class UnknownKeyDetector {
      * @return the element type, or null when it is unknown
      */
     private static @Nullable Type elementType(@Nullable Type type) {
-        if (type instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
-        if (type instanceof GenericArrayType arrayType) return arrayType.getGenericComponentType();
-        if (type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
-            return parameterized.getActualTypeArguments()[0];
+        final Type resolved = resolve(type);
+        if (resolved instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
+        if (resolved instanceof GenericArrayType arrayType) return resolve(arrayType.getGenericComponentType());
+        if (resolved instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
+            return resolve(parameterized.getActualTypeArguments()[0]);
         return null;
+    }
+
+    /**
+     * Unwraps the wildcards and the type variables of a declared type: a wildcard becomes its upper
+     * bound and a type variable its first bound. Kotlin declares {@code List<List<Item>>} as
+     * {@code List<? extends List<Item>>}.
+     *
+     * @param type the declared type
+     * @return the type behind it
+     */
+    private static @Nullable Type resolve(@Nullable Type type) {
+        Type current = type;
+        while (true) {
+            if (current instanceof WildcardType wildcard) current = wildcard.getUpperBounds()[0];
+            else if (current instanceof TypeVariable<?> variable) current = variable.getBounds()[0];
+            else return current;
+        }
     }
 
     /**
