@@ -12,8 +12,9 @@ il relie les specs, fixe l'ordre et le périmètre commun.
 | A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Modèle de schéma, écriture draft-07 / 2020-12, validateur générique, **format du rapport**, API Kotlin | — |
 | B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schéma pour l'éditeur (YAML d'abord), référence de schéma au save, schémas par version | A, correctif |
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Rapport avec chemin et raison, contraintes déclaratives, mode strict, récepteur d'avertissements | A, B, correctif |
-| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Point d'extension du moteur de conversion, sûreté YAML, reprise records / TOML 1.1, registre de synchro | — |
-| E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Moteurs Gson puis Jackson | D (US1), idéalement B et C |
+| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Point d'extension du moteur de conversion, sûreté YAML, reprise records / TOML 1.1, registre de synchro ; **livré** (dans `dev`) | — |
+| F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Moteurs Gson puis Jackson en modules séparés, couche de métadonnées et pont de nommage communs à tous les moteurs, accès aux clés écrites et lues par un moteur | D (US1) |
+| E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Intégration des moteurs Gson puis Jackson : choix du moteur, stratégie de nommage NTConfig appliquée au moteur, schéma, rapport, clés inconnues et migrations avec les clés du moteur | F (US1 à US3 pour Gson, US4 pour Jackson), idéalement B et C |
 
 Les liens relatifs supposent les trois dépôts côte à côte dans le même dossier parent.
 
@@ -28,9 +29,10 @@ Les liens relatifs supposent les trois dépôts côte à côte dans le même dos
 ## Ordre
 
 1. **Correctif clés inconnues** : livré (#45, puis #48 pour les écarts avec cette feuille de route).
-2. **A** et **D** en parallèle : ils ne dépendent de rien et ne se croisent pas.
-3. **B**, puis **C** (C exporte ses contraintes dans le schéma de B).
-4. **E**.
+2. **D** : livré (dans `dev` de night-config).
+3. **A** et **F** en parallèle, dès maintenant : A ne dépend de rien, F ne dépend que de D, et ils ne se croisent pas.
+4. **B**, puis **C** (C exporte ses contraintes dans le schéma de B).
+5. **E**, après F, et idéalement après B et C.
 
 ## Contrat partagé
 

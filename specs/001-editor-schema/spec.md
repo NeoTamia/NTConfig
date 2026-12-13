@@ -144,7 +144,7 @@ Les mêmes bénéfices sont disponibles, au mieux, pour les configurations JSON 
 ### Hors périmètre
 
 - Validation à l'exécution, contraintes déclaratives, politique des clés inconnues (spec `002-config-validation`).
-- Moteurs Gson/Jackson (spec `003-serialization-engines`).
+- Moteurs Gson/Jackson (night-config `003-serde-engines`, intégrés par la spec `003-serialization-engines`).
 - Plugin de build ou processeur d'annotations générant les schémas à la compilation.
 - Polymorphisme dans le schéma.
 - HOCON.
