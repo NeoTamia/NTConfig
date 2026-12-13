@@ -138,8 +138,8 @@ final class UnknownKeyDetector {
      *
      * @param fileTree       the tree read from the configuration file
      * @param renderedTree   the tree rendered from the model
-     * @param ignoredKeys    the top-level keys that are never reported (the version key and its
-     *                       legacy alias), may be empty
+     * @param ignoredKeys    the top-level keys that are never reported (the version key and the
+     *                       variant of it the file holds), may be empty
      * @param model          the configuration object, used to know the keys it declares, may be null
      * @param namingStrategy the naming strategy applied to the field names, may be null
      * @param adapted        tells whether a type adapter writes a declared type

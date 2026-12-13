@@ -12,14 +12,16 @@ gives the files of one format their own strategy, the other formats keep the def
 final NTConfig ntConfig = new NTConfig();
 YamlModule.register(ntConfig);
 JsonModule.register(ntConfig);
-// YAML stays in kebab-case (server-name), JSON uses camelCase (serverName).
-ntConfig.setNamingStrategy(JsonFormat.class, NamingStrategy.CAMEL_CASE);
+// YAML stays in kebab-case (server-name), JSON uses the field names as they are (serverName).
+ntConfig.setNamingStrategy(JsonFormat.class, NamingStrategy.IDENTITY);
 ```
 
 The format is named by its type and the strategy applies to every format of that type: the fancy
 and the minimal JSON formats, the YAML format of any thread. The format of a file is the one
 registered for its extension, or the one of the `FileConfig` given to `save(FileConfig, ...)` and
-`load(FileConfig, ...)`. `clearNamingStrategy(Class)` removes the strategy of a format,
+`load(FileConfig, ...)`. For camelCase keys, prefer `IDENTITY` to `CAMEL_CASE` when the field
+names are already in camelCase: `CAMEL_CASE` lowercases acronyms and a single trailing capital
+(`serverURL` becomes `serverurl`, `useSSL` `usessl`, `posX` `posx`). `clearNamingStrategy(Class)` removes the strategy of a format,
 `getNamingStrategy()` returns the default one and `getNamingStrategy(ConfigFormat)` the one a format
 uses.
 
@@ -42,10 +44,15 @@ strategies and register the adapters before the instance is used.
 The version of a file is read and written under the key the serializer writes for the field
 annotated with `@ConfigVersion`: its `@SerdeKey`, else the strategy of the file applied to its name
 (`configVersion` is `config-version` in kebab-case). When that key is missing, the version is read
-under the raw field name, which older versions of NTConfig used; the next write moves it to the
-right key. A file whose version sits under another convention, `config_version` for a kebab-case
-model, is not recognized: give the version field a fixed `@SerdeKey` when you plan to change the
-convention of its files.
+under a variant of the field name: the raw field name, which older versions of NTConfig used, or the
+field name in another built-in strategy (`KEBAB_CASE`, `SNAKE_CASE`, `CAMEL_CASE`, `PASCAL_CASE`),
+so a file written before a change of convention keeps its version and only the steps after it run.
+Only the variant the file actually holds is used. It is moved to the right key: the next write puts
+the version under that key and removes the old one, without a warning, and the variant is never
+reported as an unknown key. When several variants hold different versions, NTConfig cannot tell
+which one is right: `migrateAndLoad` and `loadAndUpdate` throw an `NTConfigException` naming them,
+before any step runs, and the file is left as it is. A variant found beside the right key is a
+leftover, reported as an unknown key.
 
 ### Changing the naming convention
 
@@ -82,9 +89,10 @@ mainServer:                  main-server:
 - The keys no field names, the unknown keys, are left for that save to report.
 - It uses the current model: register its step last, or rename by hand (`ConfigMigrationHelpers.rename`)
   the fields whose name changed since the file was written.
-- Give the strategy the file was really written with: `IDENTITY` for the raw field names,
-  `CAMEL_CASE` for a file written with that strategy. They differ for a name ending with a single
-  capital: `CAMEL_CASE` writes `posX` as `posx`.
+- Give the strategy the file was really written with. For camelCase keys that are the field names,
+  use `IDENTITY`, not `CAMEL_CASE`: `CAMEL_CASE` lowercases acronyms and a single trailing capital
+  (`serverURL` becomes `serverurl`, `useSSL` `usessl`, `posX` `posx`), so it only matches a file
+  written with that strategy.
 
 ## Unknown keys
 
@@ -99,8 +107,9 @@ a `-`) uses the bracket notation with a quoted name, where `'` and `\` are escap
 the control characters below U+0020 become `\b`, `\f`, `\n`, `\r`, `\t` or `\u00XX`:
 `$['my key']`, `$.server['a.b']`, `$['1st']`, `$['it\'s']`. Hyphens are accepted in the dot notation,
 so the kebab-case keys NTConfig writes by default read `$.server-port`. The version key of the model
-is never reported: neither the key the serializer writes for the version field nor its raw field
-name (see [Naming strategies](#naming-strategies)).
+is never reported: neither the key the serializer writes for the version field nor, when the file
+lacks it, the variant of the field name it holds instead (see [The version key](#the-version-key)),
+which the write moves to the right key.
 
 With `save(FileConfig)`, the keys the caller put in memory on the `FileConfig` count too: a key the
 model does not know is an unknown key like one read from the file. It is reported (with the keys of
