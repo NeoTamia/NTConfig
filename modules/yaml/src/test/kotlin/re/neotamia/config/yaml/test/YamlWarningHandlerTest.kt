@@ -193,4 +193,32 @@ class YamlWarningHandlerTest {
         assertTrue(result.wasMigrated())
         assertTrue(records.any { it.thrown?.message == "receiver exploded" }, records.toString())
     }
+
+    @Test
+    fun `a receiver that throws never fails a load`() {
+        val ntConfig = newNtConfig()
+        ntConfig.setWarningHandler { throw IllegalStateException("receiver exploded") }
+        val path = tempDir.resolve("throwing-load.yml")
+        Files.writeString(path, "name: custom\nnmae: typo\n")
+
+        val config = ntConfig.load(path, BasicConfig::class.java)
+
+        assertEquals("custom", config.name)
+        assertTrue(records.any { it.thrown?.message == "receiver exploded" }, records.toString())
+    }
+
+    @Test
+    fun `a receiver that throws never fails a migrateAndLoad that does not write`() {
+        val ntConfig = newNtConfig()
+        ntConfig.setWarningHandler { throw IllegalStateException("receiver exploded") }
+        val path = tempDir.resolve("throwing-no-write.yml")
+        Files.writeString(path, "version: 2\nname: custom\nnmae: typo\n")
+
+        val result = ntConfig.migrateAndLoad(path, VersionedConfig::class.java, VersionedConfig())
+
+        assertFalse(result.wasMigrated())
+        assertEquals("custom", result.config.name)
+        assertEquals(listOf("$.nmae"), result.unknownKeys())
+        assertTrue(path.readText().contains("nmae"), path.readText())
+    }
 }
