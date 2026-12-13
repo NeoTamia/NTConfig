@@ -51,9 +51,10 @@ aussi. C'est un bug avec un critère de test clair, il ne justifie pas une spec.
   inclus), signalées, puis retirées après un backup du fichier. En mode strict : erreur, rien n'est
   écrit.
 - Backups : noms avec date et hash du contenu, plus aucun écrasement.
-- Commentaires : ceux du fichier sont repris au save et à la migration ; le commentaire du fichier
-  l'emporte sur `@Comment`, une migration peut le réinitialiser (`resetComment`). Les commentaires
-  de fin de ligne ne sont pas lus par le parseur YAML : limite documentée.
+- Commentaires : ceux du fichier sont repris au save et à la migration, y compris les commentaires de
+  fin de ligne, de pied de fichier et d'élément de liste, et les lignes vides (night-config 3.11.0
+  les lit en YAML comme en TOML) ; le commentaire du fichier l'emporte sur `@SerdeComment`, une
+  migration peut le réinitialiser (`resetComment`).
 - Sans fichier existant, le comportement est inchangé.
 
 ## Choix techniques déjà tranchés
