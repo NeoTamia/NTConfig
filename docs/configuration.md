@@ -40,7 +40,14 @@ nested in a field of another model is serialized field by field, like any other 
 concerns the model itself. When `migrateAndLoad` writes the file (a migration ran, missing values were
 merged, or the strategy is `OVERRIDE`) and with `loadAndUpdate`, which always writes, the keys are
 detected once, by the save, and reported as removed. `MigrationResult.unknownKeys()` lists them in
-both cases. Every public load method has a model to render, so none of them skips the detection.
+both cases, and `MigrationResult.wasWritten()` tells which one happened. Every public load method
+has a model to render; only a root `Saveable` model skips the detection, as said above.
+
+`MigrationResult.wasWritten()` is true whenever the call wrote the file: a migration, a merge of
+missing values, an `OVERRIDE`, a missing file created from the template, or the save that
+`loadAndUpdate` always does. `wasMigrated()` only covers a change of content (migration, merge or
+`OVERRIDE`), so it stays false when `loadAndUpdate` rewrites an up to date file or when
+`migrateAndLoad` creates a missing one.
 
 Lists of sections are not matched by position. The shape of a list is the union, at every depth, of
 the shapes of all its rendered elements: a key of a file element is unknown only when no rendered

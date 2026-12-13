@@ -370,19 +370,22 @@ public class ConfigMigrationManager {
      *
      * @param <T>         the configuration type
      * @param config      the migrated configuration instance
-     * @param migrated    whether migration was performed: a migration step ran, missing values were
-     *                    merged or the strategy is {@code OVERRIDE}, and the file was written
+     * @param migrated    whether the content changed: a migration step ran, missing values were
+     *                    merged or the strategy is {@code OVERRIDE}; the file was then written
      * @param oldVersion  the version before migration
      * @param newVersion  the version after migration
      * @param backupPath  the backup path, if any
      * @param unknownKeys the keys that the file had but the model does not know, already reported to
      *                    the warning handler of the {@code NTConfig} instance; removed from the file
-     *                    when the operation wrote it ({@code loadAndUpdate} always does,
-     *                    {@code migrateAndLoad} when {@link #wasMigrated()}), left in it otherwise;
+     *                    when the operation wrote it ({@link #wasWritten()}), left in it otherwise;
      *                    empty if none
+     * @param written     whether the call wrote the file, for any reason: a migration, a merge, an
+     *                    {@code OVERRIDE}, a missing file created from the template, or the save
+     *                    that {@code loadAndUpdate} always does. It can be true while
+     *                    {@code migrated} is false
      */
     public record MigrationResult<T>(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath,
-                                     @NotNull List<String> unknownKeys) {
+                                     @NotNull List<String> unknownKeys, boolean written) {
         /**
          * Checks the unknown keys list, which a caller may leave null, and copies it so that later
          * changes of the given list do not leak into the result.
@@ -392,7 +395,23 @@ public class ConfigMigrationManager {
         }
 
         /**
-         * Creates a result without unknown keys.
+         * Creates a result that wrote the file exactly when it migrated it.
+         *
+         * @param config      the migrated configuration instance
+         * @param migrated    whether migration was performed, which also tells whether the file was
+         *                    written
+         * @param oldVersion  the version before migration
+         * @param newVersion  the version after migration
+         * @param backupPath  the backup path, if any
+         * @param unknownKeys the unknown keys reported, may be null for none
+         */
+        public MigrationResult(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath,
+                               List<String> unknownKeys) {
+            this(config, migrated, oldVersion, newVersion, backupPath, unknownKeys, migrated);
+        }
+
+        /**
+         * Creates a result without unknown keys, that wrote the file exactly when it migrated it.
          *
          * @param config     the migrated configuration instance
          * @param migrated   whether migration was performed
@@ -411,6 +430,18 @@ public class ConfigMigrationManager {
          */
         public boolean wasMigrated() {
             return migrated;
+        }
+
+        /**
+         * Returns whether the call wrote the file, whatever the reason: a migration, a merge, an
+         * {@code OVERRIDE}, a missing file created from the template, or the save that
+         * {@code loadAndUpdate} always does. Unlike {@link #wasMigrated()}, it is true whenever the
+         * file on disk was replaced.
+         *
+         * @return true if the file was written
+         */
+        public boolean wasWritten() {
+            return written;
         }
 
         /**
@@ -440,6 +471,7 @@ public class ConfigMigrationManager {
                     ", newVersion=" + newVersion +
                     ", backupPath=" + backupPath +
                     ", unknownKeys=" + unknownKeys +
+                    ", written=" + written +
                     '}';
         }
     }

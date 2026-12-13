@@ -818,7 +818,7 @@ public class NTConfig {
         if (!Files.exists(path)) {
             try (var fileConfig = save(path, currentTemplate, null, null, strict).fileConfig()) {
                 return new ConfigMigrationManager.MigrationResult<>(currentTemplate, false, null,
-                        VersionUtils.extractVersion(currentTemplate), null);
+                        VersionUtils.extractVersion(currentTemplate), null, List.of(), true);
             }
         }
 
@@ -867,7 +867,7 @@ public class NTConfig {
             }
 
             return new ConfigMigrationManager.MigrationResult<>(instance, changed, rawResult.oldVersion(), rawResult.newVersion(),
-                    backupPath, unknownKeys);
+                    backupPath, unknownKeys, changed || alwaysSave);
         } finally {
             fileConfig.close();
         }
