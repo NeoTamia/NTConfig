@@ -25,6 +25,7 @@ import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -429,7 +430,10 @@ public class NTConfig {
      * <p>
      * The keys of the file that the model does not know are reported to the warning handler, as
      * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
-     * strict mode they make the load fail with an {@link NTConfigException}.
+     * strict mode they make the load fail with an {@link NTConfigException}. To know them, the load
+     * renders the loaded model in memory with the serializer. A {@link Saveable} or
+     * {@link SaveableCommented} model is not checked, since that would run its {@code save}: its
+     * unknown keys are reported by the next save.
      *
      * @param <T>      the type of the configuration object
      * @param path     the path to the configuration file; must not be null
@@ -444,6 +448,12 @@ public class NTConfig {
     /**
      * Loads and deserializes a configuration file into the provided instance, as
      * {@link #load(Path, Object)} does, with the strict mode chosen for this call.
+     * <p>
+     * In strict mode the file is first checked on a scratch instance, created through the public
+     * no-argument constructor of the class, so that a refused load leaves {@code instance} as it
+     * was. A class without a public no-argument constructor is checked on {@code instance} itself,
+     * which is then already filled when the exception is thrown: NTConfig never opens a private
+     * constructor.
      *
      * @param <T>        the type of the configuration object
      * @param path       the path to the configuration file; must not be null
@@ -453,16 +463,17 @@ public class NTConfig {
      *                   the one of the instance, see {@link #setStrictMode(boolean)}
      * @return the provided instance populated with the deserialized configuration data
      * @throws NTConfigException in strict mode, when the file has unknown keys; the instance is then
-     *                           left as it was
+     *                           left as it was when its class has a public no-argument
+     *                           constructor
      * @throws RuntimeException  if any errors occur during the deserialization process
      */
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance, @NotNull Strictness strictness) throws RuntimeException {
         final boolean strict = isStrict(strictness);
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             fileConfig.load();
-            if (strict) {
+            if (strict && detectsOnLoad(instance)) {
                 // Checked on a scratch instance first, so that a refused load leaves the instance as
-                // it was. Without a no-argument constructor the instance itself is checked.
+                // it was. Without a public no-argument constructor the instance itself is checked.
                 final Object scratch = tryNewInstance(instance.getClass());
                 if (scratch != null) {
                     loadFromConfig(fileConfig, scratch);
@@ -484,7 +495,10 @@ public class NTConfig {
      * <p>
      * The keys of the file that the model does not know are reported to the warning handler, as
      * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
-     * strict mode they make the load fail with an {@link NTConfigException}.
+     * strict mode they make the load fail with an {@link NTConfigException}. To know them, the load
+     * renders the loaded model in memory with the serializer. A {@link Saveable} or
+     * {@link SaveableCommented} model is not checked, since that would run its {@code save}: its
+     * unknown keys are reported by the next save.
      *
      * @param <T>   the type of the configuration object
      * @param path  the path to the configuration file; must not be null
@@ -523,7 +537,10 @@ public class NTConfig {
      * <p>
      * The keys of the file that the model does not know are reported to the warning handler, as
      * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
-     * strict mode they make the load fail with an {@link NTConfigException}.
+     * strict mode they make the load fail with an {@link NTConfigException}. To know them, the load
+     * renders the loaded model in memory with the serializer. A {@link Saveable} or
+     * {@link SaveableCommented} model is not checked, since that would run its {@code save}: its
+     * unknown keys are reported by the next save.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to load; must not be null
@@ -568,6 +585,10 @@ public class NTConfig {
      * Detects the keys of a loaded tree that the model does not know, and reports them without
      * touching the file: they are removed by the next save, after a backup. The model is rendered
      * from the loaded instance, so the comparison follows the same rules as a save.
+     * <p>
+     * A {@link Saveable} or {@link SaveableCommented} model is not checked: its keys are written by
+     * its own {@code save}, which a load must not run. Its unknown keys are reported by the next
+     * save.
      *
      * @param path   the loaded file
      * @param tree   the loaded tree, after the migrations if any
@@ -577,6 +598,7 @@ public class NTConfig {
      * @throws NTConfigException in strict mode, when the tree has unknown keys
      */
     private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict) {
+        if (!detectsOnLoad(model)) return List.of();
         final List<String> unknownKeys =
                 UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKey(model), model, namingStrategy, this::isAdapted);
         if (unknownKeys.isEmpty()) return unknownKeys;
@@ -940,10 +962,30 @@ public class NTConfig {
         return migrationManager.getDefaultMergeStrategy();
     }
 
+    /**
+     * Returns whether a load checks the unknown keys against this model. The keys of a
+     * {@link Saveable} or a {@link SaveableCommented} are written by its own {@code save}, which only
+     * a save may run, so they are checked by the save only.
+     *
+     * @param model the model being loaded
+     * @return true if the load checks its unknown keys
+     */
+    private static boolean detectsOnLoad(@NotNull Object model) {
+        return !(model instanceof Saveable) && !(model instanceof SaveableCommented);
+    }
+
+    /**
+     * Creates a scratch instance through a public no-argument constructor of a public class. A
+     * constructor that is not public is never opened with {@code setAccessible}: the caller then
+     * works without a scratch instance.
+     *
+     * @param clazz the class to instantiate
+     * @return the new instance, or null when there is no such constructor or it fails
+     */
     private static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
+        if (!Modifier.isPublic(clazz.getModifiers())) return null;
         try {
-            final var constructor = clazz.getDeclaredConstructor();
-            constructor.setAccessible(true);
+            final var constructor = clazz.getConstructor();
             return constructor.newInstance();
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;

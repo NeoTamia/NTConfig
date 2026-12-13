@@ -24,9 +24,17 @@ when there is one: `load` (into an instance, a class or from a `FileConfig`) and
 when it does not write the file. They are reported as a warning of kind `UNKNOWN_KEYS` with
 `removing` unset and no backup, whose message says the next save removes them: the load leaves the
 file as it is. In strict mode such a load throws an `NTConfigException` and changes nothing: a
-`load` into an instance checks a fresh instance of the same class first, so the given instance is
-not touched (a class without a no-argument constructor is checked on the instance itself, which is
-then already filled). When `migrateAndLoad` writes the file (a migration ran, missing values were
+`load` into an instance checks a fresh instance of the same class first, created through its public
+no-argument constructor, so the given instance is not touched. A class without a public no-argument
+constructor is checked on the instance itself, which is then already filled: NTConfig never opens a
+private constructor with `setAccessible`.
+
+To know the keys of the model, a load renders the loaded instance in memory with the serializer,
+as a save does, without writing anything. A `Saveable` or `SaveableCommented` model is not checked
+by a load: its keys are written by its own `save`, and a load never runs it. Its unknown keys are
+reported, backed up and removed by the next save, where running `save` is expected. A `Saveable`
+nested in a field of another model is serialized field by field, like any other value, so this only
+concerns the model itself. When `migrateAndLoad` writes the file (a migration ran, missing values were
 merged, or the strategy is `OVERRIDE`) and with `loadAndUpdate`, which always writes, the keys are
 detected once, by the save, and reported as removed. `MigrationResult.unknownKeys()` lists them in
 both cases. Every public load method has a model to render, so none of them skips the detection.
