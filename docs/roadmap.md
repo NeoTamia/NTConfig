@@ -8,7 +8,7 @@ il relie les specs, fixe l'ordre et le périmètre commun.
 
 | Id | Spec | Dépôt | Contenu | Dépend de |
 |---|---|---|---|---|
-| — | Clés inconnues signalées, backup, commentaires conservés | NTConfig | Correctif, hors spec-kit (voir ci-dessous) | — |
+| — | Clés inconnues signalées, backup, commentaires conservés | NTConfig | Correctif, hors spec-kit (voir ci-dessous) ; **livré** (#45, #48) | — |
 | A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Modèle de schéma, écriture draft-07 / 2020-12, validateur générique, **format du rapport**, API Kotlin | — |
 | B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schéma pour l'éditeur (YAML d'abord), référence de schéma au save, schémas par version | A, correctif |
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Rapport avec chemin et raison, contraintes déclaratives, mode strict, récepteur d'avertissements | A, B, correctif |
@@ -27,7 +27,7 @@ Les liens relatifs supposent les trois dépôts côte à côte dans le même dos
 
 ## Ordre
 
-1. **Correctif clés inconnues**, tout de suite.
+1. **Correctif clés inconnues** : livré (#45, puis #48 pour les écarts avec cette feuille de route).
 2. **A** et **D** en parallèle : ils ne dépendent de rien et ne se croisent pas.
 3. **B**, puis **C** (C exporte ses contraintes dans le schéma de B).
 4. **E**.
@@ -40,11 +40,11 @@ attendu, trouvé, message) sont définis **uniquement** dans la spec A. B et C y
 
 ## Correctif hors spec-kit : clés inconnues et commentaires perdus au save
 
-Aujourd'hui, `save(Path, T)` construit une configuration vide puis y sérialise le POJO : toute clé du
+Avant le correctif, `save(Path, T)` construisait une configuration vide puis y sérialisait le POJO : toute clé du
 fichier absente du modèle disparaît sans un mot, et tous les commentaires écrits par l'utilisateur
 aussi. C'est un bug avec un critère de test clair, il ne justifie pas une spec.
 
-- Branche `fix/unknown-keys-warn-backup` depuis `dev`. La première approche, qui conservait les clés
+- Branches `fix/unknown-keys-warn-backup` (#45) puis `fix/spec-gaps` (#48), depuis `dev`. La première approche, qui conservait les clés
   inconnues dans le fichier (`fix/preserve-unknown-keys`), est abandonnée : trop de code fragile, et
   les clés dans les listes restaient perdues.
 - Clés inconnues : détectées après toute la chaîne de migrations (chemin JSONPath, index de liste
@@ -56,6 +56,14 @@ aussi. C'est un bug avec un critère de test clair, il ne justifie pas une spec.
   les lit en YAML comme en TOML) ; le commentaire du fichier l'emporte sur `@SerdeComment`, une
   migration peut le réinitialiser (`resetComment`).
 - Sans fichier existant, le comportement est inchangé.
+- Livré par #45 et #48. #45 apporte le signalement, le mode strict global, le backup avant le
+  retrait des clés inconnues ou l'écrasement d'un fichier illisible, et la reprise des commentaires.
+  #48 remplace `UnknownKeyHandler` par le récepteur `NTConfigWarningHandler` (clés inconnues,
+  fichier illisible, hook de migration en échec ; une exception du récepteur ne fait plus échouer
+  l'opération), renomme le mode strict en `setStrictMode` et ajoute `Strictness` par appel, signale
+  aussi les clés inconnues au chargement, prend le backup même quand `BackupManager` est désactivé,
+  et fait refuser par `migrateAndLoad` et `loadAndUpdate` un fichier qui ne se parse pas (exception,
+  rien n'est écrit) au lieu de l'écraser.
 
 ## Choix techniques déjà tranchés
 

@@ -12,7 +12,7 @@
 
 - **NTSchema `001-schema-model-validation`** : format du rapport (anomalie, catégories, gravité, chemin) et validateur de données génériques. Cette spec réutilise ce format tel quel : chemins en JSONPath RFC 9535 (`$.servers[2].port`), catégories identifiées par un code texte stable, gravité par défaut alignée sur JSON Schema et remplaçable par catégorie via les options de validation. NTConfig y ajoute ses propres catégories, préfixées `ntconfig:`.
 - **NTConfig `001-editor-schema`** : traduction du modèle de configuration en modèle de schéma ; les contraintes déclarées ici y sont exportées.
-- **Correctif « clés inconnues signalées, backup, commentaires conservés »** (hors spec-kit) : cette spec remplace sa détection provisoire des clés inconnues par le rapport de validation.
+- **Correctif « clés inconnues signalées, backup, commentaires conservés »** (hors spec-kit, livré par les PR #45 et #48) : cette spec remplace sa détection provisoire des clés inconnues par le rapport de validation. Le correctif fournit déjà le récepteur (`NTConfigWarningHandler`, journal `System.Logger` par défaut, exception du récepteur sans effet sur l'opération), le mode strict (`setStrictMode`, `Strictness` par appel de `save`, `load`, `migrateAndLoad` ou `loadAndUpdate` ; les surcharges à chemin `String` n'en prennent pas, et un chargement strict d'un modèle `Saveable` racine ne vérifie pas les clés inconnues, seul le save suivant les refuse) et le backup avant tout retrait : FR-021, FR-022, FR-040 et FR-042 sont donc déjà satisfaits. Cette spec étend ces API au lieu d'en créer d'autres : le récepteur reçoit le rapport de validation (FR-020) en plus des avertissements actuels (`UNKNOWN_KEYS`, `UNREADABLE_FILE`, `MIGRATION_HOOK_FAILED`), et le mode strict s'applique aussi aux conversions implicites.
 
 ## Comportement actuel (référence)
 
@@ -105,7 +105,7 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 2. **Given** le mode strict, **When** le fichier contient des clés inconnues ou des conversions implicites, **Then** le chargement échoue avec un rapport listant chacune en erreur.
 3. **Given** le mode strict activé globalement, **When** un chargement précis demande le mode normal, **Then** ce chargement s'exécute en mode normal (et inversement).
 4. **Given** une clé inconnue dans un élément de liste, **When** elle est signalée, **Then** son chemin inclut l'index.
-5. **Given** n'importe quel mode, **When** la configuration est sauvegardée, **Then** aucune clé n'est supprimée implicitement.
+5. **Given** n'importe quel mode, **When** la configuration est sauvegardée, **Then** aucune clé n'est supprimée sans signalement ni backup.
 6. **Given** une clé inconnue qui ressemble fortement à une clé connue (`prot` / `port`), **When** elle est signalée, **Then** le message suggère la clé connue.
 
 ---
