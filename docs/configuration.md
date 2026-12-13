@@ -41,18 +41,10 @@ is never looked at, so a file key naming it is reported and dropped.
 A key declared but omitted by the render is known as a whole value: when it holds a section, that
 section is not explored, so a typo nested inside a skipped section is removed without a warning.
 
-```java
-ntConfig.setUnknownKeyHandler((configPath, unknownPaths, backupPath) -> {
-    for (String path : unknownPaths) logger.warning("Unknown key " + path + " in " + configPath);
-    if (backupPath == null) logger.warning("Backups are disabled, the values are lost");
-});
-```
-
-The handler runs once the file has been written without the keys; it is not called when the write
-fails (the backup, taken before the write, is kept). The default handler logs a warning with
-`System.Logger`, listing every path, stating that the keys were not written back, and giving the
-backup path (or warning that the values are lost when backups are disabled). Set your own handler to
-route the report to your logger.
+The keys are reported to the warning handler of the instance (see [Warnings](#warnings)) once the
+file has been written without them; nothing is reported when the write fails (the backup, taken
+before the write, is kept). The report is a warning of kind `UNKNOWN_KEYS` that lists every path, states that the keys were not written back, and
+gives the backup path (or warns that the values are lost when backups are disabled).
 
 The backup is created with the `BackupManager` configured on the `ConfigMigrationManager`, with the
 `unknown-keys` suffix. When the same operation already migrated the file, the migration backup is
@@ -67,8 +59,43 @@ there.
 ### Unreadable files
 
 A file that exists but cannot be parsed is the worst case for a save, so it is never overwritten
-silently: the file is backed up with the `unreadable` suffix and a warning gives the parsing error
-and the backup path. In strict mode a `NTConfigException` is thrown and nothing is written.
+silently: the file is backed up with the `unreadable` suffix and a warning of kind `UNREADABLE_FILE`
+gives the parsing error (its `cause`) and the backup path. In strict mode a `NTConfigException` is thrown and nothing is written.
+
+## Warnings
+
+Every warning of an `NTConfig` instance goes to one receiver, its `NTConfigWarningHandler`. A warning
+is an `NTConfigWarning` record that names the file concerned:
+
+| Component     | Meaning                                                                                  |
+|---------------|------------------------------------------------------------------------------------------|
+| `file`        | the configuration file                                                                   |
+| `kind`        | `UNKNOWN_KEYS`, `UNREADABLE_FILE` or `MIGRATION_HOOK_FAILED`                             |
+| `unknownKeys` | the unknown key paths, in JSONPath form; empty for the other kinds                       |
+| `backupPath`  | the backup of the file taken before the change, or `null`                                |
+| `removing`    | `true` when the content is being removed from the file, `false` when it is only reported |
+| `message`     | a human-readable description, with the file and every path                               |
+| `cause`       | the error behind the warning (parsing error, exception of a hook), or `null`             |
+
+```java
+ntConfig.setWarningHandler(warning -> {
+    switch (warning.kind()) {
+        case UNKNOWN_KEYS -> logger.warning("Unknown keys " + warning.unknownKeys() + " in " + warning.file());
+        default -> logger.warning(warning.message());
+    }
+});
+```
+
+Without a handler of its own, or after `setWarningHandler(null)`, the instance logs every warning
+with `System.Logger` (logger `re.neotamia.config`) at `WARNING`, with its cause.
+
+A migration hook that throws does not fail the migration: the failure is a `MIGRATION_HOOK_FAILED`
+warning sent to the handler of the instance that runs the migration (`migrateAndLoad`,
+`loadAndUpdate`). A `ConfigMigrationManager` used on its own logs it, or reports it to the handler
+given to `migrateRaw`.
+
+A handler that throws never makes a save, a load or a migration fail, whether the file was already
+written or not: the exception is caught and logged with `System.Logger` at `WARNING`.
 
 ## Saveable objects
 

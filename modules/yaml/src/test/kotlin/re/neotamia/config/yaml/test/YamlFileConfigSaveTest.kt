@@ -43,9 +43,9 @@ class YamlFileConfigSaveTest {
         val original = path.readBytes()
         val reported = mutableListOf<List<String>>()
         var backup: Path? = null
-        ntConfig.setUnknownKeyHandler { _, paths, backupPath ->
-            reported.add(paths)
-            backup = backupPath
+        ntConfig.setWarningHandler { warning ->
+            reported.add(warning.unknownKeys())
+            backup = warning.backupPath()
         }
 
         FileConfig.builder(path).sync().autosave().build().use { fileConfig ->
@@ -63,7 +63,7 @@ class YamlFileConfigSaveTest {
         val path = tempDir.resolve("plain.yml")
         Files.writeString(path, "port: 9090\nprot: 8080\n")
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         FileConfig.builder(path).sync().build().use { fileConfig ->
             ntConfig.save(fileConfig, BasicConfig())
@@ -99,7 +99,7 @@ class YamlFileConfigSaveTest {
         val path = tempDir.resolve("server.conf")
         Files.writeString(path, "port: 9090\nprot: 8080\n")
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         FileConfig.builder(path, YamlFormat.defaultInstance()).sync().build().use { fileConfig ->
             ntConfig.save(fileConfig, BasicConfig())

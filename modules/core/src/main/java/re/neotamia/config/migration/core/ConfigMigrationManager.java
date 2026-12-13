@@ -2,6 +2,8 @@ package re.neotamia.config.migration.core;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.config.NTConfigWarning;
+import re.neotamia.config.NTConfigWarningHandler;
 import re.neotamia.config.backup.BackupManager;
 import re.neotamia.config.migration.hook.MigrationHook;
 import re.neotamia.config.migration.step.IConfigMigrationStep;
@@ -151,6 +153,32 @@ public class ConfigMigrationManager {
      */
     public <T> @NotNull RawMigrationResult migrateRaw(@NotNull Path configPath, @NotNull Config rawConfig, @NotNull Class<T> configClass,
                                                       @NotNull T currentTemplate, @Nullable MergeStrategy strategy, @Nullable NamingStrategy namingStrategy) {
+        return migrateRaw(configPath, rawConfig, configClass, currentTemplate, strategy, namingStrategy, null);
+    }
+
+    /**
+     * Performs migration of a raw NightConfig tree using registered migration steps, reporting the
+     * failures of the migration hooks to the given handler.
+     * <p>
+     * A hook that throws never fails the migration: the failure is reported as a
+     * {@link NTConfigWarning.Kind#MIGRATION_HOOK_FAILED} warning, and the migration goes on.
+     * {@link re.neotamia.config.NTConfig} passes its own warning handler here.
+     *
+     * @param configPath      the path to the configuration file
+     * @param rawConfig       the raw config to mutate
+     * @param configClass     the configuration class
+     * @param currentTemplate the current configuration template
+     * @param strategy        the merge strategy (for hooks and backup context)
+     * @param namingStrategy  the naming strategy used for serialization (nullable)
+     * @param warningHandler  the handler receiving the failures of the hooks, or null to log them
+     *                        with {@link System.Logger}
+     * @param <T>             the configuration type
+     * @return the raw migration result
+     */
+    public <T> @NotNull RawMigrationResult migrateRaw(@NotNull Path configPath, @NotNull Config rawConfig, @NotNull Class<T> configClass,
+                                                      @NotNull T currentTemplate, @Nullable MergeStrategy strategy, @Nullable NamingStrategy namingStrategy,
+                                                      @Nullable NTConfigWarningHandler warningHandler) {
+        final HookRunner hookRunner = new HookRunner(configPath, warningHandler != null ? warningHandler : NTConfigWarningHandler.logging());
         if (strategy == null) {
             strategy = defaultMergeStrategy;
         }
@@ -166,7 +194,7 @@ public class ConfigMigrationManager {
         }
 
         if (loadedVersion == null && currentVersion == null) {
-            callHooks(h -> h.onNoMigrationNeeded(configPath, null));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, null));
             return new RawMigrationResult(rawConfig, false, null, null, null);
         }
 
@@ -176,12 +204,12 @@ public class ConfigMigrationManager {
 
         if (currentVersion != null && loadedVersion != null && loadedVersion.isEqualTo(currentVersion)) {
             final MigrationVersion finalCurrentVersion = currentVersion;
-            callHooks(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
             return new RawMigrationResult(rawConfig, false, loadedVersion, currentVersion, null);
         }
 
         if (currentVersion == null || loadedVersion == null) {
-            callHooks(h -> h.onNoMigrationNeeded(configPath, null));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, null));
             return new RawMigrationResult(rawConfig, false, loadedVersion, currentVersion, null);
         }
 
@@ -189,24 +217,24 @@ public class ConfigMigrationManager {
         if (steps.isEmpty()) {
             if (loadedVersion.isEqualTo(currentVersion)) {
                 final MigrationVersion finalCurrentVersion = currentVersion;
-                callHooks(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
+                hookRunner.call(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
                 return new RawMigrationResult(rawConfig, false, loadedVersion, currentVersion, null);
             }
             final MigrationVersion finalLoadedVersion = loadedVersion;
             final MigrationVersion finalCurrentVersion = currentVersion;
             final MergeStrategy finalStrategy = strategy;
             try {
-                callHooks(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+                hookRunner.call(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
                 Path backupPath = null;
                 if (backupManager.enabled())
                     backupPath = backupManager.createBackup(configPath, loadedVersion);
                 final Path finalBackupPath = backupPath;
-                callHooks(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
+                hookRunner.call(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
                 VersionUtils.setVersion(rawConfig, configClass, namingStrategy, currentVersion);
-                callHooks(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+                hookRunner.call(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
                 return new RawMigrationResult(rawConfig, true, loadedVersion, currentVersion, backupPath);
             } catch (Exception e) {
-                callHooks(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
+                hookRunner.call(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
                 throw new RuntimeException("Migration failed for " + configPath, e);
             }
         }
@@ -220,7 +248,7 @@ public class ConfigMigrationManager {
                 throw new RuntimeException("Missing migration step for version " + loadedVersion + " -> " + currentVersion);
             }
             final MigrationVersion finalLoadedVersion = loadedVersion;
-            callHooks(h -> h.onNoMigrationNeeded(configPath, finalLoadedVersion));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, finalLoadedVersion));
             return new RawMigrationResult(rawConfig, false, loadedVersion, loadedVersion, null);
         }
 
@@ -229,14 +257,14 @@ public class ConfigMigrationManager {
         final MergeStrategy finalStrategy = strategy;
 
         try {
-            callHooks(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+            hookRunner.call(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
 
             Path backupPath = null;
             if (backupManager.enabled())
                 backupPath = backupManager.createBackup(configPath, loadedVersion);
 
             final Path finalBackupPath = backupPath;
-            callHooks(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
+            hookRunner.call(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
 
             MigrationVersion versionCursor = loadedVersion;
             boolean migrated = false;
@@ -252,22 +280,38 @@ public class ConfigMigrationManager {
                 resultVersion = currentVersion;
             }
 
-            callHooks(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+            hookRunner.call(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
             return new RawMigrationResult(rawConfig, migrated, loadedVersion, resultVersion, backupPath);
 
         } catch (Exception e) {
-            callHooks(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
+            hookRunner.call(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
             throw new RuntimeException("Migration failed for " + configPath, e);
         }
     }
 
-    private void callHooks(@NotNull HookConsumer consumer) {
-        for (MigrationHook hook : hooks) {
-            try {
-                consumer.accept(hook);
-            } catch (Exception e) {
-                // Log hook errors but don't fail migration
-                System.err.println("Migration hook failed: " + e.getMessage());
+    /**
+     * Calls the hooks of one migration. A hook that throws is reported to the warning handler of the
+     * migration and never fails it.
+     */
+    private final class HookRunner {
+        private final @NotNull Path configPath;
+        private final @NotNull NTConfigWarningHandler warningHandler;
+
+        private HookRunner(@NotNull Path configPath, @NotNull NTConfigWarningHandler warningHandler) {
+            this.configPath = configPath;
+            this.warningHandler = warningHandler;
+        }
+
+        private void call(@NotNull HookConsumer consumer) {
+            for (MigrationHook hook : hooks) {
+                try {
+                    consumer.accept(hook);
+                } catch (Exception e) {
+                    final String message = "Migration hook " + hook.getClass().getName() + " failed for " + configPath + ": "
+                            + e + ". The migration goes on.";
+                    NTConfigWarningHandler.deliver(warningHandler,
+                            new NTConfigWarning(configPath, NTConfigWarning.Kind.MIGRATION_HOOK_FAILED, List.of(), null, false, message, e));
+                }
             }
         }
     }

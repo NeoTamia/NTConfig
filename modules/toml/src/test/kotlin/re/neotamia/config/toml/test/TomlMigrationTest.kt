@@ -83,7 +83,7 @@ class TomlMigrationTest {
         )
         val original = path.readBytes()
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         val result = ntConfig.migrateAndLoad(path, ConfigV3::class.java, ConfigV3())
 
@@ -123,7 +123,7 @@ class TomlMigrationTest {
         val path = tempDir.resolve("clean.toml")
         Files.writeString(path, "name = \"custom\"\n")
         var handlerCalled = false
-        ntConfig.setUnknownKeyHandler { _, _, _ -> handlerCalled = true }
+        ntConfig.setWarningHandler { handlerCalled = true }
 
         ntConfig.save(path, PlainConfig()).close()
 

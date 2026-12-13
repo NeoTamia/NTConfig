@@ -92,7 +92,7 @@ class SaveableUnknownKeysTest {
     fun `the backup holds the original file when a Saveable drops unknown keys`() {
         val ntConfig = newNtConfig()
         var backup: Path? = null
-        ntConfig.setUnknownKeyHandler { _, _, backupPath -> backup = backupPath }
+        ntConfig.setWarningHandler { backup = it.backupPath() }
         val path = tempDir.resolve("config.yml")
         Files.writeString(path, "value: old\nprot: 8080\n")
         val original = path.readBytes()

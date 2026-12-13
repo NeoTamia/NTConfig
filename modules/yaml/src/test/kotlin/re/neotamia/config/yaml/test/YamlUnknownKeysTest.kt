@@ -59,9 +59,9 @@ class YamlUnknownKeysTest {
 
         val reported = mutableListOf<List<String>>()
         var backup: Path? = null
-        ntConfig.setUnknownKeyHandler { _, paths, backupPath ->
-            reported.add(paths)
-            backup = backupPath
+        ntConfig.setWarningHandler { warning ->
+            reported.add(warning.unknownKeys())
+            backup = warning.backupPath()
         }
 
         ntConfig.save(path, BasicConfig()).close()
@@ -89,7 +89,7 @@ class YamlUnknownKeysTest {
         )
 
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, ServersConfig()).close()
 
@@ -103,7 +103,7 @@ class YamlUnknownKeysTest {
         Files.writeString(path, "server:\n  name: main\n  prot: 8080\n")
 
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, SectionConfig()).close()
 
@@ -131,7 +131,7 @@ class YamlUnknownKeysTest {
         val backupDirectory = tempDir.resolve("backups")
         val ntConfig = newNtConfig(backupDirectory)
         var handlerCalled = false
-        ntConfig.setUnknownKeyHandler { _, _, _ -> handlerCalled = true }
+        ntConfig.setWarningHandler { handlerCalled = true }
         val path = tempDir.resolve("new.yml")
 
         ntConfig.save(path, BasicConfig()).close()
@@ -150,9 +150,9 @@ class YamlUnknownKeysTest {
         Files.writeString(path, "port: 9090\nprot: 8080\n")
         var backup: Path? = null
         var called = false
-        ntConfig.setUnknownKeyHandler { _, _, backupPath ->
+        ntConfig.setWarningHandler { warning ->
             called = true
-            backup = backupPath
+            backup = warning.backupPath()
         }
 
         ntConfig.save(path, BasicConfig()).close()
@@ -171,7 +171,7 @@ class YamlUnknownKeysTest {
         Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--r--r--"))
         assumeFalse(Files.isWritable(path), "running with permissions that ignore read-only files")
         var called = false
-        ntConfig.setUnknownKeyHandler { _, _, _ -> called = true }
+        ntConfig.setWarningHandler { called = true }
 
         val failure = runCatching { ntConfig.save(path, BasicConfig()).close() }.exceptionOrNull()
 

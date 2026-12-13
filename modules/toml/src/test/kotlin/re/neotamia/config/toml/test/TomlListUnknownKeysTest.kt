@@ -51,7 +51,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig().also { it.entries = listOf(entry("beta")) }).close()
 
@@ -75,7 +75,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig().also { it.entries = listOf(entry("beta"), entry("alpha")) }).close()
 
@@ -96,7 +96,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig()).close()
 
@@ -121,7 +121,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig().also { it.entries = listOf(entry("beta")) }).close()
 
@@ -156,7 +156,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         val data = MetaConfig().also { it.entries = listOf(MetaEntry().also { entry -> entry.name = "beta" }) }
         ntConfig.save(path, data).close()

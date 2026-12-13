@@ -42,7 +42,7 @@ class YamlListShapeTest {
         val ntConfig = NTConfig()
         ntConfig.registerYaml()
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reports.add(paths) }
+        ntConfig.setWarningHandler { reports.add(it.unknownKeys()) }
         return ntConfig
     }
 

@@ -33,8 +33,6 @@ import java.util.List;
  * Main entry point for reading, writing, and migrating configuration files.
  */
 public class NTConfig {
-    private static final System.Logger LOGGER = System.getLogger("re.neotamia.config");
-    private static final UnknownKeyHandler LOGGING_UNKNOWN_KEY_HANDLER = NTConfig::logUnknownKeys;
     private static final String UNKNOWN_KEYS_BACKUP_SUFFIX = "unknown-keys";
     private static final String UNREADABLE_BACKUP_SUFFIX = "unreadable";
 
@@ -43,7 +41,7 @@ public class NTConfig {
     private final ConfigTreeMerger configTreeMerger = new ConfigTreeMerger();
     private ConfigMigrationManager migrationManager = new ConfigMigrationManager();
     private @NotNull NamingStrategy namingStrategy;
-    private volatile UnknownKeyHandler unknownKeyHandler = LOGGING_UNKNOWN_KEY_HANDLER;
+    private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictUnknownKeys;
 
     /**
@@ -106,7 +104,7 @@ public class NTConfig {
      * the provided configuration object into it, and then saves the configuration to the file.
      * <p>
      * When the file already exists, its unknown keys are reported and dropped (see
-     * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
+     * {@link #setWarningHandler(NTConfigWarningHandler)}) and its user comments are carried over to
      * the written file.
      * <p>
      * The file is replaced atomically, with {@code WritingMode.REPLACE_ATOMIC}: the content is
@@ -133,7 +131,7 @@ public class NTConfig {
      * file configuration and then saves the configuration to the file.
      * <p>
      * When the target file already exists, its unknown keys are reported and dropped (see
-     * {@link #setUnknownKeyHandler(UnknownKeyHandler)}) and its user comments are carried over to
+     * {@link #setWarningHandler(NTConfigWarningHandler)}) and its user comments are carried over to
      * the written file.
      * <p>
      * The file is written with the settings of {@code fileConfig}, its {@code WritingMode} included:
@@ -228,9 +226,12 @@ public class NTConfig {
                 throw new NTConfigException("Failed to write " + path, e);
             }
             // Reported once the file is written, so that the report is true: the keys are gone.
-            if (!unknownKeys.isEmpty()) unknownKeyHandler.onUnknownKeys(path, unknownKeys, backupPath);
+            if (!unknownKeys.isEmpty())
+                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, backupPath, true,
+                        describeUnknownKeys(path, unknownKeys, backupPath), null));
             if (fileTree == null && parseError != null)
-                LOGGER.log(System.Logger.Level.WARNING, describeUnreadableFile(path, parseError, backupPath));
+                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
+                        describeUnreadableFile(path, parseError, backupPath), parseError));
             return new SaveOutcome(fileConfig, unknownKeys, backupPath);
         } finally {
             if (parsedFile != null) parsedFile.close();
@@ -521,7 +522,7 @@ public class NTConfig {
         try {
             fileConfig.load();
 
-            var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy);
+            var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy, this::warn);
 
             Config templateConfig = Config.inMemory();
             serializeToConfig(templateConfig, currentTemplate);
@@ -685,25 +686,37 @@ public class NTConfig {
     }
 
     /**
-     * Returns the handler notified when a write drops unknown keys.
+     * Returns the handler that receives the warnings of this instance.
      *
      * @return the current handler; never null
      */
-    public @NotNull UnknownKeyHandler getUnknownKeyHandler() {
-        return unknownKeyHandler;
+    public @NotNull NTConfigWarningHandler getWarningHandler() {
+        return warningHandler;
     }
 
     /**
-     * Sets the handler notified when a write drops unknown keys.
+     * Sets the handler that receives the warnings of this instance: the unknown keys of a file, an
+     * unreadable file overwritten by a save, a migration hook that failed. Each warning names the
+     * file concerned.
      * <p>
-     * The handler is called once the file has been written without the reported keys, with the path
-     * of the backup that still holds them. It is not called when the write fails. The default handler logs a warning with
-     * {@link System.Logger}, so a plugin can route the report to its own logger instead.
+     * The default handler logs every warning with {@link System.Logger} at {@code WARNING}, so a
+     * plugin can route them to its own logger instead. An exception thrown by the handler is caught
+     * and logged: it never makes a save, a load or a migration fail.
      *
-     * @param unknownKeyHandler the handler to use, or null to restore the default logging handler
+     * @param warningHandler the handler to use, or null to restore the default logging handler
      */
-    public void setUnknownKeyHandler(@Nullable UnknownKeyHandler unknownKeyHandler) {
-        this.unknownKeyHandler = unknownKeyHandler != null ? unknownKeyHandler : LOGGING_UNKNOWN_KEY_HANDLER;
+    public void setWarningHandler(@Nullable NTConfigWarningHandler warningHandler) {
+        this.warningHandler = warningHandler != null ? warningHandler : NTConfigWarningHandler.logging();
+    }
+
+    /**
+     * Delivers a warning to the handler of this instance; a failing handler is logged, never
+     * propagated.
+     *
+     * @param warning the warning to deliver
+     */
+    private void warn(@NotNull NTConfigWarning warning) {
+        NTConfigWarningHandler.deliver(warningHandler, warning);
     }
 
     /**
@@ -731,10 +744,6 @@ public class NTConfig {
     private static @Nullable String versionKey(@NotNull Object config) {
         Field versionField = VersionUtils.findVersionField(config.getClass());
         return versionField != null ? versionField.getName() : null;
-    }
-
-    private static void logUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
-        LOGGER.log(System.Logger.Level.WARNING, describeUnknownKeys(configPath, unknownPaths, backupPath));
     }
 
     static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
