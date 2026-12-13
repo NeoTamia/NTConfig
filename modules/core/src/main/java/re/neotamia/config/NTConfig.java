@@ -712,6 +712,11 @@ public class NTConfig {
      * Writes replace the file atomically, as {@link #save(Path, Object)} does. The unknown keys of the
      * migrated tree are reported: removed by the write when the file is written, only reported (and
      * left in the file) otherwise, see {@link #load(Path, Class)}.
+     * <p>
+     * A file that cannot be parsed is handled as {@link #save(Path, Object)} handles it: it is backed
+     * up, reported as an {@code UNREADABLE_FILE} warning and replaced by {@code currentTemplate},
+     * which the result holds; in strict mode an {@link NTConfigException} is thrown and nothing is
+     * written. {@link #loadAndUpdate(Path, Class, Object, MergeStrategy)} does the same.
      *
      * @param path            the configuration file path
      * @param clazz           the configuration class
@@ -773,7 +778,16 @@ public class NTConfig {
 
         FileConfig fileConfig = FileConfig.builder(path).sync().build();
         try {
-            fileConfig.load();
+            try {
+                fileConfig.load();
+            } catch (RuntimeException e) {
+                // An unreadable file is handled as save(Path) does: refused in strict mode, else
+                // backed up, reported and replaced by the template.
+                final SaveOutcome saved = save(path, currentTemplate, null, null, strict);
+                saved.fileConfig().close();
+                return new ConfigMigrationManager.MigrationResult<>(currentTemplate, false, null,
+                        VersionUtils.extractVersion(currentTemplate), saved.backupPath());
+            }
 
             var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy, this::warn);
 

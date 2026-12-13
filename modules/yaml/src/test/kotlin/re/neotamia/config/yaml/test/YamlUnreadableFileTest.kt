@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
 import re.neotamia.config.NTConfigException
+import re.neotamia.config.NTConfigWarning
+import re.neotamia.config.Strictness
 import re.neotamia.config.annotation.ConfigVersion
 import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationHelpers
@@ -118,5 +120,61 @@ class YamlUnreadableFileTest {
         assertEquals(1, backups.size)
         assertTrue(backups.first().fileName.toString().contains("_unreadable_"), backups.first().toString())
         assertContentEquals(original, backups.first().readBytes())
+    }
+
+    private fun assertOverwrittenAfterBackup(path: Path, original: ByteArray, warnings: List<NTConfigWarning>) {
+        val warning = warnings.single()
+        assertEquals(NTConfigWarning.Kind.UNREADABLE_FILE, warning.kind())
+        assertContentEquals(original, requireNotNull(warning.backupPath()).readBytes())
+        assertTrue(requireNotNull(warning.backupPath()).fileName.toString().contains("_unreadable_"))
+        assertTrue(path.readText().contains("new-name: default"), path.readText())
+    }
+
+    @Test
+    fun `migrateAndLoad backs an unreadable file up, warns and writes the template`() {
+        val ntConfig = newNtConfig()
+        val warnings = mutableListOf<NTConfigWarning>()
+        ntConfig.setWarningHandler { warnings.add(it) }
+        val path = tempDir.resolve("broken-migrate.yml")
+        Files.writeString(path, "name: [unclosed\nport: 1\n")
+        val original = path.readBytes()
+
+        val result = ntConfig.migrateAndLoad(path, MigratingConfig::class.java, MigratingConfig())
+
+        assertEquals("default", result.config.newName)
+        assertOverwrittenAfterBackup(path, original, warnings)
+    }
+
+    @Test
+    fun `loadAndUpdate backs an unreadable file up, warns and writes the template`() {
+        val ntConfig = newNtConfig()
+        val warnings = mutableListOf<NTConfigWarning>()
+        ntConfig.setWarningHandler { warnings.add(it) }
+        val path = tempDir.resolve("broken-update.yml")
+        Files.writeString(path, "name: [unclosed\nport: 1\n")
+        val original = path.readBytes()
+
+        val result = ntConfig.loadAndUpdate(path, MigratingConfig::class.java, MigratingConfig())
+
+        assertEquals("default", result.config.newName)
+        assertOverwrittenAfterBackup(path, original, warnings)
+    }
+
+    @Test
+    fun `strict migrateAndLoad and loadAndUpdate refuse an unreadable file`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("broken-strict-migrate.yml")
+        Files.writeString(path, "name: [unclosed\nport: 1\n")
+        val original = path.readBytes()
+
+        assertFailsWith<NTConfigException> {
+            ntConfig.migrateAndLoad(path, MigratingConfig::class.java, MigratingConfig(), null, Strictness.STRICT)
+        }
+        assertFailsWith<NTConfigException> {
+            ntConfig.loadAndUpdate(path, MigratingConfig::class.java, MigratingConfig(), null, Strictness.STRICT)
+        }
+
+        assertContentEquals(original, path.readBytes())
+        assertFalse(Files.exists(tempDir.resolve("backups")))
     }
 }
