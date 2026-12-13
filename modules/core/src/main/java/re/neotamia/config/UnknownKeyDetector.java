@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -57,6 +58,28 @@ import java.util.regex.Pattern;
 final class UnknownKeyDetector {
     private static final String ROOT = "$";
     private static final Object LEAF = new Object();
+
+    /**
+     * The rules that give the key of a declared field and tell whether a declared type is written by
+     * a type adapter.
+     *
+     * @param namingStrategy the naming strategy applied to the field names, may be null
+     * @param adapted        tells whether a type adapter writes a type
+     */
+    private record KeyRules(@Nullable NamingStrategy namingStrategy, @NotNull Predicate<Type> adapted) {
+        /**
+         * Returns whether a type adapter writes the type. An adapter that fails to answer is assumed
+         * to write it: its keys are then unknown, and nothing is reported against its fields.
+         */
+        boolean isAdapted(@Nullable Type type) {
+            if (type == null) return false;
+            try {
+                return adapted.test(type);
+            } catch (RuntimeException e) {
+                return true;
+            }
+        }
+    }
 
     private static final Pattern PLAIN_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
 
@@ -94,18 +117,24 @@ final class UnknownKeyDetector {
 
     /**
      * Returns the paths of the keys present in {@code fileTree} but absent from {@code renderedTree}.
+     * <p>
+     * A type that a type adapter writes is never derived from its fields: its keys are the ones the
+     * adapter writes, which only the render shows. Such a type is a leaf when the render omits it.
      *
      * @param fileTree       the tree read from the configuration file
      * @param renderedTree   the tree rendered from the model
      * @param ignoredKey     a top-level key that is never reported (the version key), may be null
      * @param model          the configuration object, used to know the keys it declares, may be null
      * @param namingStrategy the naming strategy applied to the field names, may be null
+     * @param adapted        tells whether a type adapter writes a declared type
      * @return the unknown paths, empty if there is none
      */
     static @NotNull List<String> findUnknownPaths(@NotNull Config fileTree, @NotNull Config renderedTree, @Nullable String ignoredKey,
-                                                   @Nullable Object model, @Nullable NamingStrategy namingStrategy) {
+                                                   @Nullable Object model, @Nullable NamingStrategy namingStrategy,
+                                                   @NotNull Predicate<Type> adapted) {
+        final KeyRules rules = new KeyRules(namingStrategy, adapted);
         Map<String, Object> shape = shapeOf(renderedTree);
-        if (model != null) addDeclaredKeys(shape, model, namingStrategy);
+        if (model != null) addDeclaredKeys(shape, model, rules);
 
         List<String> unknownPaths = new ArrayList<>();
         collect(fileTree, shape, ROOT, ignoredKey, unknownPaths);
@@ -180,9 +209,9 @@ final class UnknownKeyDetector {
      *
      * @param shape          the shape to complete
      * @param model          the model object
-     * @param namingStrategy the naming strategy applied to the field names, may be null
+     * @param rules the naming strategy and the adapted types
      */
-    private static void addDeclaredKeys(@NotNull Map<String, Object> shape, @NotNull Object model, @Nullable NamingStrategy namingStrategy) {
+    private static void addDeclaredKeys(@NotNull Map<String, Object> shape, @NotNull Object model, @NotNull KeyRules rules) {
         Class<?> type = model.getClass();
         if (!isModelClass(type)) return;
 
@@ -190,11 +219,11 @@ final class UnknownKeyDetector {
             for (Field field : type.getDeclaredFields()) {
                 if (isIgnoredBySerde(field)) continue;
 
-                String key = declaredKey(field, namingStrategy);
+                String key = declaredKey(field, rules.namingStrategy());
                 Object shapeValue = shape.get(key);
                 if (shapeValue == null) {
                     // Omitted by the render: the declared type tells what the section holds.
-                    shape.put(key, declaredShape(field.getGenericType(), namingStrategy, new HashSet<>()));
+                    shape.put(key, declaredShape(field.getGenericType(), rules, new HashSet<>()));
                     continue;
                 }
                 if (!(shapeValue instanceof Map<?, ?>)) continue;
@@ -202,10 +231,10 @@ final class UnknownKeyDetector {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> childShape = (Map<String, Object>) shapeValue;
                 Object value = readField(field, model);
-                addDeclaredKeysOfValue(childShape, value, namingStrategy);
-                if (childShape.isEmpty() && isEmptyList(value)) {
+                addDeclaredKeysOfValue(childShape, value, rules);
+                if (childShape.isEmpty() && isEmptyList(value) && !rules.isAdapted(field.getGenericType())) {
                     // A list rendered empty: the elements of the file are checked against the type.
-                    Object elementShape = declaredShape(elementType(field.getGenericType()), namingStrategy, new HashSet<>());
+                    Object elementShape = declaredShape(elementType(field.getGenericType()), rules, new HashSet<>());
                     if (elementShape instanceof Shape elementSection) mergeShape((Shape) childShape, elementSection);
                 }
             }
@@ -220,16 +249,17 @@ final class UnknownKeyDetector {
      * value type. Anything else, or a type already being walked (a recursive type), is a leaf.
      *
      * @param type           the declared type
-     * @param namingStrategy the naming strategy applied to the field names, may be null
+     * @param rules the naming strategy and the adapted types
      * @param walking        the model classes being walked, to stop on recursive types
      * @return the shape, or {@link #LEAF}
      */
-    private static @NotNull Object declaredShape(@Nullable Type type, @Nullable NamingStrategy namingStrategy,
+    private static @NotNull Object declaredShape(@Nullable Type type, @NotNull KeyRules rules,
                                                  @NotNull Set<Class<?>> walking) {
         Class<?> raw = rawClass(type);
-        if (raw == null) return LEAF;
+        // The keys of an adapted type are the ones its adapter writes, not those of its fields.
+        if (raw == null || rules.isAdapted(type)) return LEAF;
         if (Collection.class.isAssignableFrom(raw) || raw.isArray()) {
-            Object elementShape = declaredShape(elementType(type), namingStrategy, walking);
+            Object elementShape = declaredShape(elementType(type), rules, walking);
             // A list of scalars is not explored.
             return elementShape instanceof Shape ? elementShape : LEAF;
         }
@@ -239,7 +269,7 @@ final class UnknownKeyDetector {
             Type valueType = type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 2
                     ? parameterized.getActualTypeArguments()[1]
                     : null;
-            if (declaredShape(valueType, namingStrategy, walking) instanceof Shape entryShape) mapShape.entryShape = entryShape;
+            if (declaredShape(valueType, rules, walking) instanceof Shape entryShape) mapShape.entryShape = entryShape;
             return mapShape;
         }
         if (!isDeclaredModelClass(raw) || !walking.add(raw)) return LEAF;
@@ -248,7 +278,7 @@ final class UnknownKeyDetector {
         for (Class<?> current = raw; current != null && current != Object.class; current = current.getSuperclass()) {
             for (Field field : current.getDeclaredFields()) {
                 if (isIgnoredBySerde(field)) continue;
-                shape.putIfAbsent(declaredKey(field, namingStrategy), declaredShape(field.getGenericType(), namingStrategy, walking));
+                shape.putIfAbsent(declaredKey(field, rules.namingStrategy()), declaredShape(field.getGenericType(), rules, walking));
             }
         }
         walking.remove(raw);
@@ -306,10 +336,10 @@ final class UnknownKeyDetector {
      *
      * @param shape          the shape of the sections the value renders
      * @param value          the value of a model field
-     * @param namingStrategy the naming strategy applied to the field names, may be null
+     * @param rules the naming strategy and the adapted types
      */
     private static void addDeclaredKeysOfValue(@NotNull Map<String, Object> shape, @Nullable Object value,
-                                               @Nullable NamingStrategy namingStrategy) {
+                                               @NotNull KeyRules rules) {
         if (value == null) return;
         if (value instanceof Map<?, ?> map) {
             if (shape instanceof Shape mapShape) mapShape.freeKeys = true;
@@ -318,17 +348,17 @@ final class UnknownKeyDetector {
                     if (entryShape instanceof Map<?, ?> entry) {
                         @SuppressWarnings("unchecked")
                         Map<String, Object> mappedEntry = (Map<String, Object>) entry;
-                        addDeclaredKeysOfValue(mappedEntry, item, namingStrategy);
+                        addDeclaredKeysOfValue(mappedEntry, item, rules);
                     }
                 }
             }
             return;
         }
         if (value instanceof Iterable<?> iterable) {
-            for (Object item : iterable) addDeclaredKeysOfValue(shape, item, namingStrategy);
+            for (Object item : iterable) addDeclaredKeysOfValue(shape, item, rules);
             return;
         }
-        addDeclaredKeys(shape, value, namingStrategy);
+        addDeclaredKeys(shape, value, rules);
     }
 
     /**

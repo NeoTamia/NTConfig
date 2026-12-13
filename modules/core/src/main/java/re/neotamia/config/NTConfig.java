@@ -24,6 +24,7 @@ import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Main entry point for reading, writing, and migrating configuration files.
@@ -40,6 +42,7 @@ public class NTConfig {
     private static final String UNREADABLE_BACKUP_SUFFIX = "unreadable";
 
     private final FormatRegistry formatRegistry = new FormatRegistry();
+    private final List<TypeAdapter<?, ?>> typeAdapters = new CopyOnWriteArrayList<>();
     private final SerdeContext serdeContext;
     private final ConfigTreeMerger configTreeMerger = new ConfigTreeMerger();
     private ConfigMigrationManager migrationManager = new ConfigMigrationManager();
@@ -296,9 +299,9 @@ public class NTConfig {
         final String versionKey = versionKey(config);
         final Set<String> unknownKeys = new LinkedHashSet<>();
         if (fileTree != null)
-            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy));
+            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy, this::isAdapted));
         if (target != fileTree && !target.isEmpty())
-            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy));
+            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy, this::isAdapted));
         return List.copyOf(unknownKeys);
     }
 
@@ -562,7 +565,7 @@ public class NTConfig {
      */
     private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict) {
         final List<String> unknownKeys =
-                UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKey(model), model, namingStrategy);
+                UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKey(model), model, namingStrategy, this::isAdapted);
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
@@ -611,6 +614,11 @@ public class NTConfig {
      * Registers a type adapter for serialization and deserialization.
      * This method allows the specifying of custom behavior for handling specific data types
      * during the serialization and deserialization process.
+     * <p>
+     * Register the adapters here rather than on the {@link SerdeContext} or the serializer builders:
+     * the unknown key detection only knows the adapters registered through this method. For a type
+     * that the render omits (a skipped field, an emptied list), it derives the keys from the fields
+     * of the type, unless an adapter registered here writes that type.
      *
      * @param <T>     the type of the object to serialize/deserialize
      * @param <R>     the type of the serialized form
@@ -618,6 +626,22 @@ public class NTConfig {
      */
     public <T, R> void registerTypeAdapter(@NotNull TypeAdapter<T, R> adapter) {
         this.serdeContext.registerTypeAdapter(adapter);
+        this.typeAdapters.add(adapter);
+    }
+
+    /**
+     * Returns whether a type adapter registered with {@link #registerTypeAdapter(TypeAdapter)} writes
+     * a type, so that the unknown key detection does not derive the keys of that type from its
+     * fields.
+     *
+     * @param type the declared type
+     * @return true if an adapter handles the type
+     */
+    private boolean isAdapted(@NotNull Type type) {
+        for (TypeAdapter<?, ?> adapter : typeAdapters) {
+            if (adapter.canHandle(type)) return true;
+        }
+        return false;
     }
 
     /**

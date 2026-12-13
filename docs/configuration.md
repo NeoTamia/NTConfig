@@ -62,8 +62,12 @@ empty list...) is known, and its content is checked against the declared type of
 model class gives the keys of its fields, with the same rules as above, a `List<Server>` or an array
 the keys of its elements, a `Map<String, Server>` the keys of each of its entries. A typo nested
 inside a skipped section is therefore reported (`$.server.prot`) before the section is dropped. A
-field whose type is an interface, an abstract class, a JDK or Kotlin type is not explored, and the
-keys of a type written by a `TypeAdapter` are not known from its fields.
+field whose type is an interface, an abstract class, a JDK or Kotlin type is not explored. A type
+written by a `TypeAdapter` registered with `ntConfig.registerTypeAdapter` is not explored either:
+its keys are the ones the adapter writes, which only the render shows. An adapter registered
+elsewhere (on the `SerdeContext` or the serializer builders given to the constructor) is not known
+to the detection, so the keys of its type would be derived from its fields: register adapters
+through `NTConfig`.
 
 A save runs in this order: detect the unknown keys, apply the strict mode, back the file up, report
 the keys, write the file. The keys are reported to the warning handler of the instance (see
