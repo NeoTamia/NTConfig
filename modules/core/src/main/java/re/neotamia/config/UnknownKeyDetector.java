@@ -24,13 +24,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Compares the tree read from a configuration file with the tree rendered from the model and
  * collects the keys that only the file knows about.
  * <p>
  * Paths are reported in JSONPath form: {@code $.prot}, {@code $.server.prot},
- * {@code $.servers[2].nmae}, {@code $.grid[0][1].typo1}.
+ * {@code $.servers[2].nmae}, {@code $.grid[0][1].typo1}. A key that is not a plain identifier uses
+ * the bracket notation, see {@link #segment(String)}: {@code $['my key']}, {@code $.server['a.b']}.
  * <p>
  * A list is compared against the merged shape of all its rendered elements, at every depth and
  * through nested lists: a key that any rendered element has somewhere is known. A section that only
@@ -56,7 +58,24 @@ final class UnknownKeyDetector {
     private static final String ROOT = "$";
     private static final Object LEAF = new Object();
 
+    private static final Pattern PLAIN_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
+
     private UnknownKeyDetector() {}
+
+    /**
+     * Returns the JSONPath segment that selects a key. A plain identifier, ASCII letters, digits,
+     * underscores and hyphens not starting with a digit or a hyphen ({@code port},
+     * {@code server-port}), uses the dot notation: {@code .port}. Any other key uses the bracket
+     * notation with a quoted name, a single quote and a backslash being escaped by a backslash:
+     * {@code ['a.b']}, {@code ['my key']}, {@code ['it\'s']}.
+     *
+     * @param key the key
+     * @return the segment, with its leading dot or bracket
+     */
+    static @NotNull String segment(@NotNull String key) {
+        if (PLAIN_KEY.matcher(key).matches()) return "." + key;
+        return "['" + key.replace("\\", "\\\\").replace("'", "\\'") + "']";
+    }
 
     /**
      * The known shape of a section: its keys, each mapped to {@link #LEAF} or to the shape of the
@@ -410,7 +429,7 @@ final class UnknownKeyDetector {
             String key = entry.getKey();
             if (ROOT.equals(basePath) && key.equals(ignoredKey)) continue;
 
-            String path = basePath + "." + key;
+            String path = basePath + segment(key);
             Object expected = shape.get(key);
             if (expected == null && shape instanceof Shape mapShape && mapShape.freeKeys) {
                 // An entry of a rendered map that the model no longer holds was removed by the code;

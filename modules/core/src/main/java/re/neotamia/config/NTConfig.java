@@ -26,8 +26,11 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Main entry point for reading, writing, and migrating configuration files.
@@ -150,7 +153,9 @@ public class NTConfig {
      * <p>
      * When the target file already exists, its unknown keys are reported and dropped (see
      * {@link #setWarningHandler(NTConfigWarningHandler)}) and its user comments are carried over to
-     * the written file.
+     * the written file. The keys the caller put in memory on {@code fileConfig} that the model does
+     * not know are unknown keys too: they are reported and removed the same way, and strict mode
+     * refuses them.
      * <p>
      * The file is written with the settings of {@code fileConfig}, its {@code WritingMode} included:
      * unlike {@link #save(Path, Object)}, this method does not make the write atomic. Build the
@@ -242,28 +247,28 @@ public class NTConfig {
 
         try {
             final Config rendered = renderModel(config);
-            List<String> unknownKeys = List.of();
+            final List<String> unknownKeys = findUnknownKeys(fileTree, fileConfig, rendered, config);
+            final boolean unreadable = fileTree == null && parseError != null;
+            if (strict && !unknownKeys.isEmpty()) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
+            if (strict && unreadable) throw new NTConfigException(strictUnreadableMessage(path, parseError));
+
             Path backupPath = existingBackup;
-            if (fileTree != null) {
-                unknownKeys = UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey(config), config, namingStrategy);
-                if (!unknownKeys.isEmpty()) {
-                    if (strict) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
-                    if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
-                    // Reported before the write: the keys are announced, with their backup, before
-                    // they leave the file.
-                    warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, backupPath, true,
-                            describeUnknownKeys(path, unknownKeys, backupPath), null));
-                }
-                copyUserComments(fileTree, rendered);
-            } else if (parseError != null) {
-                if (strict) throw new NTConfigException(strictUnreadableMessage(path, parseError));
+            if (unreadable) {
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
                         describeUnreadableFile(path, parseError, backupPath), parseError));
             }
+            if (!unknownKeys.isEmpty()) {
+                if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
+                // Reported before the write: the keys are announced, with their backup, before they
+                // leave the file.
+                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, backupPath, true,
+                        describeUnknownKeys(path, unknownKeys, backupPath), null));
+            }
+            if (fileTree != null) copyUserComments(fileTree, rendered);
 
             fileConfig.setSerdeContext(this.serdeContext);
-            writeTree(rendered, fileConfig, fileTree);
+            writeTree(rendered, fileConfig);
             try {
                 fileConfig.save();
             } catch (WritingException e) {
@@ -273,6 +278,28 @@ public class NTConfig {
         } finally {
             if (parsedFile != null) parsedFile.close();
         }
+    }
+
+    /**
+     * Collects the unknown keys a save drops: the keys of the file, and the keys that the caller put
+     * in memory on the target configuration, that the model does not know. A path found on both
+     * sides is listed once.
+     *
+     * @param fileTree the tree read from the existing file, may be null
+     * @param target   the configuration about to be written, with what the caller put in it
+     * @param rendered the tree rendered from the model
+     * @param config   the configuration object
+     * @return the unknown key paths, empty if there is none
+     */
+    private @NotNull List<String> findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
+                                                  @NotNull Object config) {
+        final String versionKey = versionKey(config);
+        final Set<String> unknownKeys = new LinkedHashSet<>();
+        if (fileTree != null)
+            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy));
+        if (target != fileTree && !target.isEmpty())
+            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy));
+        return List.copyOf(unknownKeys);
     }
 
     /**
@@ -294,22 +321,21 @@ public class NTConfig {
     }
 
     /**
-     * Copies the rendered tree into the target configuration. Only the top level keys that the file
-     * had and the model does not produce are removed: the keys the caller set in memory are kept, and
-     * the values of the rendered tree replace the sections and the lists wholesale, so the unknown
-     * keys they contain disappear with them.
+     * Copies the rendered tree into the target configuration. The top level keys of the target that
+     * the model does not produce are removed, whether they came from the file or were set in memory
+     * by the caller (they were reported as unknown keys), and the values of the rendered tree replace
+     * the sections and the lists wholesale, so the unknown keys they contain disappear with them.
      *
-     * @param source   the rendered tree
-     * @param target   the configuration to write
-     * @param fileTree the tree read from the existing file, may be null
+     * @param source the rendered tree
+     * @param target the configuration to write
      */
-    private static void writeTree(@NotNull Config source, @NotNull Config target, @Nullable Config fileTree) {
+    private static void writeTree(@NotNull Config source, @NotNull Config target) {
         if (target instanceof CommentedConfig commentedTarget) commentedTarget.removeHeaderComment();
-        if (fileTree != null) {
-            for (UnmodifiableConfig.Entry entry : fileTree.entrySet()) {
-                List<String> keyPath = Collections.singletonList(entry.getKey());
-                if (!source.contains(keyPath)) target.remove(keyPath);
-            }
+        final List<String> targetKeys = new ArrayList<>();
+        for (UnmodifiableConfig.Entry entry : target.entrySet()) targetKeys.add(entry.getKey());
+        for (String key : targetKeys) {
+            final List<String> keyPath = Collections.singletonList(key);
+            if (!source.contains(keyPath)) target.remove(keyPath);
         }
         for (UnmodifiableConfig.Entry entry : source.entrySet()) {
             target.set(Collections.singletonList(entry.getKey()), entry.getRawValue());

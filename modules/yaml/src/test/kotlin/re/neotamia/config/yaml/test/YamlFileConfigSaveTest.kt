@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
 import re.neotamia.config.NTConfigException
+import re.neotamia.config.NTConfigWarning
 import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationManager
 import re.neotamia.config.yaml.registerYaml
@@ -111,18 +112,64 @@ class YamlFileConfigSaveTest {
     }
 
     @Test
-    fun `a key put in memory on the FileConfig survives the save`() {
+    fun `a key put in memory on the FileConfig is reported and removed`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("extra.yml")
+        val warnings = mutableListOf<NTConfigWarning>()
+        ntConfig.setWarningHandler { warnings.add(it) }
 
         FileConfig.builder(path).sync().build().use { fileConfig ->
-            fileConfig.set<String>("extra", "kept")
+            fileConfig.set<String>("extra", "dropped")
+            fileConfig.set<String>("nested.typo", "dropped")
+            ntConfig.save(fileConfig, BasicConfig())
+            assertFalse(fileConfig.contains("extra"))
+        }
+
+        val warning = warnings.single()
+        assertEquals(listOf("$.extra", "$.nested"), warning.unknownKeys())
+        assertTrue(warning.removing())
+        // No file existed: there was nothing to back up.
+        assertEquals(null, warning.backupPath())
+        val content = path.readText()
+        assertFalse(content.contains("extra"), content)
+        assertTrue(content.contains("port: 8080"), content)
+    }
+
+    @Test
+    fun `a key put in memory over an existing file is reported once with a backup`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("extra-existing.yml")
+        Files.writeString(path, "port: 9090\nprot: 1\n")
+        val original = path.readBytes()
+        val warnings = mutableListOf<NTConfigWarning>()
+        ntConfig.setWarningHandler { warnings.add(it) }
+
+        FileConfig.builder(path).sync().build().use { fileConfig ->
+            fileConfig.load()
+            fileConfig.set<String>("extra", "dropped")
             ntConfig.save(fileConfig, BasicConfig())
         }
 
-        val content = path.readText()
-        assertTrue(content.contains("extra: kept"), content)
-        assertTrue(content.contains("port: 8080"), content)
+        val warning = warnings.single()
+        assertEquals(listOf("$.prot", "$.extra"), warning.unknownKeys())
+        assertContentEquals(original, requireNotNull(warning.backupPath()).readBytes())
+        assertFalse(path.readText().contains("extra"), path.readText())
+    }
+
+    @Test
+    fun `strict mode refuses a key put in memory and writes nothing`() {
+        val ntConfig = newNtConfig()
+        ntConfig.setStrictMode(true)
+        val path = tempDir.resolve("extra-strict.yml")
+
+        FileConfig.builder(path).sync().build().use { fileConfig ->
+            fileConfig.set<String>("extra", "refused")
+            val exception = assertFailsWith<NTConfigException> { ntConfig.save(fileConfig, BasicConfig()) }
+            assertTrue(requireNotNull(exception.message).contains("$.extra"), exception.message)
+            assertFalse(fileConfig.contains("port"), "the caller's config must not be filled")
+        }
+
+        assertFalse(Files.exists(path))
     }
 
     @Test

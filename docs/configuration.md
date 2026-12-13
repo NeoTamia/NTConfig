@@ -7,8 +7,17 @@ that the model does not produce (`prot: 8080` instead of `port: 8080`, a leftove
 version, ...), the file is backed up, the key is reported, and then the file is written without it.
 
 Detection compares the tree read from the file with the tree the model renders, recursively through
-sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. The
-version key of the model is never reported.
+sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. A
+key that is not a plain identifier (ASCII letters, digits, `_` and `-`, not starting with a digit or
+a `-`) uses the bracket notation with a quoted name, where `'` and `\` are escaped with a `\`:
+`$['my key']`, `$.server['a.b']`, `$['1st']`, `$['it\'s']`. Hyphens are accepted in the dot notation,
+so the kebab-case keys NTConfig writes by default read `$.server-port`. The version key of the model
+is never reported.
+
+With `save(FileConfig)`, the keys the caller put in memory on the `FileConfig` count too: a key the
+model does not know is an unknown key like one read from the file. It is reported (with the keys of
+the file, in one warning), the file is backed up when it exists, the key is removed from the
+`FileConfig` before the write, and strict mode refuses the save without touching the `FileConfig`.
 
 Every load detects the unknown keys too, against the model it fills, after the migration chain
 when there is one: `load` (into an instance, a class or from a `FileConfig`) and `migrateAndLoad`

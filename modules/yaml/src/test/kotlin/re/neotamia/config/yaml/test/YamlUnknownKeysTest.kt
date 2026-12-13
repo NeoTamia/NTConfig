@@ -200,4 +200,27 @@ class YamlUnknownKeysTest {
         assertTrue(path.readText().contains("prot"))
         assertTrue(Files.exists(backupDirectory))
     }
+
+    @Test
+    fun `keys that are not plain identifiers are reported with the bracket notation`() {
+        val ntConfig = newNtConfig(tempDir.resolve("backups"))
+        val path = tempDir.resolve("brackets.yml")
+        Files.writeString(
+            path,
+            """
+            server:
+              name: main
+              "a.b": 1
+            "my key": 2
+            "it's": 3
+            1st: 4
+            """.trimIndent()
+        )
+        val reported = mutableListOf<List<String>>()
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
+
+        ntConfig.save(path, SectionConfig()).close()
+
+        assertEquals(listOf(listOf("$.server['a.b']", "$['my key']", "$['it\\'s']", "$['1st']")), reported)
+    }
 }
