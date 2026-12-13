@@ -148,8 +148,19 @@ something else (hash collision, corrupted file, a directory) the backup goes to 
 ## Comments
 
 When a comments-capable format (YAML, TOML) is written over an existing file, the comments read from
-the file are reported on the same keys, and the header of the file replaces `@ConfigHeader`. The
-comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
+the file are reported on the same keys, and the header of the file replaces `@ConfigHeader`. Every
+kind of comment that night-config reads is kept, recursively through sections:
+
+- the comment above a key;
+- the comment at the end of the line of a key or of a value (`port: 80 # inline`), and the comments
+  after an entry;
+- the blank lines before an entry;
+- the comments of list items, above an item or at the end of its line. YAML writes them back per
+  item while the list still holds the items they were read with; TOML has no comment per item, so
+  night-config folds them above the key of the list;
+- the footer of the file and of each section: the comments after its last entry.
+
+The comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
 have no comment in the file, typically new keys.
 
 Since the file wins, keep in mind that:
@@ -182,11 +193,11 @@ public class ResetCommentStep implements ICommentedConfigMigrationStep {
 }
 ```
 
-`rename`, `move`, `copy` and `wrapValue` carry the comment of the value along.
+`rename` and `move` carry every comment of the value along (above, at the end of the line, on its
+list items, the blank lines before it); `copy` and `wrapValue` carry the comment above the key.
 
 Limitations:
 
-- end of line comments (`port: 80 # inline`) are not read by the YAML parser, so they are not kept;
 - the comment of an unknown key is dropped with the key, it stays in the backup;
 - comments of sections inside a list are only carried over by position when the list has the same
   size in the file and in the rendered tree. As soon as the model adds or removes an element, the

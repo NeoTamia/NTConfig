@@ -277,7 +277,7 @@ public class NTConfig {
             target.set(Collections.singletonList(entry.getKey()), entry.getRawValue());
         }
         if (source instanceof UnmodifiableCommentedConfig commentedSource && target instanceof CommentedConfig commentedTarget)
-            UserComments.copyAll(commentedSource, commentedTarget);
+            UserComments.copyTopLevel(commentedSource, commentedTarget);
     }
 
     private static void copyUserComments(@NotNull Config fileTree, @NotNull Config rendered) {

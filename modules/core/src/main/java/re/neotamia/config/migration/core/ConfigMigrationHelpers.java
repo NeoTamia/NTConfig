@@ -3,7 +3,9 @@ package re.neotamia.config.migration.core;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import re.neotamia.nightconfig.core.CommentedConfig;
+import re.neotamia.nightconfig.core.ConfigComments;
 import re.neotamia.nightconfig.core.Config;
+import re.neotamia.nightconfig.core.utils.StringUtils;
 
 /**
  * Helper methods for common raw-config migration operations.
@@ -18,7 +20,8 @@ public final class ConfigMigrationHelpers {
     /**
      * Renames a configuration path (moves value and removes the old key).
      * <p>
-     * On a {@link CommentedConfig} the comment of the old path is carried over to the new one.
+     * On a {@link CommentedConfig} every comment of the old path (above the key, at the end of the line,
+     * on its list items, the blank lines before it) is carried over to the new one.
      *
      * @param config   the config to mutate
      * @param fromPath source path
@@ -32,7 +35,8 @@ public final class ConfigMigrationHelpers {
     /**
      * Moves a configuration value from one path to another.
      * <p>
-     * On a {@link CommentedConfig} the comment of the old path is carried over to the new one.
+     * On a {@link CommentedConfig} every comment of the old path (above the key, at the end of the line,
+     * on its list items, the blank lines before it) is carried over to the new one.
      *
      * @param config    the config to mutate
      * @param fromPath  source path
@@ -44,11 +48,11 @@ public final class ConfigMigrationHelpers {
         Object value = config.get(fromPath);
         if (value == null) return false;
         if (!overwrite && config.get(toPath) != null) return false;
-        String comment = readComment(config, fromPath);
         config.set(toPath, value);
+        // Every comment of the entry follows it: above, at the end of the line, its list items...
+        if (config instanceof CommentedConfig commentedConfig)
+            ConfigComments.move(commentedConfig, StringUtils.split(fromPath, '.'), StringUtils.split(toPath, '.'));
         config.remove(fromPath);
-        writeComment(config, toPath, comment);
-        removeComment(config, fromPath);
         return true;
     }
 
