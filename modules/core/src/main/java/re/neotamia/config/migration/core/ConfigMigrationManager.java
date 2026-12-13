@@ -2,6 +2,8 @@ package re.neotamia.config.migration.core;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.config.NTConfigWarning;
+import re.neotamia.config.NTConfigWarningHandler;
 import re.neotamia.config.backup.BackupManager;
 import re.neotamia.config.migration.hook.MigrationHook;
 import re.neotamia.config.migration.step.IConfigMigrationStep;
@@ -22,6 +24,7 @@ import java.util.Map;
  * Coordinates version detection, backup creation, and callbacks.
  */
 public class ConfigMigrationManager {
+    private static final System.Logger LOGGER = System.getLogger("re.neotamia.config");
     private final BackupManager backupManager;
     private final @NotNull ConfigMigrationRegistry migrationRegistry;
     private final @NotNull List<MigrationHook> hooks;
@@ -151,6 +154,33 @@ public class ConfigMigrationManager {
      */
     public <T> @NotNull RawMigrationResult migrateRaw(@NotNull Path configPath, @NotNull Config rawConfig, @NotNull Class<T> configClass,
                                                       @NotNull T currentTemplate, @Nullable MergeStrategy strategy, @Nullable NamingStrategy namingStrategy) {
+        return migrateRaw(configPath, rawConfig, configClass, currentTemplate, strategy, namingStrategy, null);
+    }
+
+    /**
+     * Performs migration of a raw NightConfig tree using registered migration steps, reporting the
+     * failures of the migration hooks to the given handler.
+     * <p>
+     * A hook that throws never fails the migration: the failure is reported as a
+     * {@link NTConfigWarning.Kind#MIGRATION_HOOK_FAILED} warning, and the migration goes on. A handler
+     * that throws in turn is logged with {@link System.Logger}: it never fails the migration either.
+     * {@link re.neotamia.config.NTConfig} passes its own warning handler here.
+     *
+     * @param configPath      the path to the configuration file
+     * @param rawConfig       the raw config to mutate
+     * @param configClass     the configuration class
+     * @param currentTemplate the current configuration template
+     * @param strategy        the merge strategy (for hooks and backup context)
+     * @param namingStrategy  the naming strategy used for serialization (nullable)
+     * @param warningHandler  the handler receiving the failures of the hooks, or null to log them
+     *                        with {@link System.Logger}
+     * @param <T>             the configuration type
+     * @return the raw migration result
+     */
+    public <T> @NotNull RawMigrationResult migrateRaw(@NotNull Path configPath, @NotNull Config rawConfig, @NotNull Class<T> configClass,
+                                                      @NotNull T currentTemplate, @Nullable MergeStrategy strategy, @Nullable NamingStrategy namingStrategy,
+                                                      @Nullable NTConfigWarningHandler warningHandler) {
+        final HookRunner hookRunner = new HookRunner(configPath, warningHandler != null ? warningHandler : NTConfigWarningHandler.logging());
         if (strategy == null) {
             strategy = defaultMergeStrategy;
         }
@@ -166,7 +196,7 @@ public class ConfigMigrationManager {
         }
 
         if (loadedVersion == null && currentVersion == null) {
-            callHooks(h -> h.onNoMigrationNeeded(configPath, null));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, null));
             return new RawMigrationResult(rawConfig, false, null, null, null);
         }
 
@@ -176,12 +206,12 @@ public class ConfigMigrationManager {
 
         if (currentVersion != null && loadedVersion != null && loadedVersion.isEqualTo(currentVersion)) {
             final MigrationVersion finalCurrentVersion = currentVersion;
-            callHooks(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
             return new RawMigrationResult(rawConfig, false, loadedVersion, currentVersion, null);
         }
 
         if (currentVersion == null || loadedVersion == null) {
-            callHooks(h -> h.onNoMigrationNeeded(configPath, null));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, null));
             return new RawMigrationResult(rawConfig, false, loadedVersion, currentVersion, null);
         }
 
@@ -189,24 +219,24 @@ public class ConfigMigrationManager {
         if (steps.isEmpty()) {
             if (loadedVersion.isEqualTo(currentVersion)) {
                 final MigrationVersion finalCurrentVersion = currentVersion;
-                callHooks(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
+                hookRunner.call(h -> h.onNoMigrationNeeded(configPath, finalCurrentVersion));
                 return new RawMigrationResult(rawConfig, false, loadedVersion, currentVersion, null);
             }
             final MigrationVersion finalLoadedVersion = loadedVersion;
             final MigrationVersion finalCurrentVersion = currentVersion;
             final MergeStrategy finalStrategy = strategy;
             try {
-                callHooks(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+                hookRunner.call(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
                 Path backupPath = null;
                 if (backupManager.enabled())
                     backupPath = backupManager.createBackup(configPath, loadedVersion);
                 final Path finalBackupPath = backupPath;
-                callHooks(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
+                hookRunner.call(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
                 VersionUtils.setVersion(rawConfig, configClass, namingStrategy, currentVersion);
-                callHooks(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+                hookRunner.call(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
                 return new RawMigrationResult(rawConfig, true, loadedVersion, currentVersion, backupPath);
             } catch (Exception e) {
-                callHooks(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
+                hookRunner.call(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
                 throw new RuntimeException("Migration failed for " + configPath, e);
             }
         }
@@ -220,7 +250,7 @@ public class ConfigMigrationManager {
                 throw new RuntimeException("Missing migration step for version " + loadedVersion + " -> " + currentVersion);
             }
             final MigrationVersion finalLoadedVersion = loadedVersion;
-            callHooks(h -> h.onNoMigrationNeeded(configPath, finalLoadedVersion));
+            hookRunner.call(h -> h.onNoMigrationNeeded(configPath, finalLoadedVersion));
             return new RawMigrationResult(rawConfig, false, loadedVersion, loadedVersion, null);
         }
 
@@ -229,14 +259,14 @@ public class ConfigMigrationManager {
         final MergeStrategy finalStrategy = strategy;
 
         try {
-            callHooks(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+            hookRunner.call(h -> h.beforeMigration(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
 
             Path backupPath = null;
             if (backupManager.enabled())
                 backupPath = backupManager.createBackup(configPath, loadedVersion);
 
             final Path finalBackupPath = backupPath;
-            callHooks(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
+            hookRunner.call(h -> h.afterBackup(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion));
 
             MigrationVersion versionCursor = loadedVersion;
             boolean migrated = false;
@@ -252,22 +282,51 @@ public class ConfigMigrationManager {
                 resultVersion = currentVersion;
             }
 
-            callHooks(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
+            hookRunner.call(h -> h.afterMigration(configPath, finalBackupPath, finalLoadedVersion, finalCurrentVersion, finalStrategy));
             return new RawMigrationResult(rawConfig, migrated, loadedVersion, resultVersion, backupPath);
 
         } catch (Exception e) {
-            callHooks(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
+            hookRunner.call(h -> h.onMigrationFailed(configPath, finalLoadedVersion, finalCurrentVersion, finalStrategy, e));
             throw new RuntimeException("Migration failed for " + configPath, e);
         }
     }
 
-    private void callHooks(@NotNull HookConsumer consumer) {
-        for (MigrationHook hook : hooks) {
+    /**
+     * Calls the hooks of one migration. A hook that throws is reported to the warning handler of the
+     * migration and never fails it.
+     */
+    private final class HookRunner {
+        private final @NotNull Path configPath;
+        private final @NotNull NTConfigWarningHandler warningHandler;
+
+        private HookRunner(@NotNull Path configPath, @NotNull NTConfigWarningHandler warningHandler) {
+            this.configPath = configPath;
+            this.warningHandler = warningHandler;
+        }
+
+        /**
+         * Reports a hook failure. The handler NTConfig passes is already guarded; a handler given
+         * directly to {@code migrateRaw} is guarded here, so that it never fails the migration.
+         */
+        private void report(@NotNull NTConfigWarning warning) {
             try {
-                consumer.accept(hook);
-            } catch (Exception e) {
-                // Log hook errors but don't fail migration
-                System.err.println("Migration hook failed: " + e.getMessage());
+                warningHandler.onWarning(warning);
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                LOGGER.log(System.Logger.Level.WARNING, "The warning handler failed on: " + warning.message(), e);
+            }
+        }
+
+        private void call(@NotNull HookConsumer consumer) {
+            for (MigrationHook hook : hooks) {
+                try {
+                    consumer.accept(hook);
+                } catch (Exception e) {
+                    final String message = "Migration hook " + hook.getClass().getName() + " failed for " + configPath + ": "
+                            + e + ". The migration goes on.";
+                    report(new NTConfigWarning(configPath, NTConfigWarning.Kind.MIGRATION_HOOK_FAILED, List.of(), null, false, message, e));
+                }
             }
         }
     }
@@ -311,15 +370,22 @@ public class ConfigMigrationManager {
      *
      * @param <T>         the configuration type
      * @param config      the migrated configuration instance
-     * @param migrated    whether migration was performed
+     * @param migrated    whether the content changed: a migration step ran, missing values were
+     *                    merged or the strategy is {@code OVERRIDE}; the file was then written
      * @param oldVersion  the version before migration
      * @param newVersion  the version after migration
      * @param backupPath  the backup path, if any
-     * @param unknownKeys the keys that the written file had but the model does not know, already
-     *                    reported and removed; empty if none
+     * @param unknownKeys the keys that the file had but the model does not know, already reported to
+     *                    the warning handler of the {@code NTConfig} instance; removed from the file
+     *                    when the operation wrote it ({@link #wasWritten()}), left in it otherwise;
+     *                    empty if none
+     * @param written     whether the call wrote the file, for any reason: a migration, a merge, an
+     *                    {@code OVERRIDE}, a missing file created from the template, or the save
+     *                    that {@code loadAndUpdate} always does. It can be true while
+     *                    {@code migrated} is false
      */
     public record MigrationResult<T>(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath,
-                                     @NotNull List<String> unknownKeys) {
+                                     @NotNull List<String> unknownKeys, boolean written) {
         /**
          * Checks the unknown keys list, which a caller may leave null, and copies it so that later
          * changes of the given list do not leak into the result.
@@ -329,7 +395,23 @@ public class ConfigMigrationManager {
         }
 
         /**
-         * Creates a result without unknown keys.
+         * Creates a result that wrote the file exactly when it migrated it.
+         *
+         * @param config      the migrated configuration instance
+         * @param migrated    whether migration was performed, which also tells whether the file was
+         *                    written
+         * @param oldVersion  the version before migration
+         * @param newVersion  the version after migration
+         * @param backupPath  the backup path, if any
+         * @param unknownKeys the unknown keys reported, may be null for none
+         */
+        public MigrationResult(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath,
+                               List<String> unknownKeys) {
+            this(config, migrated, oldVersion, newVersion, backupPath, unknownKeys, migrated);
+        }
+
+        /**
+         * Creates a result without unknown keys, that wrote the file exactly when it migrated it.
          *
          * @param config     the migrated configuration instance
          * @param migrated   whether migration was performed
@@ -351,6 +433,18 @@ public class ConfigMigrationManager {
         }
 
         /**
+         * Returns whether the call wrote the file, whatever the reason: a migration, a merge, an
+         * {@code OVERRIDE}, a missing file created from the template, or the save that
+         * {@code loadAndUpdate} always does. Unlike {@link #wasMigrated()}, it is true whenever the
+         * file on disk was replaced.
+         *
+         * @return true if the file was written
+         */
+        public boolean wasWritten() {
+            return written;
+        }
+
+        /**
          * Returns whether a backup was created.
          *
          * @return true if a backup exists
@@ -360,9 +454,9 @@ public class ConfigMigrationManager {
         }
 
         /**
-         * Returns whether the written file had keys that the model does not know.
+         * Returns whether the file had keys that the model does not know.
          *
-         * @return true if unknown keys were reported and removed
+         * @return true if unknown keys were reported
          */
         public boolean hasUnknownKeys() {
             return !unknownKeys.isEmpty();
@@ -377,6 +471,7 @@ public class ConfigMigrationManager {
                     ", newVersion=" + newVersion +
                     ", backupPath=" + backupPath +
                     ", unknownKeys=" + unknownKeys +
+                    ", written=" + written +
                     '}';
         }
     }

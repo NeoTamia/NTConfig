@@ -51,7 +51,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig().also { it.entries = listOf(entry("beta")) }).close()
 
@@ -75,7 +75,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig().also { it.entries = listOf(entry("beta"), entry("alpha")) }).close()
 
@@ -84,7 +84,7 @@ class TomlListUnknownKeysTest {
     }
 
     @Test
-    fun `a list emptied by the model reports nothing`() {
+    fun `a list emptied by the model reports only the keys its element type does not declare`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("emptied.toml")
         Files.writeString(
@@ -93,14 +93,19 @@ class TomlListUnknownKeysTest {
             [[entries]]
             name = "alpha"
             nmae = "typo"
+
+            [[entries]]
+            name = "beta"
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig()).close()
 
-        assertTrue(reported.isEmpty(), reported.toString())
+        // The elements removed by the model are not unknown keys, a typo inside them is.
+        assertEquals(listOf(listOf("$.entries[0].nmae")), reported)
+        assertFalse(path.readText().contains("alpha"), path.readText())
     }
 
     @Test
@@ -121,7 +126,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, EntriesConfig().also { it.entries = listOf(entry("beta")) }).close()
 
@@ -156,7 +161,7 @@ class TomlListUnknownKeysTest {
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         val data = MetaConfig().also { it.entries = listOf(MetaEntry().also { entry -> entry.name = "beta" }) }
         ntConfig.save(path, data).close()

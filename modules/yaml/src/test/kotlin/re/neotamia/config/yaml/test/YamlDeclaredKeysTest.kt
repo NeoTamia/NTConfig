@@ -71,7 +71,8 @@ class YamlDeclaredKeysTest {
         val ntConfig = NTConfig()
         ntConfig.registerYaml()
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reports.add(paths) }
+        // Only the save removes the keys: the load before it reports them too.
+        ntConfig.setWarningHandler { if (it.removing()) reports.add(it.unknownKeys()) }
         return ntConfig
     }
 
@@ -105,7 +106,7 @@ class YamlDeclaredKeysTest {
     @Test
     fun `strict mode can still save a blank SerdeConfig key omitted by a skip predicate`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("blank-key-strict.yml")
         Files.writeString(path, "name: x\nallowedIps: [a]\nbannedIps: []\n")
 

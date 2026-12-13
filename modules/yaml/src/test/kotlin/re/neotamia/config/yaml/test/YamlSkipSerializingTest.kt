@@ -42,13 +42,31 @@ class YamlSkipSerializingTest {
         var entries: List<Tagged> = emptyList()
     }
 
+    class Server {
+        var name: String = "main"
+        var port: Int = 25565
+    }
+
+    class OptionalSections {
+        var name: String = "n"
+
+        @SerdeSkipSerializingIf(SkipSerIf.IS_NULL)
+        var server: Server? = null
+
+        @SerdeSkipSerializingIf(SkipSerIf.IS_EMPTY)
+        var servers: List<Server> = emptyList()
+
+        @SerdeSkipSerializingIf(SkipSerIf.IS_EMPTY)
+        var byName: Map<String, Server> = emptyMap()
+    }
+
     private val reports = mutableListOf<List<String>>()
 
     private fun newNtConfig(): NTConfig {
         val ntConfig = NTConfig()
         ntConfig.registerYaml()
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reports.add(paths) }
+        ntConfig.setWarningHandler { reports.add(it.unknownKeys()) }
         return ntConfig
     }
 
@@ -83,13 +101,53 @@ class YamlSkipSerializingTest {
     @Test
     fun `strict mode can still save a config using skip predicates`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("skippy-strict.yml")
         Files.writeString(path, "name: x\ntags: []\nnick: ~\n")
 
         ntConfig.save(path, ntConfig.load(path, Skippy::class.java)).close()
 
         assertTrue(Files.exists(path))
+        assertEquals(0, backups())
+    }
+
+    @Test
+    fun `a typo inside a section omitted by the render is reported`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("omitted.yml")
+        Files.writeString(
+            path,
+            """
+            name: x
+            server:
+              name: main
+              prot: 8080
+            servers:
+              - name: a
+              - nmae: b
+            by-name:
+              first:
+                name: first
+                prot: 1
+            """.trimIndent()
+        )
+
+        // The model omits every section: they are dropped, the typos inside them are reported.
+        ntConfig.save(path, OptionalSections()).close()
+
+        assertEquals(listOf(listOf("$.server.prot", "$.servers[1].nmae", "$.by-name.first.prot")), reports)
+        assertEquals(1, backups())
+    }
+
+    @Test
+    fun `a section omitted by the render without typo reports nothing`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("omitted-clean.yml")
+        Files.writeString(path, "name: x\nserver:\n  name: main\n  port: 1\nservers:\n  - name: a\n")
+
+        ntConfig.save(path, OptionalSections()).close()
+
+        assertTrue(reports.isEmpty(), reports.toString())
         assertEquals(0, backups())
     }
 }

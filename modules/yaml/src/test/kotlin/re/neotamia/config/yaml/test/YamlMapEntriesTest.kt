@@ -43,8 +43,9 @@ class YamlMapEntriesTest {
         val ntConfig = NTConfig()
         ntConfig.registerYaml()
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reports.add(paths) }
-        ntConfig.setStrictUnknownKeys(strict)
+        // Only the save removes the keys: the load before it reports them too.
+        ntConfig.setWarningHandler { if (it.removing()) reports.add(it.unknownKeys()) }
+        ntConfig.setStrictMode(strict)
         return ntConfig
     }
 

@@ -91,9 +91,9 @@ class YamlAtomicWriteTest {
         val reported = mutableListOf<List<String>>()
         val reportedFiles = mutableListOf<Path>()
         val ntConfig = newNtConfig()
-        ntConfig.setUnknownKeyHandler { file, paths, _ ->
-            reportedFiles.add(file)
-            reported.add(paths)
+        ntConfig.setWarningHandler { warning ->
+            reportedFiles.add(warning.file())
+            reported.add(warning.unknownKeys())
         }
 
         ntConfig.save(link, BasicConfig()).close()

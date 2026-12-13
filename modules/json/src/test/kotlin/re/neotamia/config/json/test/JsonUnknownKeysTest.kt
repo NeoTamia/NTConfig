@@ -48,7 +48,7 @@ class JsonUnknownKeysTest {
         // The model renders "config-version", the hand written file has the raw field name.
         Files.writeString(path, """{"configVersion":1,"name":"custom"}""")
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, KebabVersionConfig()).close()
 
@@ -61,7 +61,7 @@ class JsonUnknownKeysTest {
         val path = tempDir.resolve("update.json")
         Files.writeString(path, """{"version":1,"name":"custom","prot":8080}""")
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         val result = ntConfig.loadAndUpdate(path, VersionedConfig::class.java, VersionedConfig(), MergeStrategy.MERGE_MISSING_ONLY)
 
@@ -78,7 +78,7 @@ class JsonUnknownKeysTest {
         val path = tempDir.resolve("plain.json")
         Files.writeString(path, """{"version":1,"name":"custom"}""")
         var handlerCalled = false
-        ntConfig.setUnknownKeyHandler { _, _, _ -> handlerCalled = true }
+        ntConfig.setWarningHandler { handlerCalled = true }
 
         val result = ntConfig.loadAndUpdate(path, VersionedConfig::class.java, VersionedConfig())
 

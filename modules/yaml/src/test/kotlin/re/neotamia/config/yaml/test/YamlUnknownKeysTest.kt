@@ -59,9 +59,9 @@ class YamlUnknownKeysTest {
 
         val reported = mutableListOf<List<String>>()
         var backup: Path? = null
-        ntConfig.setUnknownKeyHandler { _, paths, backupPath ->
-            reported.add(paths)
-            backup = backupPath
+        ntConfig.setWarningHandler { warning ->
+            reported.add(warning.unknownKeys())
+            backup = warning.backupPath()
         }
 
         ntConfig.save(path, BasicConfig()).close()
@@ -89,7 +89,7 @@ class YamlUnknownKeysTest {
         )
 
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, ServersConfig()).close()
 
@@ -103,7 +103,7 @@ class YamlUnknownKeysTest {
         Files.writeString(path, "server:\n  name: main\n  prot: 8080\n")
 
         val reported = mutableListOf<List<String>>()
-        ntConfig.setUnknownKeyHandler { _, paths, _ -> reported.add(paths) }
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
 
         ntConfig.save(path, SectionConfig()).close()
 
@@ -114,7 +114,7 @@ class YamlUnknownKeysTest {
     fun `strict mode throws, leaves the file untouched and creates no backup`() {
         val backupDirectory = tempDir.resolve("backups")
         val ntConfig = newNtConfig(backupDirectory)
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("strict.yml")
         Files.writeString(path, "port: 9090\nprot: 8080\n")
         val original = path.readBytes()
@@ -131,7 +131,7 @@ class YamlUnknownKeysTest {
         val backupDirectory = tempDir.resolve("backups")
         val ntConfig = newNtConfig(backupDirectory)
         var handlerCalled = false
-        ntConfig.setUnknownKeyHandler { _, _, _ -> handlerCalled = true }
+        ntConfig.setWarningHandler { handlerCalled = true }
         val path = tempDir.resolve("new.yml")
 
         ntConfig.save(path, BasicConfig()).close()
@@ -142,28 +142,48 @@ class YamlUnknownKeysTest {
     }
 
     @Test
-    fun `warning mentions that backups are disabled`() {
+    fun `disabled backups still back the file up before removing unknown keys`() {
         val ntConfig = NTConfig()
         ntConfig.registerYaml()
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups"), false))
         val path = tempDir.resolve("nobackup.yml")
         Files.writeString(path, "port: 9090\nprot: 8080\n")
+        val original = path.readBytes()
         var backup: Path? = null
-        var called = false
-        ntConfig.setUnknownKeyHandler { _, _, backupPath ->
-            called = true
-            backup = backupPath
+        ntConfig.setWarningHandler { warning -> backup = warning.backupPath() }
+
+        ntConfig.save(path, BasicConfig()).close()
+
+        val backupPath = requireNotNull(backup)
+        assertTrue(backupPath.fileName.toString().contains("_unknown-keys_"), backupPath.toString())
+        assertContentEquals(original, backupPath.readBytes())
+        assertFalse(path.readText().contains("prot"))
+    }
+
+    @Test
+    fun `unknown keys are reported with their backup before the file is written`() {
+        val ntConfig = newNtConfig(tempDir.resolve("backups"))
+        val path = tempDir.resolve("order.yml")
+        Files.writeString(path, "port: 9090\nprot: 8080\n")
+        var contentAtReport: String? = null
+        var backupExisted = false
+        var removing = false
+        ntConfig.setWarningHandler { warning ->
+            contentAtReport = path.readText()
+            backupExisted = warning.backupPath()?.let { Files.exists(it) } ?: false
+            removing = warning.removing()
         }
 
         ntConfig.save(path, BasicConfig()).close()
 
-        assertTrue(called)
-        assertEquals(null, backup)
-        assertFalse(Files.exists(tempDir.resolve("backups")))
+        assertTrue(requireNotNull(contentAtReport).contains("prot"), contentAtReport)
+        assertTrue(backupExisted)
+        assertTrue(removing)
+        assertFalse(path.readText().contains("prot"))
     }
 
     @Test
-    fun `unknown keys are not reported when the write fails`() {
+    fun `unknown keys are reported before a write that then fails`() {
         val backupDirectory = tempDir.resolve("backups")
         val ntConfig = newNtConfig(backupDirectory)
         val path = tempDir.resolve("readonly.yml")
@@ -171,12 +191,36 @@ class YamlUnknownKeysTest {
         Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--r--r--"))
         assumeFalse(Files.isWritable(path), "running with permissions that ignore read-only files")
         var called = false
-        ntConfig.setUnknownKeyHandler { _, _, _ -> called = true }
+        ntConfig.setWarningHandler { called = true }
 
         val failure = runCatching { ntConfig.save(path, BasicConfig()).close() }.exceptionOrNull()
 
         assertNotNull(failure)
-        assertFalse(called)
+        assertTrue(called)
         assertTrue(path.readText().contains("prot"))
+        assertTrue(Files.exists(backupDirectory))
+    }
+
+    @Test
+    fun `keys that are not plain identifiers are reported with the bracket notation`() {
+        val ntConfig = newNtConfig(tempDir.resolve("backups"))
+        val path = tempDir.resolve("brackets.yml")
+        Files.writeString(
+            path,
+            """
+            server:
+              name: main
+              "a.b": 1
+            "my key": 2
+            "it's": 3
+            1st: 4
+            """.trimIndent()
+        )
+        val reported = mutableListOf<List<String>>()
+        ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
+
+        ntConfig.save(path, SectionConfig()).close()
+
+        assertEquals(listOf(listOf("$.server['a.b']", "$['my key']", "$['it\\'s']", "$['1st']")), reported)
     }
 }

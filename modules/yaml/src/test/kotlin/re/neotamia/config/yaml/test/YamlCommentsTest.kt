@@ -215,26 +215,35 @@ class YamlCommentsTest {
     }
 
     @Test
-    fun `list element comments are not carried over when the model changed the list`() {
+    fun `list element comments are folded above the key when the model changed the list size`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("list.yml")
         Files.writeString(
             path,
             """
             servers:
-              - name: alpha
+              - name: alpha # alpha inline
                 # alpha port comment
                 port: 1
               - name: beta
                 # beta port comment
                 port: 2
-            """.trimIndent()
+                # beta footer
+            """.trimIndent() + "\n"
         )
 
         val kept = ServerEntry().also { it.name = "beta" }
         ntConfig.save(path, ServersConfig().also { it.servers = listOf(kept) }).close()
 
         val content = path.readText()
-        assertFalse(content.contains("alpha port comment"), content)
+        assertTrue(
+            content.startsWith("# alpha inline\n# alpha port comment\n# beta port comment\n# beta footer\nservers:\n"),
+            content
+        )
+        assertEquals(1, content.split("alpha port comment").size - 1, content)
+
+        // The folded comments are now the comment of the key: a later save keeps them as they are.
+        ntConfig.save(path, ServersConfig().also { it.servers = listOf(kept) }).close()
+        assertEquals(content, path.readText())
     }
 }

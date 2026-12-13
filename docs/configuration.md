@@ -4,23 +4,60 @@
 
 NTConfig never keeps a key it does not know. When a write target already exists and contains a key
 that the model does not produce (`prot: 8080` instead of `port: 8080`, a leftover from an old
-version, ...), the key is reported, the file is backed up, and then the file is written without it.
+version, ...), the file is backed up, the key is reported, and then the file is written without it.
 
 Detection compares the tree read from the file with the tree the model renders, recursively through
-sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. The
-version key of the model is never reported.
+sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. A
+key that is not a plain identifier (ASCII letters, digits, `_` and `-`, not starting with a digit or
+a `-`) uses the bracket notation with a quoted name, where `'` and `\` are escaped with a `\` and
+the control characters below U+0020 become `\b`, `\f`, `\n`, `\r`, `\t` or `\u00XX`:
+`$['my key']`, `$.server['a.b']`, `$['1st']`, `$['it\'s']`. Hyphens are accepted in the dot notation,
+so the kebab-case keys NTConfig writes by default read `$.server-port`. The version key of the model
+is never reported.
 
-Unknown keys are only detected when a save happens: `load` alone reports nothing, and
-`migrateAndLoad` only when it writes the file (a migration ran, missing values were merged, or the
-strategy is `OVERRIDE`). `loadAndUpdate` always saves, so it always checks. A typo in a file that is
-only ever loaded is not reported.
+With `save(FileConfig)`, the keys the caller put in memory on the `FileConfig` count too: a key the
+model does not know is an unknown key like one read from the file. It is reported (with the keys of
+the file, in one warning), removed from the `FileConfig` before the write, and strict mode refuses
+the save without touching the `FileConfig`. A key that only the memory held was never in the file:
+when no key of the file is unknown, nothing is backed up, the warning has `removing` unset and no
+backup, and its message says the keys are not written rather than removed from the file.
+
+Every load detects the unknown keys too, against the model it fills, after the migration chain
+when there is one: `load` (into an instance, a class or from a `FileConfig`) and `migrateAndLoad`
+when it does not write the file. They are reported as a warning of kind `UNKNOWN_KEYS` with
+`removing` unset and no backup, whose message says the next save removes them: the load leaves the
+file as it is. In strict mode such a load throws an `NTConfigException` and changes nothing: a
+`load` into an instance checks a fresh instance of the same class first, created through its public
+no-argument constructor, so the given instance is not touched. A class without a public no-argument
+constructor is checked on the instance itself, which is then already filled: NTConfig never opens a
+private constructor with `setAccessible`.
+
+To know the keys of the model, a load renders the loaded instance in memory with the serializer,
+as a save does, without writing anything. A `Saveable` or `SaveableCommented` model is not checked
+by a load: its keys are written by its own `save`, and a load never runs it. Its unknown keys are
+reported, backed up and removed by the next save, where running `save` is expected. A `Saveable`
+nested in a field of another model is serialized field by field, like any other value, so this only
+concerns the model itself. When `migrateAndLoad` writes the file (a migration ran, missing values were
+merged, or the strategy is `OVERRIDE`) and with `loadAndUpdate`, which always writes, the keys are
+detected once, by the save, and reported as removed. `MigrationResult.unknownKeys()` lists them in
+both cases, and `MigrationResult.wasWritten()` tells which one happened. Every public load method
+has a model to render; only a root `Saveable` model skips the detection, as said above.
+
+`MigrationResult.wasWritten()` is true whenever the call wrote the file: a migration, a merge of
+missing values, an `OVERRIDE`, a missing file created from the template, or the save that
+`loadAndUpdate` always does. `wasMigrated()` only covers a change of content (migration, merge or
+`OVERRIDE`), so it stays false when `loadAndUpdate` rewrites an up to date file or when
+`migrateAndLoad` creates a missing one.
 
 Lists of sections are not matched by position. The shape of a list is the union, at every depth, of
 the shapes of all its rendered elements: a key of a file element is unknown only when no rendered
 element has it. Reordering the list reports nothing, the elements the model removed are not unknown
 keys, and a section or a free key map that only some elements carry is not reported either. The
-reported path carries the index of the element in the file. A list that the model renders empty
-reports nothing at all: the removal was intentional.
+reported path carries the index of the element in the file. A list that the model renders empty was
+emptied on purpose, so its elements are not unknown keys; when the declared element type of the
+field is a model class (`List<Server>`), the keys of each element of the file are still checked
+against that type, and a typo is reported with its index (`$.servers[0].nmae`). A list of a type
+that is not a model class (`List<String>`, an interface) reports nothing.
 
 The keys of a `Map` field are chosen by the code, so they are never unknown: an entry that the file
 has and the model no longer holds (`homes.remove("alice")`) was removed on purpose and is dropped
@@ -38,37 +75,111 @@ Fields that serde ignores both when reading and when writing are not declared ke
 field (the default serializer honours the modifier) or a field skipped by `@SerdeSkip` with `ALWAYS`
 is never looked at, so a file key naming it is reported and dropped.
 
-A key declared but omitted by the render is known as a whole value: when it holds a section, that
-section is not explored, so a typo nested inside a skipped section is removed without a warning.
+A key declared but omitted by the render (a `null` section skipped by `@SerdeSkipSerializingIf`, an
+empty list...) is known, and its content is checked against the declared type of the field: a
+model class gives the keys of its fields, with the same rules as above, a `List<Server>` or an array
+the keys of its elements, a `Map<String, Server>` the keys of each of its entries. A typo nested
+inside a skipped section is therefore reported (`$.server.prot`) before the section is dropped. A
+field whose type is an interface, an abstract class, a JDK or Kotlin type is not explored. A type
+written by a `TypeAdapter` registered with `ntConfig.registerTypeAdapter` is not explored either:
+its keys are the ones the adapter writes, which only the render shows. An adapter registered
+elsewhere (on the `SerdeContext` or the serializer builders given to the constructor) is not known
+to the detection, so the keys of its type would be derived from its fields: register adapters
+through `NTConfig`.
 
-```java
-ntConfig.setUnknownKeyHandler((configPath, unknownPaths, backupPath) -> {
-    for (String path : unknownPaths) logger.warning("Unknown key " + path + " in " + configPath);
-    if (backupPath == null) logger.warning("Backups are disabled, the values are lost");
-});
-```
-
-The handler runs once the file has been written without the keys; it is not called when the write
-fails (the backup, taken before the write, is kept). The default handler logs a warning with
-`System.Logger`, listing every path, stating that the keys were not written back, and giving the
-backup path (or warning that the values are lost when backups are disabled). Set your own handler to
-route the report to your logger.
+A save runs in this order: detect the unknown keys, apply the strict mode, back the file up, report
+the keys, write the file. The keys are reported to the warning handler of the instance (see
+[Warnings](#warnings)) before they leave the file, with the backup that holds them: a warning of
+kind `UNKNOWN_KEYS`, with `removing` set, that lists every path, states that the keys are being
+removed and gives the backup path. If the write fails after the report, the file is left as it was
+and the backup is kept.
 
 The backup is created with the `BackupManager` configured on the `ConfigMigrationManager`, with the
-`unknown-keys` suffix. When the same operation already migrated the file, the migration backup is
-reused: a single backup covers the operation.
+`unknown-keys` suffix. It is made even when the backup manager is disabled
+(`new BackupManager(dir, false)`): a key never leaves a file without a copy of it, so disabling
+backups only turns off the migration backups. When the same operation already migrated the file, the
+migration backup is reused: a single backup covers the operation.
 
-`ntConfig.setStrictUnknownKeys(true)` turns the warning into a `NTConfigException` listing the paths
-and nothing is written: the file stays byte for byte identical and the caller's `FileConfig`, if
-any, is not touched. When the very same operation also ran a migration, the backup that the
-migration took before it detected the keys is kept: it is harmless and lets you inspect what was
-there.
+### Strict mode
+
+Strict mode is off by default. `ntConfig.setStrictMode(true)` turns it on for every call of the
+instance: unknown keys, on a save as on a load, and an unreadable file that a save would overwrite
+then throw a `NTConfigException` listing the paths (or the parsing error) and nothing is written:
+the file stays byte for byte identical and the caller's `FileConfig`, if any, is not touched. When
+the very same operation also ran a migration, the backup that the migration took before it detected
+the keys is kept: it is harmless and lets you inspect what was there.
+
+A load does not check the unknown keys of a root `Saveable` or `SaveableCommented` model, since that
+would run its `save` (see above): a strict load of such a model succeeds whatever keys the file
+holds. The next save, strict too, refuses them.
+
+The main save and load methods have an overload taking a `Strictness` as last parameter (listed
+below), which changes the strict mode for that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` follows it.
+A `null` strictness is rejected with a `NullPointerException`. The overloads without a `Strictness`
+use `DEFAULT`.
+
+```java
+ntConfig.setStrictMode(true);
+// This call only warns, whatever the instance says.
+Settings settings = ntConfig.load(path, Settings.class, Strictness.LENIENT);
+// This one fails on unknown keys even on a lenient instance.
+ntConfig.save(path, settings, Strictness.STRICT);
+```
+
+The overloads are `save(Path, T, Strictness)`, `save(FileConfig, T, Strictness)`,
+`load(Path, T, Strictness)`, `load(Path, Class, Strictness)`, `load(FileConfig, Class, Strictness)`,
+`migrateAndLoad(Path, Class, T, MergeStrategy, Strictness)` and
+`loadAndUpdate(Path, Class, T, MergeStrategy, Strictness)`. The other overloads have none and always
+use the setting of the instance: `save(String, T)`, `load(String, T)`, and `migrateAndLoad` /
+`loadAndUpdate` without a merge strategy (pass `null` as the strategy to get the default one with a
+`Strictness`).
 
 ### Unreadable files
 
 A file that exists but cannot be parsed is the worst case for a save, so it is never overwritten
-silently: the file is backed up with the `unreadable` suffix and a warning gives the parsing error
-and the backup path. In strict mode a `NTConfigException` is thrown and nothing is written.
+silently: the file is backed up with the `unreadable` suffix, even when backups are disabled, then a
+warning of kind `UNREADABLE_FILE` gives the parsing error (its `cause`) and the backup path, and only
+then the file is overwritten. In strict mode a `NTConfigException` is thrown and nothing is written.
+Only a save overwrites an unreadable file. `migrateAndLoad` and `loadAndUpdate` load the file first,
+and a load never resets a configuration it cannot read: in lenient and strict mode alike they throw
+an `NTConfigException` that names the file and carries the parsing error (night-config's
+`ParsingException`) as its cause. Nothing is written, backed up or reported; the user fixes or
+removes the file.
+
+## Warnings
+
+Every warning of an `NTConfig` instance goes to one receiver, its `NTConfigWarningHandler`. A warning
+is an `NTConfigWarning` record that names the file concerned:
+
+| Component     | Meaning                                                                                  |
+|---------------|------------------------------------------------------------------------------------------|
+| `file`        | the configuration file                                                                   |
+| `kind`        | `UNKNOWN_KEYS`, `UNREADABLE_FILE` or `MIGRATION_HOOK_FAILED`                             |
+| `unknownKeys` | the unknown key paths, in JSONPath form; empty for the other kinds                       |
+| `backupPath`  | the backup of the file taken before the change, or `null`                                |
+| `removing`    | `true` when the content is being removed from the file, `false` when it is only reported |
+| `message`     | a human-readable description, with the file and every path                               |
+| `cause`       | the error behind the warning (parsing error, exception of a hook), or `null`             |
+
+```java
+ntConfig.setWarningHandler(warning -> {
+    switch (warning.kind()) {
+        case UNKNOWN_KEYS -> logger.warning("Unknown keys " + warning.unknownKeys() + " in " + warning.file());
+        default -> logger.warning(warning.message());
+    }
+});
+```
+
+Without a handler of its own, or after `setWarningHandler(null)`, the instance logs every warning
+with `System.Logger` (logger `re.neotamia.config`) at `WARNING`, with its cause.
+
+A migration hook that throws does not fail the migration: the failure is a `MIGRATION_HOOK_FAILED`
+warning sent to the handler of the instance that runs the migration (`migrateAndLoad`,
+`loadAndUpdate`). A `ConfigMigrationManager` used on its own logs it, or reports it to the handler
+given to `migrateRaw`.
+
+A handler that throws never makes a save, a load or a migration fail, whether the file was already
+written or not: the exception is caught and logged with `System.Logger` at `WARNING`.
 
 ## Saveable objects
 
@@ -130,6 +241,9 @@ the `FileConfig` returned by `save(Path)` write the same way.
 
 ## Backups
 
+`BackupManager(dir, false)` disables the migration backups only. The backups taken before a save
+removes content, unknown keys or an unreadable file, are always made (`createSafetyBackup`).
+
 Backups are named `<name>_<suffix?>_<date>_<hash><extension>` (`config_v1_2024-05-01_12-00-00_1a2b3c4d.yml`).
 The hash is the first 8 hexadecimal characters of the SHA-256 of the content, so two backups of
 different contents taken in the same second never collide.
@@ -148,9 +262,25 @@ something else (hash collision, corrupted file, a directory) the backup goes to 
 ## Comments
 
 When a comments-capable format (YAML, TOML) is written over an existing file, the comments read from
-the file are reported on the same keys, and the header of the file replaces `@ConfigHeader`. The
-comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
+the file are reported on the same keys, and the header of the file replaces `@ConfigHeader`. Every
+kind of comment that night-config reads is kept, recursively through sections:
+
+- the comment above a key;
+- the comment at the end of the line of a key or of a value (`port: 80 # inline`), and the comments
+  after an entry;
+- the blank lines before an entry;
+- the comments of list items, above an item or at the end of its line. YAML writes them back per
+  item while the list still holds the items they were read with; TOML has no comment per item, so
+  night-config folds them above the key of the list;
+- the footer of the file and of each section: the comments after its last entry.
+
+The comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
 have no comment in the file, typically new keys.
+
+The comments written are the ones of the file as it is on disk when the save starts, and the ones
+of the model. With `save(FileConfig)`, the comments that the `FileConfig` holds in memory, from an
+earlier load or save or set by hand, are dropped before the write: a `FileConfig` reused after the
+user deleted a comment from the file does not bring it back.
 
 Since the file wins, keep in mind that:
 
@@ -182,13 +312,16 @@ public class ResetCommentStep implements ICommentedConfigMigrationStep {
 }
 ```
 
-`rename`, `move`, `copy` and `wrapValue` carry the comment of the value along.
+`rename` and `move` carry every comment of the value along (above, at the end of the line, on its
+list items, the blank lines before it); `copy` and `wrapValue` carry the comment above the key.
 
 Limitations:
 
-- end of line comments (`port: 80 # inline`) are not read by the YAML parser, so they are not kept;
 - the comment of an unknown key is dropped with the key, it stays in the backup;
 - comments of sections inside a list are only carried over by position when the list has the same
   size in the file and in the rendered tree. As soon as the model adds or removes an element, the
-  positions no longer match, so those comments are not carried over (they stay in the backup only
-  when the key itself was unknown). A list modified by the model is the usual case.
+  positions no longer match: the comments inside the elements of the file (above their keys, at the
+  end of their lines, their footers) are then folded above the key of the list, in the order of the
+  file, after the comment the key already has. They are not lost, but they no longer sit next to
+  their element. The comment of TOML after the last `[[table]]` of the file is the footer of the
+  last element, so it is folded the same way when that list changed size.
