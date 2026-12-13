@@ -1,5 +1,91 @@
 # Configuration
 
+## Naming strategies
+
+The naming strategy turns the field names of the model into the keys of the file. It is
+`NamingStrategy.KEBAB_CASE` by default, for every format: `serverName` is written `server-name`.
+
+`setNamingStrategy(NamingStrategy)` changes the default. `setNamingStrategy(Class, NamingStrategy)`
+gives the files of one format their own strategy, the other formats keep the default:
+
+```java
+final NTConfig ntConfig = new NTConfig();
+YamlModule.register(ntConfig);
+JsonModule.register(ntConfig);
+// YAML stays in kebab-case (server-name), JSON uses camelCase (serverName).
+ntConfig.setNamingStrategy(JsonFormat.class, NamingStrategy.CAMEL_CASE);
+```
+
+The format is named by its type and the strategy applies to every format of that type: the fancy
+and the minimal JSON formats, the YAML format of any thread. The format of a file is the one
+registered for its extension, or the one of the `FileConfig` given to `save(FileConfig, ...)` and
+`load(FileConfig, ...)`. `clearNamingStrategy(Class)` removes the strategy of a format,
+`getNamingStrategy()` returns the default one and `getNamingStrategy(ConfigFormat)` the one a format
+uses.
+
+The strategy of the file is used everywhere the file is converted: save, load, the template of
+`migrateAndLoad`, the version key, `ConfigMigrationManager.migrateRaw` and the unknown key
+detection. A field annotated with `@SerdeKey` or `@SerdeConfig` keeps its key whatever the
+strategy.
+
+Each naming strategy gets its own serializer and deserializer, so one `NTConfig` converts YAML and
+JSON files from several threads at the same time without mixing their keys. `new NTConfig()` and
+`new NTConfig(ObjectSerializerBuilder, ObjectDeserializerBuilder)` build them from the builders,
+once per strategy in use; the type adapters registered with `registerTypeAdapter` apply to all of
+them. `new NTConfig(SerdeContext)` and `new NTConfig(ObjectSerializer, ObjectDeserializer)` use the
+single context given for every file, set to the default strategy: it cannot be copied with another
+strategy, so a format strategy that differs from the default throws `IllegalStateException`. Set the
+strategies and register the adapters before the instance is used.
+
+### The version key
+
+The version of a file is read and written under the key the serializer writes for the field
+annotated with `@ConfigVersion`: its `@SerdeKey`, else the strategy of the file applied to its name
+(`configVersion` is `config-version` in kebab-case). When that key is missing, the version is read
+under the raw field name, which older versions of NTConfig used; the next write moves it to the
+right key. A file whose version sits under another convention, `config_version` for a kebab-case
+model, is not recognized: give the version field a fixed `@SerdeKey` when you plan to change the
+convention of its files.
+
+### Changing the naming convention
+
+`ConfigMigrationHelpers.renameKeys(config, Model.class, from, to)` renames the keys of a file from
+one strategy to the other, following the fields of the model, and returns the number of keys
+renamed. Run it in a migration step to move existing files to a new convention:
+
+```java
+// Version 1 was written in camelCase, version 2 is kebab-case.
+ntConfig.registerMigrationSteps(Settings.class, new ConfigMigrationStep("1", "2",
+        config -> ConfigMigrationHelpers.renameKeys(config, Settings.class,
+                NamingStrategy.IDENTITY, NamingStrategy.KEBAB_CASE, ntConfig::hasTypeAdapter),
+        "camelCase to kebab-case"));
+```
+
+```yaml
+# before                     # after
+configVersion: 1             config-version: 2
+serverName: lobby            server-name: lobby
+mainServer:                  main-server:
+  hostName: example.org        host-name: example.org
+```
+
+- It walks nested sections, lists of sections, and the values of a map whose value type is a model
+  class. The keys of a map are data, never renamed.
+- The comments of a renamed key follow it, and the values are untouched.
+- A field with `@SerdeKey` or `@SerdeConfig` keeps its key; a `transient` field or a field skipped
+  by `@SerdeSkip` (always) is ignored, as the serializer does; a field whose declared type is an
+  interface, an abstract class or a JDK type is renamed but its value is not walked.
+- The value of a type written by a type adapter holds the keys of the adapter: pass
+  `ntConfig::hasTypeAdapter` (or any `Predicate<Type>`) so that it is left as it is.
+- A key is never overwritten: when the target key already exists, the target wins and the source
+  stays, to be reported as an unknown key, and backed up, by the save that follows.
+- The keys no field names, the unknown keys, are left for that save to report.
+- It uses the current model: register its step last, or rename by hand (`ConfigMigrationHelpers.rename`)
+  the fields whose name changed since the file was written.
+- Give the strategy the file was really written with: `IDENTITY` for the raw field names,
+  `CAMEL_CASE` for a file written with that strategy. They differ for a name ending with a single
+  capital: `CAMEL_CASE` writes `posX` as `posx`.
+
 ## Unknown keys
 
 NTConfig never keeps a key it does not know. When a write target already exists and contains a key
@@ -13,7 +99,8 @@ a `-`) uses the bracket notation with a quoted name, where `'` and `\` are escap
 the control characters below U+0020 become `\b`, `\f`, `\n`, `\r`, `\t` or `\u00XX`:
 `$['my key']`, `$.server['a.b']`, `$['1st']`, `$['it\'s']`. Hyphens are accepted in the dot notation,
 so the kebab-case keys NTConfig writes by default read `$.server-port`. The version key of the model
-is never reported.
+is never reported: neither the key the serializer writes for the version field nor its raw field
+name (see [Naming strategies](#naming-strategies)).
 
 With `save(FileConfig)`, the keys the caller put in memory on the `FileConfig` count too: a key the
 model does not know is an unknown key like one read from the file. It is reported (with the keys of
