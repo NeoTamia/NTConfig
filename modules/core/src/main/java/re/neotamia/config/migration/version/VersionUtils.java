@@ -220,17 +220,20 @@ public class VersionUtils {
     }
 
     /**
-     * Finds the field annotated with @ConfigVersion in the given class.
+     * Finds the field annotated with @ConfigVersion in the given class or in one of its
+     * superclasses, as the serializer walks them; the field of the most specific class wins.
      *
      * @param clazz the class to search
      * @return the version field, or null if not found
      */
     public static @Nullable Field findVersionField(@NotNull Class<?> clazz) {
         Optional<Field> cached = VERSION_FIELDS.computeIfAbsent(clazz, key -> {
-            for (Field field : key.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())) continue;
-                if (field.isAnnotationPresent(ConfigVersion.class)) {
-                    return Optional.of(field);
+            for (Class<?> current = key; current != null && current != Object.class; current = current.getSuperclass()) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (field.isAnnotationPresent(ConfigVersion.class)) {
+                        return Optional.of(field);
+                    }
                 }
             }
             return Optional.empty();

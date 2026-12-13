@@ -39,6 +39,10 @@ class VersionKeyConventionTest {
         var displayName: String = "default"
     }
 
+    class Inherited : Profile() {
+        var extraName: String = "extra"
+    }
+
     /** Records that it ran, and optionally runs an action. */
     class Step(
         private val from: String,
@@ -154,5 +158,20 @@ class VersionKeyConventionTest {
 
         assertEquals(MigrationVersion("4"), result.oldVersion())
         assertEquals(listOf("$.config_version"), result.unknownKeys())
+    }
+
+    @Test
+    fun `an inherited version field is found`() {
+        val ntConfig = newNtConfig()
+        ntConfig.registerMigrationSteps(Inherited::class.java, Step("3", "4", ran))
+        val path = tempDir.resolve("inherited.yml")
+        Files.writeString(path, "config-version: 3\ndisplay-name: kept\nextra-name: x\n")
+
+        val result = ntConfig.migrateAndLoad(path, Inherited::class.java, Inherited())
+
+        assertEquals(listOf("3->4"), ran)
+        assertEquals(MigrationVersion("3"), result.oldVersion())
+        assertEquals(4, readKeys(path)["config-version"])
+        assertTrue(warnings.isEmpty(), warnings.toString())
     }
 }
