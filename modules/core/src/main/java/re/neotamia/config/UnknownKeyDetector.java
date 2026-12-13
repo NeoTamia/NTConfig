@@ -89,15 +89,34 @@ final class UnknownKeyDetector {
      * Returns the JSONPath segment that selects a key. A plain identifier, ASCII letters, digits,
      * underscores and hyphens not starting with a digit or a hyphen ({@code port},
      * {@code server-port}), uses the dot notation: {@code .port}. Any other key uses the bracket
-     * notation with a quoted name, a single quote and a backslash being escaped by a backslash:
-     * {@code ['a.b']}, {@code ['my key']}, {@code ['it\'s']}.
+     * notation with a quoted name, escaped as in RFC 9535: a single quote and a backslash take a
+     * backslash, the control characters below U+0020 become {@code \b}, {@code \f}, {@code \n},
+     * {@code \r}, {@code \t} or &#92;u00XX (four hexadecimal digits): {@code ['a.b']}, {@code ['my key']},
+     * {@code ['it\'s']}, {@code ['line\nbreak']}.
      *
      * @param key the key
      * @return the segment, with its leading dot or bracket
      */
     static @NotNull String segment(@NotNull String key) {
         if (PLAIN_KEY.matcher(key).matches()) return "." + key;
-        return "['" + key.replace("\\", "\\\\").replace("'", "\\'") + "']";
+        final StringBuilder segment = new StringBuilder(key.length() + 4).append("['");
+        for (int index = 0; index < key.length(); index++) {
+            final char character = key.charAt(index);
+            switch (character) {
+                case '\\' -> segment.append("\\\\");
+                case '\'' -> segment.append("\\'");
+                case '\b' -> segment.append("\\b");
+                case '\f' -> segment.append("\\f");
+                case '\n' -> segment.append("\\n");
+                case '\r' -> segment.append("\\r");
+                case '\t' -> segment.append("\\t");
+                default -> {
+                    if (character < 0x20) segment.append(String.format("\\u%04x", (int) character));
+                    else segment.append(character);
+                }
+            }
+        }
+        return segment.append("']").toString();
     }
 
     /**

@@ -9,7 +9,8 @@ version, ...), the file is backed up, the key is reported, and then the file is 
 Detection compares the tree read from the file with the tree the model renders, recursively through
 sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. A
 key that is not a plain identifier (ASCII letters, digits, `_` and `-`, not starting with a digit or
-a `-`) uses the bracket notation with a quoted name, where `'` and `\` are escaped with a `\`:
+a `-`) uses the bracket notation with a quoted name, where `'` and `\` are escaped with a `\` and
+the control characters below U+0020 become `\b`, `\f`, `\n`, `\r`, `\t` or `\u00XX`:
 `$['my key']`, `$.server['a.b']`, `$['1st']`, `$['it\'s']`. Hyphens are accepted in the dot notation,
 so the kebab-case keys NTConfig writes by default read `$.server-port`. The version key of the model
 is never reported.

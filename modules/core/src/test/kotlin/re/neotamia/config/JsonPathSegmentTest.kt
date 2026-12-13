@@ -28,4 +28,15 @@ class JsonPathSegmentTest {
         assertEquals("""['it\'s']""", UnknownKeyDetector.segment("it's"))
         assertEquals("""['back\\slash']""", UnknownKeyDetector.segment("""back\slash"""))
     }
+
+    @Test
+    fun `control characters are escaped`() {
+        assertEquals("""['a\nb']""", UnknownKeyDetector.segment("a\nb"))
+        assertEquals("""['a\tb']""", UnknownKeyDetector.segment("a\tb"))
+        assertEquals("""['a\rb']""", UnknownKeyDetector.segment("a\rb"))
+        assertEquals("""['a\bb']""", UnknownKeyDetector.segment("a\bb"))
+        assertEquals("""['a\fb']""", UnknownKeyDetector.segment("a\u000Cb"))
+        assertEquals("""['a\u0001b']""", UnknownKeyDetector.segment("a\u0001b"))
+        assertEquals("""['a\u001fb']""", UnknownKeyDetector.segment("a\u001Fb"))
+    }
 }
