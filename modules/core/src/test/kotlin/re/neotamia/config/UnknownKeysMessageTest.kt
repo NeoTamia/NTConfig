@@ -19,15 +19,16 @@ class UnknownKeysMessageTest {
         assertContains(message, "$.prot")
         assertContains(message, "$.server.prot")
         assertContains(message, backup.toString())
-        assertContains(message, "were not written back")
+        assertContains(message, "being removed")
     }
 
     @Test
-    fun `message states that disabled backups lose the values`() {
+    fun `message without a backup says the file did not exist`() {
         val message = NTConfig.describeUnknownKeys(configPath, unknownPaths, null)
 
         assertContains(message, "$.prot")
-        assertTrue(message.contains("lost"), message)
+        assertContains(message, "being removed")
+        assertTrue(message.contains("does not exist"), message)
         assertFalse(message.contains("backup of the original"), message)
     }
 }

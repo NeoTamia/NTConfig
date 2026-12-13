@@ -4,7 +4,7 @@
 
 NTConfig never keeps a key it does not know. When a write target already exists and contains a key
 that the model does not produce (`prot: 8080` instead of `port: 8080`, a leftover from an old
-version, ...), the key is reported, the file is backed up, and then the file is written without it.
+version, ...), the file is backed up, the key is reported, and then the file is written without it.
 
 Detection compares the tree read from the file with the tree the model renders, recursively through
 sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. The
@@ -41,14 +41,18 @@ is never looked at, so a file key naming it is reported and dropped.
 A key declared but omitted by the render is known as a whole value: when it holds a section, that
 section is not explored, so a typo nested inside a skipped section is removed without a warning.
 
-The keys are reported to the warning handler of the instance (see [Warnings](#warnings)) once the
-file has been written without them; nothing is reported when the write fails (the backup, taken
-before the write, is kept). The report is a warning of kind `UNKNOWN_KEYS` that lists every path, states that the keys were not written back, and
-gives the backup path (or warns that the values are lost when backups are disabled).
+A save runs in this order: detect the unknown keys, apply the strict mode, back the file up, report
+the keys, write the file. The keys are reported to the warning handler of the instance (see
+[Warnings](#warnings)) before they leave the file, with the backup that holds them: a warning of
+kind `UNKNOWN_KEYS`, with `removing` set, that lists every path, states that the keys are being
+removed and gives the backup path. If the write fails after the report, the file is left as it was
+and the backup is kept.
 
 The backup is created with the `BackupManager` configured on the `ConfigMigrationManager`, with the
-`unknown-keys` suffix. When the same operation already migrated the file, the migration backup is
-reused: a single backup covers the operation.
+`unknown-keys` suffix. It is made even when the backup manager is disabled
+(`new BackupManager(dir, false)`): a key never leaves a file without a copy of it, so disabling
+backups only turns off the migration backups. When the same operation already migrated the file, the
+migration backup is reused: a single backup covers the operation.
 
 `ntConfig.setStrictUnknownKeys(true)` turns the warning into a `NTConfigException` listing the paths
 and nothing is written: the file stays byte for byte identical and the caller's `FileConfig`, if
@@ -59,8 +63,9 @@ there.
 ### Unreadable files
 
 A file that exists but cannot be parsed is the worst case for a save, so it is never overwritten
-silently: the file is backed up with the `unreadable` suffix and a warning of kind `UNREADABLE_FILE`
-gives the parsing error (its `cause`) and the backup path. In strict mode a `NTConfigException` is thrown and nothing is written.
+silently: the file is backed up with the `unreadable` suffix, even when backups are disabled, then a
+warning of kind `UNREADABLE_FILE` gives the parsing error (its `cause`) and the backup path, and only
+then the file is overwritten. In strict mode a `NTConfigException` is thrown and nothing is written.
 
 ## Warnings
 
@@ -156,6 +161,9 @@ build it with `writingMode(WritingMode.REPLACE_ATOMIC)` to get the same guarante
 the `FileConfig` returned by `save(Path)` write the same way.
 
 ## Backups
+
+`BackupManager(dir, false)` disables the migration backups only. The backups taken before a save
+removes content, unknown keys or an unreadable file, are always made (`createSafetyBackup`).
 
 Backups are named `<name>_<suffix?>_<date>_<hash><extension>` (`config_v1_2024-05-01_12-00-00_1a2b3c4d.yml`).
 The hash is the first 8 hexadecimal characters of the SHA-256 of the content, so two backups of

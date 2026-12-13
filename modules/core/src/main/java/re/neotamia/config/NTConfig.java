@@ -167,8 +167,8 @@ public class NTConfig {
 
     /**
      * Writes {@code config} to {@code fileConfig} in six steps: read the existing file, render the
-     * model in memory, detect the unknown keys (and apply the strict mode), back the file up, copy
-     * the rendered tree into {@code fileConfig} and write it, then report the removed keys.
+     * model in memory, detect the unknown keys (and apply the strict mode), back the file up, report
+     * the keys being removed, then copy the rendered tree into {@code fileConfig} and write it.
      * <p>
      * Nothing touches {@code fileConfig} before the strict check, so a rejected write leaves the
      * caller's configuration untouched.
@@ -211,11 +211,17 @@ public class NTConfig {
                 if (!unknownKeys.isEmpty()) {
                     if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
                     if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
+                    // Reported before the write: the keys are announced, with their backup, before
+                    // they leave the file.
+                    warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, backupPath, true,
+                            describeUnknownKeys(path, unknownKeys, backupPath), null));
                 }
                 copyUserComments(fileTree, rendered);
             } else if (parseError != null) {
                 if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
+                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
+                        describeUnreadableFile(path, parseError, backupPath), parseError));
             }
 
             fileConfig.setSerdeContext(this.serdeContext);
@@ -225,13 +231,6 @@ public class NTConfig {
             } catch (WritingException e) {
                 throw new NTConfigException("Failed to write " + path, e);
             }
-            // Reported once the file is written, so that the report is true: the keys are gone.
-            if (!unknownKeys.isEmpty())
-                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, backupPath, true,
-                        describeUnknownKeys(path, unknownKeys, backupPath), null));
-            if (fileTree == null && parseError != null)
-                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
-                        describeUnreadableFile(path, parseError, backupPath), parseError));
             return new SaveOutcome(fileConfig, unknownKeys, backupPath);
         } finally {
             if (parsedFile != null) parsedFile.close();
@@ -286,9 +285,18 @@ public class NTConfig {
             UserComments.copy(commentedFileTree, commentedRendered);
     }
 
+    /**
+     * Backs the file up before a write removes content from it. The backup is made even when the
+     * backup manager is disabled: it is the only copy left of the removed content.
+     *
+     * @param path   the file to back up
+     * @param suffix the suffix of the backup name
+     * @param reason why the backup is made, for the error message
+     * @return the backup, or null if the file does not exist
+     */
     private @Nullable Path backup(@NotNull Path path, @NotNull String suffix, @NotNull String reason) {
         try {
-            return migrationManager.getBackupManager().createBackup(path, suffix);
+            return migrationManager.getBackupManager().createSafetyBackup(path, suffix);
         } catch (IOException e) {
             throw new NTConfigException("Failed to back up " + path + " before " + reason, e);
         }
@@ -747,11 +755,11 @@ public class NTConfig {
     }
 
     static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
-        return "Unknown configuration key(s) removed from " + configPath + ": " + String.join(", ", unknownPaths)
-                + ". They were not written back. "
+        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
+                + ". They are being removed from the file. "
                 + (backupPath != null
                         ? "A backup of the original file is available at " + backupPath + "."
-                        : "Backups are disabled for this configuration: the removed values are lost.");
+                        : "The file does not exist yet, so there was nothing to back up.");
     }
 
     private static @NotNull String strictUnknownKeysMessage(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
@@ -761,10 +769,10 @@ public class NTConfig {
 
     static @NotNull String describeUnreadableFile(@NotNull Path configPath, @NotNull Exception error, @Nullable Path backupPath) {
         return "The existing configuration file " + configPath + " cannot be parsed (" + rootMessage(error)
-                + "), it was overwritten. "
+                + "), it is being overwritten. "
                 + (backupPath != null
                         ? "A backup of the original file is available at " + backupPath + "."
-                        : "Backups are disabled for this configuration: the overwritten values are lost.");
+                        : "The file no longer exists, so there was nothing to back up.");
     }
 
     private static @NotNull String strictUnreadableMessage(@NotNull Path configPath, @NotNull Exception error) {

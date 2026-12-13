@@ -73,8 +73,21 @@ class BackupManagerTest {
         val configPath = tempDir.resolve("config.yml")
         Files.writeString(configPath, "name: value\n")
 
-        assertEquals(null, manager.createBackup(configPath, "unknown-keys"))
+        assertEquals(null, manager.createBackup(configPath, "v1"))
         assertTrue(Files.notExists(backupDirectory))
+    }
+
+    @Test
+    fun `safety backups are made even when backups are disabled`() {
+        val backupDirectory = tempDir.resolve("backups")
+        val manager = BackupManager(backupDirectory, false)
+        val configPath = tempDir.resolve("config.yml")
+        Files.writeString(configPath, "name: value\n")
+
+        val backup = requireNotNull(manager.createSafetyBackup(configPath, "unknown-keys"))
+
+        assertTrue(backup.fileName.toString().startsWith("config_unknown-keys_"), backup.toString())
+        assertEquals("name: value\n", Files.readString(backup))
     }
 
     @Test

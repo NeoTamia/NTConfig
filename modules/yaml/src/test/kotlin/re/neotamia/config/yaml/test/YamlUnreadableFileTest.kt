@@ -102,4 +102,21 @@ class YamlUnreadableFileTest {
         assertContentEquals(original, path.readBytes())
         assertEquals(1, tempDir.resolve("backups").listDirectoryEntries().size)
     }
+
+    @Test
+    fun `disabled backups still back an unreadable file up before overwriting it`() {
+        val ntConfig = NTConfig()
+        ntConfig.registerYaml()
+        ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups"), false))
+        val path = tempDir.resolve("broken-nobackup.yml")
+        Files.writeString(path, "name: [unclosed\nport: 1\n")
+        val original = path.readBytes()
+
+        ntConfig.save(path, BasicConfig()).close()
+
+        val backups = tempDir.resolve("backups").listDirectoryEntries()
+        assertEquals(1, backups.size)
+        assertTrue(backups.first().fileName.toString().contains("_unreadable_"), backups.first().toString())
+        assertContentEquals(original, backups.first().readBytes())
+    }
 }

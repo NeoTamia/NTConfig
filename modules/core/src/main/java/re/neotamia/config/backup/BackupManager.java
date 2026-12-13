@@ -18,10 +18,17 @@ import java.util.Arrays;
 import java.util.HexFormat;
 
 /**
- * Manages backup creation for configuration files during migration.
+ * Manages backup creation for configuration files.
+ * <p>
+ * Two kinds of backups exist. The migration backups, made by {@link #createBackup(Path, String)}
+ * and its overloads, can be turned off with {@code enabled}. The safety backups, made by
+ * {@link #createSafetyBackup(Path, String)} before NTConfig removes the unknown keys of a file or
+ * overwrites a file it cannot parse, are always made: a file never loses content without a copy of
+ * it, even when backups are disabled.
  *
  * @param backupDirectory the directory where backups are stored
- * @param enabled         whether backups are enabled
+ * @param enabled         whether the migration backups are enabled; the safety backups are made
+ *                        either way
  */
 public record BackupManager(@NotNull Path backupDirectory, boolean enabled) {
     private static final DateTimeFormatter BACKUP_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
@@ -71,11 +78,32 @@ public record BackupManager(@NotNull Path backupDirectory, boolean enabled) {
      *
      * @param configPath the path to the configuration file to backup
      * @param suffix     custom suffix for the backup file name
-     * @return the path to the created backup file, or null if backups are disabled
+     * @return the path to the created backup file, or null if backups are disabled or the file does
+     *         not exist
      * @throws IOException if the backup creation fails
      */
     public @Nullable Path createBackup(@NotNull Path configPath, @Nullable String suffix) throws IOException {
-        if (!enabled || !Files.exists(configPath))
+        if (!enabled)
+            return null;
+        return createSafetyBackup(configPath, suffix);
+    }
+
+    /**
+     * Creates a backup with a custom suffix, even when backups are disabled.
+     * <p>
+     * NTConfig calls it before a write removes content from a file: the unknown keys it drops, or a
+     * file it cannot parse and overwrites. That backup is the only copy left of the removed content,
+     * so {@code enabled} does not apply to it: disabling backups only turns off the migration
+     * backups. The name and the way the backup is written are the ones of
+     * {@link #createBackup(Path, String)}.
+     *
+     * @param configPath the path to the configuration file to backup
+     * @param suffix     custom suffix for the backup file name
+     * @return the path to the created backup file, or null if the file does not exist
+     * @throws IOException if the backup creation fails
+     */
+    public @Nullable Path createSafetyBackup(@NotNull Path configPath, @Nullable String suffix) throws IOException {
+        if (!Files.exists(configPath))
             return null;
 
         byte[] content = Files.readAllBytes(configPath);
