@@ -10,6 +10,7 @@ import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationManager
 import re.neotamia.config.yaml.registerYaml
 import re.neotamia.nightconfig.core.file.FileConfig
+import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.readBytes
@@ -101,5 +102,19 @@ class YamlStrictnessTest {
         val path = typoFile("default-lenient.yml")
         lenient.save(path, BasicConfig(), Strictness.DEFAULT).close()
         assertFalse(path.readText().contains("nmae"), path.readText())
+    }
+
+    @Test
+    fun `a null strictness is rejected`() {
+        val ntConfig = newNtConfig(strict = false)
+        val path = typoFile("null-strictness.yml")
+        val original = path.readBytes()
+        // Called by reflection, as Java code would: Kotlin refuses null for this parameter.
+        val save = NTConfig::class.java.getMethod("save", Path::class.java, Any::class.java, Strictness::class.java)
+
+        val failure = assertFailsWith<InvocationTargetException> { save.invoke(ntConfig, path, BasicConfig(), null) }
+
+        assertTrue(failure.cause is NullPointerException, failure.cause.toString())
+        assertContentEquals(original, path.readBytes())
     }
 }

@@ -92,8 +92,9 @@ the very same operation also ran a migration, the backup that the migration took
 the keys is kept: it is harmless and lets you inspect what was there.
 
 Every save and load method has an overload taking a `Strictness`, which changes the strict mode for
-that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` (or `null`)
-follows it. The overloads without a `Strictness` use `DEFAULT`.
+that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` follows it.
+A `null` strictness is rejected with a `NullPointerException`. The overloads without a `Strictness`
+use `DEFAULT`.
 
 ```java
 ntConfig.setStrictMode(true);

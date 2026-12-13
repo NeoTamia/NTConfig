@@ -6,6 +6,9 @@ package re.neotamia.config;
  * In strict mode, what is otherwise a warning makes the call fail with an {@link NTConfigException}
  * and nothing is written: unknown keys, on a save as on a load, and an existing file that cannot be
  * parsed and that a save would overwrite.
+ * <p>
+ * A strictness is never null: the overloads throw a {@link NullPointerException} for a null one; use
+ * {@link #DEFAULT} to follow the setting of the instance.
  *
  * @see NTConfig#setStrictMode(boolean)
  */
