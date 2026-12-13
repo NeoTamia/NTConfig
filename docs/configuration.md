@@ -91,8 +91,8 @@ the file stays byte for byte identical and the caller's `FileConfig`, if any, is
 the very same operation also ran a migration, the backup that the migration took before it detected
 the keys is kept: it is harmless and lets you inspect what was there.
 
-Every save and load method has an overload taking a `Strictness`, which changes the strict mode for
-that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` follows it.
+The main save and load methods have an overload taking a `Strictness` as last parameter (listed
+below), which changes the strict mode for that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` follows it.
 A `null` strictness is rejected with a `NullPointerException`. The overloads without a `Strictness`
 use `DEFAULT`.
 
@@ -107,7 +107,10 @@ ntConfig.save(path, settings, Strictness.STRICT);
 The overloads are `save(Path, T, Strictness)`, `save(FileConfig, T, Strictness)`,
 `load(Path, T, Strictness)`, `load(Path, Class, Strictness)`, `load(FileConfig, Class, Strictness)`,
 `migrateAndLoad(Path, Class, T, MergeStrategy, Strictness)` and
-`loadAndUpdate(Path, Class, T, MergeStrategy, Strictness)`.
+`loadAndUpdate(Path, Class, T, MergeStrategy, Strictness)`. The other overloads have none and always
+use the setting of the instance: `save(String, T)`, `load(String, T)`, and `migrateAndLoad` /
+`loadAndUpdate` without a merge strategy (pass `null` as the strategy to get the default one with a
+`Strictness`).
 
 ### Unreadable files
 

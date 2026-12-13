@@ -1034,8 +1034,14 @@ public class NTConfig {
      * untouched. When the same operation also migrated the file, the backup taken by the migration
      * is kept.
      * <p>
-     * Every save and load method has an overload taking a {@link Strictness}, which changes the
-     * strict mode for that call only.
+     * These methods have an overload taking a {@link Strictness} as last parameter, which changes
+     * the strict mode for that call only: {@link #save(Path, Object, Strictness)},
+     * {@link #save(FileConfig, Object, Strictness)}, {@link #load(Path, Object, Strictness)},
+     * {@link #load(Path, Class, Strictness)}, {@link #load(FileConfig, Class, Strictness)},
+     * {@link #migrateAndLoad(Path, Class, Object, MergeStrategy, Strictness)} and
+     * {@link #loadAndUpdate(Path, Class, Object, MergeStrategy, Strictness)}. The other overloads,
+     * the ones taking a {@code String} path and the ones of {@code migrateAndLoad} and
+     * {@code loadAndUpdate} without a merge strategy, always use the setting of the instance.
      *
      * @param strictMode true to fail instead of warning, false (the default) to warn
      */
