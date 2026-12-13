@@ -24,6 +24,7 @@ import java.util.Map;
  * Coordinates version detection, backup creation, and callbacks.
  */
 public class ConfigMigrationManager {
+    private static final System.Logger LOGGER = System.getLogger("re.neotamia.config");
     private final BackupManager backupManager;
     private final @NotNull ConfigMigrationRegistry migrationRegistry;
     private final @NotNull List<MigrationHook> hooks;
@@ -161,7 +162,8 @@ public class ConfigMigrationManager {
      * failures of the migration hooks to the given handler.
      * <p>
      * A hook that throws never fails the migration: the failure is reported as a
-     * {@link NTConfigWarning.Kind#MIGRATION_HOOK_FAILED} warning, and the migration goes on.
+     * {@link NTConfigWarning.Kind#MIGRATION_HOOK_FAILED} warning, and the migration goes on. A handler
+     * that throws in turn is logged with {@link System.Logger}: it never fails the migration either.
      * {@link re.neotamia.config.NTConfig} passes its own warning handler here.
      *
      * @param configPath      the path to the configuration file
@@ -302,6 +304,20 @@ public class ConfigMigrationManager {
             this.warningHandler = warningHandler;
         }
 
+        /**
+         * Reports a hook failure. The handler NTConfig passes is already guarded; a handler given
+         * directly to {@code migrateRaw} is guarded here, so that it never fails the migration.
+         */
+        private void report(@NotNull NTConfigWarning warning) {
+            try {
+                warningHandler.onWarning(warning);
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                LOGGER.log(System.Logger.Level.WARNING, "The warning handler failed on: " + warning.message(), e);
+            }
+        }
+
         private void call(@NotNull HookConsumer consumer) {
             for (MigrationHook hook : hooks) {
                 try {
@@ -309,8 +325,7 @@ public class ConfigMigrationManager {
                 } catch (Exception e) {
                     final String message = "Migration hook " + hook.getClass().getName() + " failed for " + configPath + ": "
                             + e + ". The migration goes on.";
-                    NTConfigWarningHandler.deliver(warningHandler,
-                            new NTConfigWarning(configPath, NTConfigWarning.Kind.MIGRATION_HOOK_FAILED, List.of(), null, false, message, e));
+                    report(new NTConfigWarning(configPath, NTConfigWarning.Kind.MIGRATION_HOOK_FAILED, List.of(), null, false, message, e));
                 }
             }
         }

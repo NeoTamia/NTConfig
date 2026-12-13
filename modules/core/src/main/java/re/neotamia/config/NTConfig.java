@@ -1074,7 +1074,7 @@ public class NTConfig {
      * @param warning the warning to deliver
      */
     private void warn(@NotNull NTConfigWarning warning) {
-        NTConfigWarningHandler.deliver(warningHandler, warning);
+        Warnings.deliver(warningHandler, warning);
     }
 
     /**

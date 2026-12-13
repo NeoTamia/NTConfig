@@ -176,4 +176,21 @@ class YamlWarningHandlerTest {
         assertEquals("custom", result.config.name)
         assertFalse(path.readText().contains("nmae"), path.readText())
     }
+
+    @Test
+    fun `a throwing handler given to migrateRaw never fails the migration`() {
+        val manager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
+        manager.addHook(FailingHook())
+        val path = tempDir.resolve("raw.yml")
+        Files.writeString(path, "version: 1\nname: custom\n")
+        val tree = re.neotamia.nightconfig.core.Config.inMemory()
+        tree.set<Int>("version", 1)
+
+        val result = manager.migrateRaw(path, tree, VersionedConfig::class.java, VersionedConfig(), null, null) {
+            throw IllegalStateException("receiver exploded")
+        }
+
+        assertTrue(result.wasMigrated())
+        assertTrue(records.any { it.thrown?.message == "receiver exploded" }, records.toString())
+    }
 }

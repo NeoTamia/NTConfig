@@ -34,16 +34,4 @@ public interface NTConfigWarningHandler {
     static @NotNull NTConfigWarningHandler logging() {
         return Warnings.LOGGING;
     }
-
-    /**
-     * Delivers a warning to a handler. An exception thrown by the handler is caught and logged with
-     * {@link System.Logger}: it never reaches the caller. Only a {@link VirtualMachineError} goes
-     * through.
-     *
-     * @param handler the handler to notify
-     * @param warning the warning to deliver
-     */
-    static void deliver(@NotNull NTConfigWarningHandler handler, @NotNull NTConfigWarning warning) {
-        Warnings.deliver(handler, warning);
-    }
 }
