@@ -14,6 +14,7 @@ import re.neotamia.config.migration.version.MigrationVersion
 import re.neotamia.nightconfig.core.Config
 import re.neotamia.nightconfig.core.file.FileConfig
 import re.neotamia.nightconfig.core.serde.NamingStrategy
+import re.neotamia.nightconfig.core.serde.annotations.SerdeKey
 import re.neotamia.nightconfig.json.JsonFormat
 import re.neotamia.nightconfig.yaml.YamlFormat
 import java.nio.file.Files
@@ -35,6 +36,16 @@ class VersionKeyConventionTest {
     open class Profile {
         @ConfigVersion(defaultVersion = "4")
         var configVersion: Int = 4
+
+        var displayName: String = "default"
+    }
+
+    class Shadowed {
+        @ConfigVersion(defaultVersion = "4")
+        var configVersion: Int = 4
+
+        @SerdeKey("config_version")
+        var oldSchema: Int = 7
 
         var displayName: String = "default"
     }
@@ -158,6 +169,22 @@ class VersionKeyConventionTest {
 
         assertEquals(MigrationVersion("4"), result.oldVersion())
         assertEquals(listOf("$.config_version"), result.unknownKeys())
+    }
+
+    @Test
+    fun `a variant that is the key of another field is not the version`() {
+        val ntConfig = newNtConfig()
+        ntConfig.registerMigrationSteps(Shadowed::class.java, Step("3", "4", ran))
+        val path = tempDir.resolve("shadowed.yml")
+        Files.writeString(path, "config_version: 3\ndisplay-name: kept\n")
+
+        val result = ntConfig.migrateAndLoad(path, Shadowed::class.java, Shadowed())
+
+        assertTrue(ran.isEmpty(), ran.toString())
+        assertEquals(MigrationVersion("4"), result.oldVersion())
+        assertEquals(3, result.config().oldSchema)
+        assertEquals(mapOf("config-version" to 4, "config_version" to 3, "display-name" to "kept"), readKeys(path))
+        assertTrue(warnings.isEmpty(), warnings.toString())
     }
 
     @Test

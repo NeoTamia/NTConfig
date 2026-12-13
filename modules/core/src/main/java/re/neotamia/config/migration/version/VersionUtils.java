@@ -100,8 +100,9 @@ public class VersionUtils {
      * {@link #versionKey(Class, NamingStrategy)}) is missing: the variants of the name of the
      * version field that are present, among the raw field name and the field name in
      * {@link NamingStrategy#KEBAB_CASE}, {@link NamingStrategy#SNAKE_CASE},
-     * {@link NamingStrategy#CAMEL_CASE} and {@link NamingStrategy#PASCAL_CASE}. Several variants are
-     * returned only when they hold the same version.
+     * {@link NamingStrategy#CAMEL_CASE} and {@link NamingStrategy#PASCAL_CASE}. A variant that is the
+     * key the serializer writes for another field of the model holds that field and is never taken
+     * for the version. Several variants are returned only when they hold the same version.
      * <p>
      * Only the variants actually present are returned: they are read as the version, moved to the
      * key of the serializer by {@link #setVersion(Config, Class, NamingStrategy, MigrationVersion)},
@@ -125,6 +126,8 @@ public class VersionUtils {
         candidates.add(versionField.getName());
         for (final NamingStrategy strategy : VARIANT_STRATEGIES) candidates.add(strategy.transformName(versionField.getName()));
         candidates.remove(key);
+        // A variant that another field of the model writes holds that field, not the version.
+        candidates.removeAll(otherFieldKeys(clazz, versionField, namingStrategy));
 
         final List<String> present = new ArrayList<>();
         MigrationVersion found = null;
@@ -141,6 +144,26 @@ public class VersionUtils {
             present.add(candidate);
         }
         return List.copyOf(present);
+    }
+
+    /**
+     * Returns the keys the serializer writes for the fields of a model other than its version field.
+     *
+     * @param clazz          the configuration class
+     * @param versionField   the version field
+     * @param namingStrategy the naming strategy used for serialization, or null for the field name
+     * @return the keys of the other fields
+     */
+    private static @NotNull Set<String> otherFieldKeys(@NotNull Class<?> clazz, @NotNull Field versionField,
+                                                       @Nullable NamingStrategy namingStrategy) {
+        final Set<String> keys = new LinkedHashSet<>();
+        for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (final Field field : current.getDeclaredFields()) {
+                if (field.equals(versionField) || ConfigKeys.isIgnoredBySerde(field)) continue;
+                keys.add(ConfigKeys.keyOf(field, namingStrategy));
+            }
+        }
+        return keys;
     }
 
     private static @NotNull String describe(@NotNull Config config, @NotNull List<String> present, @NotNull String conflicting) {
