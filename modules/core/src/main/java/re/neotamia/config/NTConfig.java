@@ -351,11 +351,11 @@ public class NTConfig {
                                                  @NotNull Object config, @NotNull NamingStrategy namingStrategy) {
         final Set<String> versionKeys = versionKeys(config, namingStrategy);
         final List<String> inFile = fileTree != null
-                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys, config, namingStrategy, this::isAdapted)
+                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys, config, namingStrategy, this::hasTypeAdapter)
                 : List.of();
         final Set<String> inMemoryOnly = new LinkedHashSet<>();
         if (target != fileTree && !target.isEmpty())
-            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys, config, namingStrategy, this::isAdapted));
+            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys, config, namingStrategy, this::hasTypeAdapter));
         inFile.forEach(inMemoryOnly::remove);
         return new UnknownKeys(List.copyOf(inFile), List.copyOf(inMemoryOnly));
     }
@@ -675,7 +675,7 @@ public class NTConfig {
         if (!detectsOnLoad(model)) return List.of();
         final NamingStrategy strategy = conversion.namingStrategy();
         final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion), versionKeys(model, strategy),
-                model, strategy, this::isAdapted);
+                model, strategy, this::hasTypeAdapter);
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
@@ -745,13 +745,15 @@ public class NTConfig {
 
     /**
      * Returns whether a type adapter registered with {@link #registerTypeAdapter(TypeAdapter)} writes
-     * a type, so that the unknown key detection does not derive the keys of that type from its
-     * fields.
+     * a type: the keys of its value are the ones the adapter writes, not those of its fields. The
+     * unknown key detection does not derive the keys of such a type from its fields, and
+     * {@code ConfigMigrationHelpers.renameKeys} takes this method as predicate to leave its values
+     * untouched.
      *
      * @param type the declared type
      * @return true if an adapter handles the type
      */
-    private boolean isAdapted(@NotNull Type type) {
+    public boolean hasTypeAdapter(@NotNull Type type) {
         for (TypeAdapter<?, ?> adapter : typeAdapters) {
             if (adapter.canHandle(type)) return true;
         }

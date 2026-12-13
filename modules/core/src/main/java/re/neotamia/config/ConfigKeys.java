@@ -2,6 +2,7 @@ package re.neotamia.config;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeKey;
@@ -12,8 +13,9 @@ import java.lang.reflect.Modifier;
 
 /**
  * Tells which configuration key the serializer uses for a model field. It is the single source of
- * truth for the keys of the fields: the version key and the unknown key detection use it, so they
- * agree with what the serializer writes.
+ * truth for the keys of the fields: the version key, the unknown key detection and
+ * {@link re.neotamia.config.migration.core.ConfigMigrationHelpers#renameKeys(re.neotamia.nightconfig.core.Config, Class,
+ * NamingStrategy, NamingStrategy)} use it, so they agree with what the serializer writes.
  */
 public final class ConfigKeys {
     private ConfigKeys() {}
@@ -72,6 +74,22 @@ public final class ConfigKeys {
             }
         }
         return false;
+    }
+
+    /**
+     * Returns whether the keys of a declared type, with no value to look at, are derived from its
+     * fields: a concrete class that is not a primitive, an enum, an array, a configuration, nor part
+     * of the JDK or of the Kotlin library. An interface or an abstract class may be implemented by
+     * classes declaring other keys, so its keys are not derived.
+     *
+     * @param type the declared type
+     * @return true if the type is a model class whose fields are keys
+     */
+    public static boolean isModelType(@NotNull Class<?> type) {
+        return !type.isPrimitive() && !type.isEnum() && !type.isArray() && !type.isInterface()
+                && !Modifier.isAbstract(type.getModifiers())
+                && !type.getName().startsWith("java.") && !type.getName().startsWith("kotlin.")
+                && !UnmodifiableConfig.class.isAssignableFrom(type);
     }
 
     /**

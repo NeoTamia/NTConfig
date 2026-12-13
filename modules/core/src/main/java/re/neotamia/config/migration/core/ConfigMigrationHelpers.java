@@ -2,10 +2,25 @@ package re.neotamia.config.migration.core;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.config.ConfigKeys;
 import re.neotamia.nightconfig.core.CommentedConfig;
 import re.neotamia.nightconfig.core.ConfigComments;
 import re.neotamia.nightconfig.core.Config;
+import re.neotamia.nightconfig.core.serde.NamingStrategy;
 import re.neotamia.nightconfig.core.utils.StringUtils;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * Helper methods for common raw-config migration operations.
@@ -54,6 +69,186 @@ public final class ConfigMigrationHelpers {
             ConfigComments.move(commentedConfig, StringUtils.split(fromPath, '.'), StringUtils.split(toPath, '.'));
         config.remove(fromPath);
         return true;
+    }
+
+    /**
+     * Renames the keys of a configuration from one naming convention to another, following the
+     * fields of a model class: for each field the serializer writes, the key
+     * {@code from.transformName(name)} becomes {@code to.transformName(name)}, with its comments on a
+     * {@link CommentedConfig}. It is the migration step of a change of naming strategy, for
+     * instance a file written in camelCase that the model now reads in kebab-case.
+     * <p>
+     * It walks the model recursively, guided by the declared types of the fields:
+     * <ul>
+     *   <li>a field whose type is a model class is a section: its keys are renamed too;</li>
+     *   <li>a list or an array of sections has the keys of each element renamed, through nested
+     *       lists too;</li>
+     *   <li>the keys of a {@link java.util.Map} are data, not field names: they are never renamed,
+     *       but the values of a map whose value type is a model class are sections, as the
+     *       serializer writes them, and have their keys renamed;</li>
+     *   <li>a field annotated with {@code @SerdeKey} or {@code @SerdeConfig} keeps its key, which no
+     *       naming strategy changes; the section it holds is still walked;</li>
+     *   <li>a field the serializer never writes, {@code transient} or {@code @SerdeSkip} (always),
+     *       is ignored;</li>
+     *   <li>the value of a field whose type is an interface, an abstract class, a JDK or Kotlin type,
+     *       is not walked: its keys are not known from the declared type.</li>
+     * </ul>
+     * The keys that no field of the model names, the unknown keys, are left untouched: the next
+     * save reports them. A key is never overwritten: when the target key already exists, both stay,
+     * the target wins and the source is then reported as an unknown key, and backed up, by the save
+     * that follows the migration.
+     * <p>
+     * This overload walks into the value of every model class. A type written by a type adapter
+     * holds the keys the adapter writes, not those of its fields: use
+     * {@link #renameKeys(Config, Class, NamingStrategy, NamingStrategy, Predicate)} with
+     * {@code ntConfig::hasTypeAdapter} to leave those values untouched.
+     * <p>
+     * The walk uses the <em>current</em> model: register the step that calls it last, after the
+     * steps that rename or move other keys, or rename by hand, with {@link #rename}, the keys of the
+     * fields whose name changed since the file was written. The version key is renamed as any other
+     * field; the migration then writes the new version under the key of the current strategy.
+     *
+     * <p>
+     * Give the strategy the file was really written with: {@link NamingStrategy#IDENTITY} for the
+     * raw field names, {@link NamingStrategy#CAMEL_CASE} for a file written with that strategy. They
+     * differ for a name ending with a single capital: {@code CAMEL_CASE} writes {@code posX} as
+     * {@code posx}.
+     *
+     * @param config the configuration to mutate, the root of the file
+     * @param model  the model class the root of the file maps to
+     * @param from   the naming strategy the file was written with
+     * @param to     the naming strategy of the model now
+     * @return the number of keys renamed
+     */
+    public static int renameKeys(@NotNull Config config, @NotNull Class<?> model, @NotNull NamingStrategy from, @NotNull NamingStrategy to) {
+        return renameKeys(config, model, from, to, type -> false);
+    }
+
+    /**
+     * Renames the keys of a configuration from one naming convention to another, following the
+     * fields of a model class, as {@link #renameKeys(Config, Class, NamingStrategy, NamingStrategy)}
+     * does, without walking into the values of the opaque types.
+     * <p>
+     * An opaque type is written by a type adapter: its value holds the keys the adapter writes, not
+     * those of its fields, so the key of a field of that type is renamed but its value is left as it
+     * is. Pass {@code ntConfig::hasTypeAdapter} to use the adapters registered on an
+     * {@link re.neotamia.config.NTConfig}.
+     *
+     * @param config the configuration to mutate, the root of the file
+     * @param model  the model class the root of the file maps to
+     * @param from   the naming strategy the file was written with
+     * @param to     the naming strategy of the model now
+     * @param opaque tells whether a declared type is written by a type adapter, and is not walked
+     * @return the number of keys renamed
+     */
+    public static int renameKeys(@NotNull Config config, @NotNull Class<?> model, @NotNull NamingStrategy from, @NotNull NamingStrategy to,
+                                 @NotNull Predicate<Type> opaque) {
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        Objects.requireNonNull(opaque, "opaque");
+        return renameSection(config, model, from, to, opaque);
+    }
+
+    private static int renameSection(@NotNull Config section, @NotNull Class<?> type, @NotNull NamingStrategy from, @NotNull NamingStrategy to,
+                                     @NotNull Predicate<Type> opaque) {
+        int renamed = 0;
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (final Field field : current.getDeclaredFields()) {
+                if (ConfigKeys.isIgnoredBySerde(field)) continue;
+                String key;
+                if (ConfigKeys.hasFixedKey(field)) {
+                    key = ConfigKeys.keyOf(field, null);
+                } else {
+                    final String fromKey = from.transformName(field.getName());
+                    key = to.transformName(field.getName());
+                    if (!fromKey.equals(key) && moveKey(section, fromKey, key)) renamed++;
+                }
+                final Type fieldType = field.getGenericType();
+                if (!isOpaque(opaque, fieldType)) renamed += renameValue(section.get(Collections.singletonList(key)), fieldType, from, to, opaque);
+            }
+        }
+        return renamed;
+    }
+
+    private static int renameValue(@Nullable Object value, @Nullable Type type, @NotNull NamingStrategy from, @NotNull NamingStrategy to,
+                                   @NotNull Predicate<Type> opaque) {
+        final Class<?> raw = rawClass(type);
+        if (value == null || raw == null || isOpaque(opaque, type)) return 0;
+        if (Collection.class.isAssignableFrom(raw) || raw.isArray()) {
+            if (!(value instanceof List<?> list)) return 0;
+            final Type elementType = elementType(type);
+            int renamed = 0;
+            for (final Object element : list) renamed += renameValue(element, elementType, from, to, opaque);
+            return renamed;
+        }
+        if (Map.class.isAssignableFrom(raw)) {
+            // The keys of a map are data: only the sections it holds are walked.
+            if (!(value instanceof Config map)) return 0;
+            final Type valueType = type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 2
+                    ? parameterized.getActualTypeArguments()[1]
+                    : null;
+            int renamed = 0;
+            for (final var entry : map.entrySet()) renamed += renameValue(entry.getRawValue(), valueType, from, to, opaque);
+            return renamed;
+        }
+        if (value instanceof Config section && ConfigKeys.isModelType(raw)) return renameSection(section, raw, from, to, opaque);
+        return 0;
+    }
+
+    /**
+     * Moves one key of a section, never overwriting the target, with every comment of the entry on
+     * a {@link CommentedConfig}.
+     *
+     * @return true if the key was moved
+     */
+    private static boolean moveKey(@NotNull Config section, @NotNull String fromKey, @NotNull String toKey) {
+        final List<String> fromPath = Collections.singletonList(fromKey);
+        final List<String> toPath = Collections.singletonList(toKey);
+        if (!section.contains(fromPath) || section.contains(toPath)) return false;
+        section.set(toPath, section.<Object>getRaw(fromPath));
+        if (section instanceof CommentedConfig commentedSection) ConfigComments.move(commentedSection, fromPath, toPath);
+        section.remove(fromPath);
+        return true;
+    }
+
+    private static boolean isOpaque(@NotNull Predicate<Type> opaque, @Nullable Type type) {
+        if (type == null) return false;
+        try {
+            return opaque.test(type);
+        } catch (RuntimeException e) {
+            // A predicate that cannot answer leaves the value as it is.
+            return true;
+        }
+    }
+
+    /**
+     * Returns the class behind a declared type: the raw type of a parameterized type, the upper
+     * bound of a wildcard or of a type variable.
+     */
+    private static @Nullable Class<?> rawClass(@Nullable Type type) {
+        if (type instanceof Class<?> clazz) return clazz;
+        if (type instanceof ParameterizedType parameterized) return rawClass(parameterized.getRawType());
+        if (type instanceof GenericArrayType arrayType) {
+            final Class<?> component = rawClass(arrayType.getGenericComponentType());
+            return component != null ? component.arrayType() : null;
+        }
+        if (type instanceof WildcardType wildcard) return rawClass(wildcard.getUpperBounds()[0]);
+        if (type instanceof TypeVariable<?> variable) return rawClass(variable.getBounds()[0]);
+        return null;
+    }
+
+    /**
+     * Returns the declared type of the elements of a collection or an array type, or null when it is
+     * unknown.
+     */
+    private static @Nullable Type elementType(@Nullable Type type) {
+        if (type instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
+        if (type instanceof GenericArrayType arrayType) return arrayType.getGenericComponentType();
+        if (type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
+            return parameterized.getActualTypeArguments()[0];
+        return null;
     }
 
     /**

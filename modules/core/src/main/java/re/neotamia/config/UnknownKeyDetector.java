@@ -9,7 +9,6 @@ import re.neotamia.nightconfig.core.serde.NamingStrategy;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
@@ -289,7 +288,7 @@ final class UnknownKeyDetector {
             if (declaredShape(valueType, rules, walking) instanceof Shape entryShape) mapShape.entryShape = entryShape;
             return mapShape;
         }
-        if (!isDeclaredModelClass(raw) || !walking.add(raw)) return LEAF;
+        if (!ConfigKeys.isModelType(raw) || !walking.add(raw)) return LEAF;
 
         Shape shape = new Shape();
         for (Class<?> current = raw; current != null && current != Object.class; current = current.getSuperclass()) {
@@ -398,19 +397,6 @@ final class UnknownKeyDetector {
         return !type.isPrimitive() && !type.isEnum() && !type.isArray()
                 && !type.getName().startsWith("java.")
                 && !UnmodifiableConfig.class.isAssignableFrom(type);
-    }
-
-    /**
-     * Returns whether a declared type, with no value to look at, is a model class: a concrete class
-     * that is not part of the JDK or of the Kotlin library. An interface or an abstract class may be
-     * implemented by classes declaring other keys, so its keys are not derived.
-     *
-     * @param type the declared type
-     * @return true if the keys of the type can be derived from its fields
-     */
-    private static boolean isDeclaredModelClass(@NotNull Class<?> type) {
-        return isModelClass(type) && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
-                && !type.getName().startsWith("kotlin.");
     }
 
     private static void collect(@NotNull Config fileTree, @NotNull Map<String, Object> shape, @NotNull String basePath,
