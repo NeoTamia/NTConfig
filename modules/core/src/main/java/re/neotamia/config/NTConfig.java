@@ -25,7 +25,6 @@ import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
@@ -303,13 +302,13 @@ public class NTConfig {
      */
     private @NotNull UnknownKeys findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
                                                  @NotNull Object config) {
-        final String versionKey = versionKey(config);
+        final Set<String> versionKeys = versionKeys(config, namingStrategy);
         final List<String> inFile = fileTree != null
-                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy, this::isAdapted)
+                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys, config, namingStrategy, this::isAdapted)
                 : List.of();
         final Set<String> inMemoryOnly = new LinkedHashSet<>();
         if (target != fileTree && !target.isEmpty())
-            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy, this::isAdapted));
+            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys, config, namingStrategy, this::isAdapted));
         inFile.forEach(inMemoryOnly::remove);
         return new UnknownKeys(List.copyOf(inFile), List.copyOf(inMemoryOnly));
     }
@@ -621,7 +620,7 @@ public class NTConfig {
     private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict) {
         if (!detectsOnLoad(model)) return List.of();
         final List<String> unknownKeys =
-                UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKey(model), model, namingStrategy, this::isAdapted);
+                UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKeys(model, namingStrategy), model, namingStrategy, this::isAdapted);
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
@@ -1131,9 +1130,20 @@ public class NTConfig {
         return strictness == Strictness.STRICT;
     }
 
-    private static @Nullable String versionKey(@NotNull Object config) {
-        Field versionField = VersionUtils.findVersionField(config.getClass());
-        return versionField != null ? versionField.getName() : null;
+    /**
+     * Returns the top-level keys of the version field of a model that are never reported as unknown:
+     * the key the serializer writes for it, and the raw field name, under which older versions of
+     * NTConfig read the version and which {@link VersionUtils#extractVersion(Config, Class,
+     * NamingStrategy)} still reads when the first one is missing.
+     *
+     * @param config         the configuration object
+     * @param namingStrategy the naming strategy of the file
+     * @return the version keys, empty when the model has no version field
+     */
+    private static @NotNull Set<String> versionKeys(@NotNull Object config, @NotNull NamingStrategy namingStrategy) {
+        final var versionField = VersionUtils.findVersionField(config.getClass());
+        if (versionField == null) return Set.of();
+        return Set.copyOf(List.of(ConfigKeys.keyOf(versionField, namingStrategy), versionField.getName()));
     }
 
     static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> fileKeys, @NotNull List<String> memoryKeys,

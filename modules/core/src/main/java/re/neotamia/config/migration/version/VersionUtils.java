@@ -2,12 +2,14 @@ package re.neotamia.config.migration.version;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.config.ConfigKeys;
 import re.neotamia.config.annotation.ConfigVersion;
 import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -55,19 +57,40 @@ public class VersionUtils {
 
     /**
      * Extracts the version from a raw NightConfig tree using the config class as metadata.
+     * <p>
+     * The version is read under the key the serializer writes for the version field, see
+     * {@link #versionKey(Class, NamingStrategy)}; when that key is missing, under the raw field name,
+     * where older versions of NTConfig read it. {@link #setVersion(Config, Class, NamingStrategy,
+     * MigrationVersion)} always writes the first one.
      *
      * @param config         the raw config
      * @param clazz          the configuration class
-     * @param namingStrategy the naming strategy used for serialization (nullable)
+     * @param namingStrategy the naming strategy used for serialization, or null for the field name
      * @return the extracted version, or null if not found
      */
     public static @Nullable MigrationVersion extractVersion(@NotNull Config config, @NotNull Class<?> clazz, @Nullable NamingStrategy namingStrategy) {
-        Field versionField = findVersionField(clazz);
+        final Field versionField = findVersionField(clazz);
         if (versionField == null) return null;
-        String key = versionField.getName();
-        Object value = config.get(key);
+        Object value = config.get(Collections.singletonList(ConfigKeys.keyOf(versionField, namingStrategy)));
+        // Older versions of NTConfig read the version under the raw field name: a file written by
+        // hand for them still migrates.
+        if (value == null) value = config.get(Collections.singletonList(versionField.getName()));
         if (value == null) return null;
         return convertToConfigVersion(value);
+    }
+
+    /**
+     * Returns the top-level key of the version field of a configuration class: the key the
+     * serializer writes for it, its {@code @SerdeKey} (or {@code @SerdeConfig} key) if any, else
+     * the naming strategy applied to the field name.
+     *
+     * @param clazz          the configuration class
+     * @param namingStrategy the naming strategy used for serialization, or null for the field name
+     * @return the version key, or null when the class has no version field
+     */
+    public static @Nullable String versionKey(@NotNull Class<?> clazz, @Nullable NamingStrategy namingStrategy) {
+        final Field versionField = findVersionField(clazz);
+        return versionField != null ? ConfigKeys.keyOf(versionField, namingStrategy) : null;
     }
 
     /**
@@ -96,20 +119,23 @@ public class VersionUtils {
 
     /**
      * Sets the version in a raw NightConfig tree using the config class as metadata.
+     * <p>
+     * The version is written under the key the serializer writes for the version field, see
+     * {@link #versionKey(Class, NamingStrategy)}.
      *
      * @param config         the raw config
      * @param clazz          the configuration class
-     * @param namingStrategy the naming strategy used for serialization (nullable)
+     * @param namingStrategy the naming strategy used for serialization, or null for the field name
      * @param version        the version to set
      */
     public static void setVersion(@NotNull Config config, @NotNull Class<?> clazz, @Nullable NamingStrategy namingStrategy,
                                   @Nullable MigrationVersion version) {
         if (version == null) return;
-        Field versionField = findVersionField(clazz);
+        final Field versionField = findVersionField(clazz);
         if (versionField == null) return;
-        String key = versionField.getName();
-        Object converted = convertFromConfigVersion(version, versionField.getType());
-        config.set(key, converted);
+        final String key = ConfigKeys.keyOf(versionField, namingStrategy);
+        final Object converted = convertFromConfigVersion(version, versionField.getType());
+        config.set(Collections.singletonList(key), converted);
     }
 
     /**
