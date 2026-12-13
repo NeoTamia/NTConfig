@@ -9,12 +9,21 @@ import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeKey;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeSkip;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Compares the tree read from a configuration file with the tree rendered from the model and
@@ -29,9 +38,15 @@ import java.util.Map;
  * <p>
  * The keys declared by the model are always known, even when the render omits them: a field skipped
  * at serialization time, by {@code @SerdeSkipSerializingIf(IS_EMPTY)} for instance, still names a
- * key of the file. The keys serde ignores on both reads and writes are not declared: a
- * {@code transient} field or a field annotated with {@code @SerdeSkip} whose condition is
- * {@code ALWAYS} is never looked at, so a file key naming it is unknown.
+ * key of the file. When the declared type of such a field is a model class, a list or a map of
+ * model classes, the keys of the section are derived from that type, so a typo nested inside a
+ * skipped section is still reported. The keys serde ignores on both reads and writes are not
+ * declared: a {@code transient} field or a field annotated with {@code @SerdeSkip} whose condition
+ * is {@code ALWAYS} is never looked at, so a file key naming it is unknown.
+ * <p>
+ * A list that the model renders empty was emptied on purpose: its elements are not unknown. When
+ * the declared element type of the field is a model class, the keys of each element of the file are
+ * still checked against that type, and a key it does not declare is reported with its index.
  * <p>
  * The keys of a {@link Map} held by the model are chosen by the code, not declared: an entry that
  * the file has and the render does not was removed on purpose and is never reported. Only the entries
@@ -50,6 +65,12 @@ final class UnknownKeyDetector {
      */
     private static final class Shape extends LinkedHashMap<String, Object> {
         private boolean freeKeys;
+        /**
+         * The shape of every entry of a map whose shape comes from its declared type, and not from
+         * the render: every entry the file holds is checked against it. Null for a rendered map,
+         * whose removed entries are not explored.
+         */
+        private @Nullable Map<String, Object> entryShape;
     }
 
     /**
@@ -153,17 +174,110 @@ final class UnknownKeyDetector {
                 String key = declaredKey(field, namingStrategy);
                 Object shapeValue = shape.get(key);
                 if (shapeValue == null) {
-                    shape.put(key, LEAF);
+                    // Omitted by the render: the declared type tells what the section holds.
+                    shape.put(key, declaredShape(field.getGenericType(), namingStrategy, new HashSet<>()));
                     continue;
                 }
                 if (!(shapeValue instanceof Map<?, ?>)) continue;
 
                 @SuppressWarnings("unchecked")
                 Map<String, Object> childShape = (Map<String, Object>) shapeValue;
-                addDeclaredKeysOfValue(childShape, readField(field, model), namingStrategy);
+                Object value = readField(field, model);
+                addDeclaredKeysOfValue(childShape, value, namingStrategy);
+                if (childShape.isEmpty() && isEmptyList(value)) {
+                    // A list rendered empty: the elements of the file are checked against the type.
+                    Object elementShape = declaredShape(elementType(field.getGenericType()), namingStrategy, new HashSet<>());
+                    if (elementShape instanceof Shape elementSection) mergeShape((Shape) childShape, elementSection);
+                }
             }
             type = type.getSuperclass();
         }
+    }
+
+    /**
+     * Builds the shape of a value from its declared type alone, for a value the render does not
+     * show: a model class gives the shape of its declared keys, a collection or an array the shape
+     * of its elements, a map a shape with free keys whose entries all have the shape of the declared
+     * value type. Anything else, or a type already being walked (a recursive type), is a leaf.
+     *
+     * @param type           the declared type
+     * @param namingStrategy the naming strategy applied to the field names, may be null
+     * @param walking        the model classes being walked, to stop on recursive types
+     * @return the shape, or {@link #LEAF}
+     */
+    private static @NotNull Object declaredShape(@Nullable Type type, @Nullable NamingStrategy namingStrategy,
+                                                 @NotNull Set<Class<?>> walking) {
+        Class<?> raw = rawClass(type);
+        if (raw == null) return LEAF;
+        if (Collection.class.isAssignableFrom(raw) || raw.isArray()) {
+            Object elementShape = declaredShape(elementType(type), namingStrategy, walking);
+            // A list of scalars is not explored.
+            return elementShape instanceof Shape ? elementShape : LEAF;
+        }
+        if (Map.class.isAssignableFrom(raw)) {
+            Shape mapShape = new Shape();
+            mapShape.freeKeys = true;
+            Type valueType = type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 2
+                    ? parameterized.getActualTypeArguments()[1]
+                    : null;
+            if (declaredShape(valueType, namingStrategy, walking) instanceof Shape entryShape) mapShape.entryShape = entryShape;
+            return mapShape;
+        }
+        if (!isDeclaredModelClass(raw) || !walking.add(raw)) return LEAF;
+
+        Shape shape = new Shape();
+        for (Class<?> current = raw; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (isIgnoredBySerde(field)) continue;
+                shape.putIfAbsent(declaredKey(field, namingStrategy), declaredShape(field.getGenericType(), namingStrategy, walking));
+            }
+        }
+        walking.remove(raw);
+        return shape;
+    }
+
+    /**
+     * Returns the declared type of the elements of a collection or an array type.
+     *
+     * @param type the collection or array type
+     * @return the element type, or null when it is unknown
+     */
+    private static @Nullable Type elementType(@Nullable Type type) {
+        if (type instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
+        if (type instanceof GenericArrayType arrayType) return arrayType.getGenericComponentType();
+        if (type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
+            return parameterized.getActualTypeArguments()[0];
+        return null;
+    }
+
+    /**
+     * Returns the class behind a declared type: the raw type of a parameterized type, the upper
+     * bound of a wildcard or of a type variable.
+     *
+     * @param type the declared type
+     * @return the class, or null when there is none
+     */
+    private static @Nullable Class<?> rawClass(@Nullable Type type) {
+        if (type instanceof Class<?> clazz) return clazz;
+        if (type instanceof ParameterizedType parameterized) return rawClass(parameterized.getRawType());
+        if (type instanceof GenericArrayType arrayType) {
+            Class<?> component = rawClass(arrayType.getGenericComponentType());
+            return component != null ? component.arrayType() : null;
+        }
+        if (type instanceof WildcardType wildcard) return rawClass(wildcard.getUpperBounds()[0]);
+        if (type instanceof TypeVariable<?> variable) return rawClass(variable.getBounds()[0]);
+        return null;
+    }
+
+    private static boolean isEmptyList(@Nullable Object value) {
+        if (value instanceof Collection<?> collection) return collection.isEmpty();
+        return value != null && value.getClass().isArray() && Array.getLength(value) == 0;
+    }
+
+    private static void mergeShape(@NotNull Shape target, @NotNull Shape source) {
+        mergeInto(target, source);
+        if (source.freeKeys) target.freeKeys = true;
+        if (target.entryShape == null) target.entryShape = source.entryShape;
     }
 
     /**
@@ -277,6 +391,19 @@ final class UnknownKeyDetector {
                 && !UnmodifiableConfig.class.isAssignableFrom(type);
     }
 
+    /**
+     * Returns whether a declared type, with no value to look at, is a model class: a concrete class
+     * that is not part of the JDK or of the Kotlin library. An interface or an abstract class may be
+     * implemented by classes declaring other keys, so its keys are not derived.
+     *
+     * @param type the declared type
+     * @return true if the keys of the type can be derived from its fields
+     */
+    private static boolean isDeclaredModelClass(@NotNull Class<?> type) {
+        return isModelClass(type) && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
+                && !type.getName().startsWith("kotlin.");
+    }
+
     private static void collect(@NotNull Config fileTree, @NotNull Map<String, Object> shape, @NotNull String basePath,
                                 @Nullable String ignoredKey, @NotNull List<String> unknownPaths) {
         for (UnmodifiableConfig.Entry entry : fileTree.entrySet()) {
@@ -285,9 +412,14 @@ final class UnknownKeyDetector {
 
             String path = basePath + "." + key;
             Object expected = shape.get(key);
+            if (expected == null && shape instanceof Shape mapShape && mapShape.freeKeys) {
+                // An entry of a rendered map that the model no longer holds was removed by the code;
+                // the entries of a map known by its type only are checked against that type.
+                if (mapShape.entryShape != null) collectValue(entry.getValue(), mapShape.entryShape, path, unknownPaths);
+                continue;
+            }
             if (expected == null) {
-                // An entry of a map that the model no longer holds was removed by the code.
-                if (!(shape instanceof Shape mapShape && mapShape.freeKeys)) unknownPaths.add(path);
+                unknownPaths.add(path);
                 continue;
             }
             if (expected instanceof Map<?, ?> childShape) {

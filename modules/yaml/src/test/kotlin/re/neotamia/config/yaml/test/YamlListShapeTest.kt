@@ -42,7 +42,8 @@ class YamlListShapeTest {
         val ntConfig = NTConfig()
         ntConfig.registerYaml()
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
-        ntConfig.setWarningHandler { reports.add(it.unknownKeys()) }
+        // Only the save removes the keys: the load before it reports them too.
+        ntConfig.setWarningHandler { if (it.removing()) reports.add(it.unknownKeys()) }
         return ntConfig
     }
 

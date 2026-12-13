@@ -84,7 +84,7 @@ class TomlListUnknownKeysTest {
     }
 
     @Test
-    fun `a list emptied by the model reports nothing`() {
+    fun `a list emptied by the model reports only the keys its element type does not declare`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("emptied.toml")
         Files.writeString(
@@ -93,6 +93,9 @@ class TomlListUnknownKeysTest {
             [[entries]]
             name = "alpha"
             nmae = "typo"
+
+            [[entries]]
+            name = "beta"
             """.trimIndent()
         )
         val reported = mutableListOf<List<String>>()
@@ -100,7 +103,9 @@ class TomlListUnknownKeysTest {
 
         ntConfig.save(path, EntriesConfig()).close()
 
-        assertTrue(reported.isEmpty(), reported.toString())
+        // The elements removed by the model are not unknown keys, a typo inside them is.
+        assertEquals(listOf(listOf("$.entries[0].nmae")), reported)
+        assertFalse(path.readText().contains("alpha"), path.readText())
     }
 
     @Test

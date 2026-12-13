@@ -355,12 +355,16 @@ public class ConfigMigrationManager {
      *
      * @param <T>         the configuration type
      * @param config      the migrated configuration instance
-     * @param migrated    whether migration was performed
+     * @param migrated    whether migration was performed: a migration step ran, missing values were
+     *                    merged or the strategy is {@code OVERRIDE}, and the file was written
      * @param oldVersion  the version before migration
      * @param newVersion  the version after migration
      * @param backupPath  the backup path, if any
-     * @param unknownKeys the keys that the written file had but the model does not know, already
-     *                    reported and removed; empty if none
+     * @param unknownKeys the keys that the file had but the model does not know, already reported to
+     *                    the warning handler of the {@code NTConfig} instance; removed from the file
+     *                    when the operation wrote it ({@code loadAndUpdate} always does,
+     *                    {@code migrateAndLoad} when {@link #wasMigrated()}), left in it otherwise;
+     *                    empty if none
      */
     public record MigrationResult<T>(T config, boolean migrated, MigrationVersion oldVersion, MigrationVersion newVersion, Path backupPath,
                                      @NotNull List<String> unknownKeys) {
@@ -404,9 +408,9 @@ public class ConfigMigrationManager {
         }
 
         /**
-         * Returns whether the written file had keys that the model does not know.
+         * Returns whether the file had keys that the model does not know.
          *
-         * @return true if unknown keys were reported and removed
+         * @return true if unknown keys were reported
          */
         public boolean hasUnknownKeys() {
             return !unknownKeys.isEmpty();

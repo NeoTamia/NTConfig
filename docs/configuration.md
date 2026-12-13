@@ -10,17 +10,27 @@ Detection compares the tree read from the file with the tree the model renders, 
 sections. Paths are reported in JSONPath form: `$.prot`, `$.server.prot`, `$.servers[2].nmae`. The
 version key of the model is never reported.
 
-Unknown keys are only detected when a save happens: `load` alone reports nothing, and
-`migrateAndLoad` only when it writes the file (a migration ran, missing values were merged, or the
-strategy is `OVERRIDE`). `loadAndUpdate` always saves, so it always checks. A typo in a file that is
-only ever loaded is not reported.
+Every load detects the unknown keys too, against the model it fills, after the migration chain
+when there is one: `load` (into an instance, a class or from a `FileConfig`) and `migrateAndLoad`
+when it does not write the file. They are reported as a warning of kind `UNKNOWN_KEYS` with
+`removing` unset and no backup, whose message says the next save removes them: the load leaves the
+file as it is. In strict mode such a load throws an `NTConfigException` and changes nothing: a
+`load` into an instance checks a fresh instance of the same class first, so the given instance is
+not touched (a class without a no-argument constructor is checked on the instance itself, which is
+then already filled). When `migrateAndLoad` writes the file (a migration ran, missing values were
+merged, or the strategy is `OVERRIDE`) and with `loadAndUpdate`, which always writes, the keys are
+detected once, by the save, and reported as removed. `MigrationResult.unknownKeys()` lists them in
+both cases. Every public load method has a model to render, so none of them skips the detection.
 
 Lists of sections are not matched by position. The shape of a list is the union, at every depth, of
 the shapes of all its rendered elements: a key of a file element is unknown only when no rendered
 element has it. Reordering the list reports nothing, the elements the model removed are not unknown
 keys, and a section or a free key map that only some elements carry is not reported either. The
-reported path carries the index of the element in the file. A list that the model renders empty
-reports nothing at all: the removal was intentional.
+reported path carries the index of the element in the file. A list that the model renders empty was
+emptied on purpose, so its elements are not unknown keys; when the declared element type of the
+field is a model class (`List<Server>`), the keys of each element of the file are still checked
+against that type, and a typo is reported with its index (`$.servers[0].nmae`). A list of a type
+that is not a model class (`List<String>`, an interface) reports nothing.
 
 The keys of a `Map` field are chosen by the code, so they are never unknown: an entry that the file
 has and the model no longer holds (`homes.remove("alice")`) was removed on purpose and is dropped
@@ -38,8 +48,13 @@ Fields that serde ignores both when reading and when writing are not declared ke
 field (the default serializer honours the modifier) or a field skipped by `@SerdeSkip` with `ALWAYS`
 is never looked at, so a file key naming it is reported and dropped.
 
-A key declared but omitted by the render is known as a whole value: when it holds a section, that
-section is not explored, so a typo nested inside a skipped section is removed without a warning.
+A key declared but omitted by the render (a `null` section skipped by `@SerdeSkipSerializingIf`, an
+empty list...) is known, and its content is checked against the declared type of the field: a
+model class gives the keys of its fields, with the same rules as above, a `List<Server>` or an array
+the keys of its elements, a `Map<String, Server>` the keys of each of its entries. A typo nested
+inside a skipped section is therefore reported (`$.server.prot`) before the section is dropped. A
+field whose type is an interface, an abstract class, a JDK or Kotlin type is not explored, and the
+keys of a type written by a `TypeAdapter` are not known from its fields.
 
 A save runs in this order: detect the unknown keys, apply the strict mode, back the file up, report
 the keys, write the file. The keys are reported to the warning handler of the instance (see

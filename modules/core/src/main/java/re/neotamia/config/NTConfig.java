@@ -347,6 +347,10 @@ public class NTConfig {
      * Loads and deserializes a configuration file into the provided instance.
      * This method loads the configuration from the specified file path and
      * deserializes the loaded data into the fields of the given instance.
+     * <p>
+     * The keys of the file that the model does not know are reported to the warning handler, as
+     * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
+     * strict mode they make the load fail with an {@link NTConfigException}.
      *
      * @param <T>      the type of the configuration object
      * @param path     the path to the configuration file; must not be null
@@ -357,7 +361,20 @@ public class NTConfig {
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance) throws RuntimeException {
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             fileConfig.load();
+            final boolean strict = strictUnknownKeys;
+            if (strict) {
+                // Checked on a scratch instance first, so that a refused load leaves the instance as
+                // it was. Without a no-argument constructor the instance itself is checked.
+                final Object scratch = tryNewInstance(instance.getClass());
+                if (scratch != null) {
+                    loadFromConfig(fileConfig, scratch);
+                    reportUnknownKeysOnLoad(path, fileConfig, scratch, true);
+                    loadFromConfig(fileConfig, instance);
+                    return instance;
+                }
+            }
             loadFromConfig(fileConfig, instance);
+            reportUnknownKeysOnLoad(path, fileConfig, instance, strict);
             return instance;
         }
     }
@@ -366,6 +383,10 @@ public class NTConfig {
      * Loads and deserializes a configuration file into an instance of the specified class type.
      * This method creates a new instance of the given class, loads the configuration from the
      * provided file path, and deserializes the loaded data into the instance fields.
+     * <p>
+     * The keys of the file that the model does not know are reported to the warning handler, as
+     * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
+     * strict mode they make the load fail with an {@link NTConfigException}.
      *
      * @param <T>   the type of the configuration object
      * @param path  the path to the configuration file; must not be null
@@ -383,6 +404,10 @@ public class NTConfig {
      * Loads and deserializes a configuration file into an instance of the specified class type.
      * This method creates a new instance of the given class, loads the configuration from the
      * provided file configuration, and deserializes the loaded data into the instance fields.
+     * <p>
+     * The keys of the file that the model does not know are reported to the warning handler, as
+     * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
+     * strict mode they make the load fail with an {@link NTConfigException}.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to load; must not be null
@@ -399,7 +424,30 @@ public class NTConfig {
         }
         fileConfig.load();
         loadFromConfig(fileConfig, instance);
+        reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, strictUnknownKeys);
         return instance;
+    }
+
+    /**
+     * Detects the keys of a loaded tree that the model does not know, and reports them without
+     * touching the file: they are removed by the next save, after a backup. The model is rendered
+     * from the loaded instance, so the comparison follows the same rules as a save.
+     *
+     * @param path   the loaded file
+     * @param tree   the loaded tree, after the migrations if any
+     * @param model  the instance the tree was loaded into
+     * @param strict whether unknown keys make the load fail
+     * @return the unknown key paths, empty if there is none
+     * @throws NTConfigException in strict mode, when the tree has unknown keys
+     */
+    private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict) {
+        final List<String> unknownKeys =
+                UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKey(model), model, namingStrategy);
+        if (unknownKeys.isEmpty()) return unknownKeys;
+        if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
+        warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
+                describeUnknownKeysOnLoad(path, unknownKeys), null));
+        return unknownKeys;
     }
 
     /**
@@ -506,7 +554,9 @@ public class NTConfig {
      * The method loads the raw {@link FileConfig}, applies registered raw migration steps,
      * merges missing values from the provided template, and then deserializes into the target class.
      * <p>
-     * Writes replace the file atomically, as {@link #save(Path, Object)} does.
+     * Writes replace the file atomically, as {@link #save(Path, Object)} does. The unknown keys of the
+     * migrated tree are reported: removed by the write when the file is written, only reported (and
+     * left in the file) otherwise, see {@link #load(Path, Class)}.
      *
      * @param path            the configuration file path
      * @param clazz           the configuration class
@@ -517,6 +567,24 @@ public class NTConfig {
      */
     public <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
                                                                         @Nullable MergeStrategy strategy) {
+        return migrateAndLoad(path, clazz, currentTemplate, strategy, false);
+    }
+
+    /**
+     * Loads, migrates and merges a configuration, then writes it when something changed or when
+     * {@code alwaysSave} is set. The unknown keys are detected once, on the migrated tree: by the
+     * save when the file is written, by the load otherwise.
+     *
+     * @param path            the configuration file path
+     * @param clazz           the configuration class
+     * @param currentTemplate the current configuration template with defaults
+     * @param strategy        the merge strategy (null to use default)
+     * @param alwaysSave      whether to write the file even when nothing changed
+     * @param <T>             the configuration type
+     * @return the migration result containing the loaded/migrated configuration
+     */
+    private <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
+                                                                         @Nullable MergeStrategy strategy, boolean alwaysSave) {
         if (!Files.exists(path)) {
             try (var fileConfig = save(path, currentTemplate)) {
                 return new ConfigMigrationManager.MigrationResult<>(currentTemplate, false, null,
@@ -546,10 +614,10 @@ public class NTConfig {
                 mergedMissing = mergeResult.wasMerged();
             }
 
-            boolean shouldSave = rawResult.wasMigrated() || mergedMissing || strategy == MergeStrategy.OVERRIDE;
-            List<String> unknownKeys = List.of();
+            boolean changed = rawResult.wasMigrated() || mergedMissing || strategy == MergeStrategy.OVERRIDE;
+            List<String> unknownKeys;
             Path backupPath = rawResult.backupPath();
-            if (shouldSave) {
+            if (changed || alwaysSave) {
                 // The migrated tree is what the file currently holds: unknown keys are detected on it,
                 // after the whole migration chain, so that renamed keys are not reported.
                 var saved = strategy == MergeStrategy.OVERRIDE
@@ -558,9 +626,11 @@ public class NTConfig {
                 saved.fileConfig().close();
                 unknownKeys = saved.unknownKeys();
                 if (backupPath == null) backupPath = saved.backupPath();
+            } else {
+                unknownKeys = reportUnknownKeysOnLoad(path, fileConfig, instance, strictUnknownKeys);
             }
 
-            return new ConfigMigrationManager.MigrationResult<>(instance, shouldSave, rawResult.oldVersion(), rawResult.newVersion(),
+            return new ConfigMigrationManager.MigrationResult<>(instance, changed, rawResult.oldVersion(), rawResult.newVersion(),
                     backupPath, unknownKeys);
         } finally {
             fileConfig.close();
@@ -594,14 +664,8 @@ public class NTConfig {
      * @return the migration result containing the loaded/migrated configuration
      */
     public <T> ConfigMigrationManager.MigrationResult<T> loadAndUpdate(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate, MergeStrategy strategy) {
-        ConfigMigrationManager.MigrationResult<T> result = migrateAndLoad(path, clazz, currentTemplate, strategy);
         // Always save to ensure a file is up to date (comments, formatting, etc.)
-        var saved = save(path, result.config(), null, null);
-        saved.fileConfig().close();
-        Path backupPath = result.backupPath() != null ? result.backupPath() : saved.backupPath();
-        List<String> unknownKeys = result.unknownKeys().isEmpty() ? saved.unknownKeys() : result.unknownKeys();
-        return new ConfigMigrationManager.MigrationResult<>(result.config(), result.wasMigrated(), result.oldVersion(), result.newVersion(),
-                backupPath, unknownKeys);
+        return migrateAndLoad(path, clazz, currentTemplate, strategy, true);
     }
 
     /**
@@ -660,6 +724,16 @@ public class NTConfig {
      */
     public MergeStrategy getDefaultMergeStrategy() {
         return migrationManager.getDefaultMergeStrategy();
+    }
+
+    private static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
+        try {
+            final var constructor = clazz.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor.newInstance();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
     }
 
     private <T> @NotNull T newInstance(@NotNull Class<T> clazz) {
@@ -760,6 +834,16 @@ public class NTConfig {
                 + (backupPath != null
                         ? "A backup of the original file is available at " + backupPath + "."
                         : "The file does not exist yet, so there was nothing to back up.");
+    }
+
+    static @NotNull String describeUnknownKeysOnLoad(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
+        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
+                + ". They are not used and the file was left unchanged; the next save will remove them, after a backup of the file.";
+    }
+
+    private static @NotNull String strictUnknownKeysOnLoadMessage(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
+        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
+                + ". Strict mode is enabled, the configuration was not loaded.";
     }
 
     private static @NotNull String strictUnknownKeysMessage(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
