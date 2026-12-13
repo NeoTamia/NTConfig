@@ -19,6 +19,7 @@ import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.file.FileConfig;
+import re.neotamia.nightconfig.core.io.ParsingException;
 import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
@@ -757,10 +758,11 @@ public class NTConfig {
      * migrated tree are reported: removed by the write when the file is written, only reported (and
      * left in the file) otherwise, see {@link #load(Path, Class)}.
      * <p>
-     * A file that cannot be parsed is handled as {@link #save(Path, Object)} handles it: it is backed
-     * up, reported as an {@code UNREADABLE_FILE} warning and replaced by {@code currentTemplate},
-     * which the result holds; in strict mode an {@link NTConfigException} is thrown and nothing is
-     * written. {@link #loadAndUpdate(Path, Class, Object, MergeStrategy)} does the same.
+     * An existing file that cannot be parsed is never replaced: in strict and lenient mode alike, an
+     * {@link NTConfigException} naming the file, with the parsing error as its cause, is thrown and
+     * nothing is written, backed up or reported. {@link #loadAndUpdate(Path, Class, Object,
+     * MergeStrategy)} does the same. Only {@link #save(Path, Object)} overwrites an unreadable file,
+     * after a backup.
      *
      * @param path            the configuration file path
      * @param clazz           the configuration class
@@ -787,8 +789,9 @@ public class NTConfig {
      *                        uses the one of the instance, see {@link #setStrictMode(boolean)}
      * @param <T>             the configuration type
      * @return the migration result containing the loaded/migrated configuration
-     * @throws NTConfigException in strict mode, when the migrated file has unknown keys or cannot be
-     *                           parsed; the file is then left as it was
+     * @throws NTConfigException when the existing file cannot be parsed, in any mode, or in strict
+     *                           mode when the migrated file has unknown keys; the file is then
+     *                           left as it was
      */
     public <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
                                                                         @Nullable MergeStrategy strategy, @NotNull Strictness strictness) {
@@ -804,7 +807,8 @@ public class NTConfig {
      * @param clazz           the configuration class
      * @param currentTemplate the current configuration template with defaults
      * @param strategy        the merge strategy (null to use default)
-     * @param strict          whether unknown keys and an unreadable file make the operation fail
+     * @param strict          whether unknown keys make the operation fail; an unreadable file
+     *                        always does
      * @param alwaysSave      whether to write the file even when nothing changed
      * @param <T>             the configuration type
      * @return the migration result containing the loaded/migrated configuration
@@ -824,13 +828,10 @@ public class NTConfig {
         try {
             try {
                 fileConfig.load();
-            } catch (RuntimeException e) {
-                // An unreadable file is handled as save(Path) does: refused in strict mode, else
-                // backed up, reported and replaced by the template.
-                final SaveOutcome saved = save(path, currentTemplate, null, null, strict);
-                saved.fileConfig().close();
-                return new ConfigMigrationManager.MigrationResult<>(currentTemplate, false, null,
-                        VersionUtils.extractVersion(currentTemplate), saved.backupPath());
+            } catch (ParsingException e) {
+                // A load never resets a configuration it cannot read, in any mode: the user fixes
+                // the file. Nothing is written, backed up or reported.
+                throw new NTConfigException(unparseableOnLoadMessage(path, e), e);
             }
 
             var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy, this::warn);
@@ -915,8 +916,9 @@ public class NTConfig {
      *                        uses the one of the instance, see {@link #setStrictMode(boolean)}
      * @param <T>             the configuration type
      * @return the migration result containing the loaded/migrated configuration
-     * @throws NTConfigException in strict mode, when the migrated file has unknown keys or cannot be
-     *                           parsed; the file is then left as it was
+     * @throws NTConfigException when the existing file cannot be parsed, in any mode, or in strict
+     *                           mode when the migrated file has unknown keys; the file is then
+     *                           left as it was
      */
     public <T> ConfigMigrationManager.MigrationResult<T> loadAndUpdate(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
                                                                        @Nullable MergeStrategy strategy, @NotNull Strictness strictness) {
@@ -1170,6 +1172,11 @@ public class NTConfig {
                 + (backupPath != null
                         ? "A backup of the original file is available at " + backupPath + "."
                         : "The file no longer exists, so there was nothing to back up.");
+    }
+
+    private static @NotNull String unparseableOnLoadMessage(@NotNull Path configPath, @NotNull Exception error) {
+        return "The existing configuration file " + configPath + " cannot be parsed (" + rootMessage(error)
+                + "). It was left unchanged and nothing was loaded: fix or remove the file.";
     }
 
     private static @NotNull String strictUnreadableMessage(@NotNull Path configPath, @NotNull Exception error) {

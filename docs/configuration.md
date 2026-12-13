@@ -129,9 +129,11 @@ A file that exists but cannot be parsed is the worst case for a save, so it is n
 silently: the file is backed up with the `unreadable` suffix, even when backups are disabled, then a
 warning of kind `UNREADABLE_FILE` gives the parsing error (its `cause`) and the backup path, and only
 then the file is overwritten. In strict mode a `NTConfigException` is thrown and nothing is written.
-`migrateAndLoad` and `loadAndUpdate` handle an unreadable file the same way: in lenient mode the file
-is backed up, reported and replaced by the template, which the result holds (`backupPath()` gives
-the backup); in strict mode they throw and leave the file as it is.
+Only a save overwrites an unreadable file. `migrateAndLoad` and `loadAndUpdate` load the file first,
+and a load never resets a configuration it cannot read: in lenient and strict mode alike they throw
+an `NTConfigException` that names the file and carries the parsing error (night-config's
+`ParsingException`) as its cause. Nothing is written, backed up or reported; the user fixes or
+removes the file.
 
 ## Warnings
 

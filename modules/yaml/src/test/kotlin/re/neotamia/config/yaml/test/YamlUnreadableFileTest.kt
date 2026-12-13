@@ -14,6 +14,7 @@ import re.neotamia.config.migration.step.IConfigMigrationStep
 import re.neotamia.config.migration.version.MigrationVersion
 import re.neotamia.config.yaml.registerYaml
 import re.neotamia.nightconfig.core.Config
+import re.neotamia.nightconfig.core.io.ParsingException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.listDirectoryEntries
@@ -122,16 +123,18 @@ class YamlUnreadableFileTest {
         assertContentEquals(original, backups.first().readBytes())
     }
 
-    private fun assertOverwrittenAfterBackup(path: Path, original: ByteArray, warnings: List<NTConfigWarning>) {
-        val warning = warnings.single()
-        assertEquals(NTConfigWarning.Kind.UNREADABLE_FILE, warning.kind())
-        assertContentEquals(original, requireNotNull(warning.backupPath()).readBytes())
-        assertTrue(requireNotNull(warning.backupPath()).fileName.toString().contains("_unreadable_"))
-        assertTrue(path.readText().contains("new-name: default"), path.readText())
+    private fun assertRefusedUntouched(path: Path, original: ByteArray, warnings: List<NTConfigWarning>, call: () -> Unit) {
+        val exception = assertFailsWith<NTConfigException> { call() }
+
+        assertTrue(requireNotNull(exception.message).contains(path.toString()), exception.message)
+        assertTrue(exception.cause is ParsingException, exception.cause.toString())
+        assertContentEquals(original, path.readBytes())
+        assertFalse(Files.exists(tempDir.resolve("backups")))
+        assertTrue(warnings.isEmpty(), warnings.toString())
     }
 
     @Test
-    fun `migrateAndLoad backs an unreadable file up, warns and writes the template`() {
+    fun `migrateAndLoad refuses an unreadable file and leaves it untouched`() {
         val ntConfig = newNtConfig()
         val warnings = mutableListOf<NTConfigWarning>()
         ntConfig.setWarningHandler { warnings.add(it) }
@@ -139,14 +142,16 @@ class YamlUnreadableFileTest {
         Files.writeString(path, "name: [unclosed\nport: 1\n")
         val original = path.readBytes()
 
-        val result = ntConfig.migrateAndLoad(path, MigratingConfig::class.java, MigratingConfig())
-
-        assertEquals("default", result.config.newName)
-        assertOverwrittenAfterBackup(path, original, warnings)
+        assertRefusedUntouched(path, original, warnings) {
+            ntConfig.migrateAndLoad(path, MigratingConfig::class.java, MigratingConfig())
+        }
+        assertRefusedUntouched(path, original, warnings) {
+            ntConfig.migrateAndLoad(path, MigratingConfig::class.java, MigratingConfig(), null, Strictness.STRICT)
+        }
     }
 
     @Test
-    fun `loadAndUpdate backs an unreadable file up, warns and writes the template`() {
+    fun `loadAndUpdate refuses an unreadable file and leaves it untouched`() {
         val ntConfig = newNtConfig()
         val warnings = mutableListOf<NTConfigWarning>()
         ntConfig.setWarningHandler { warnings.add(it) }
@@ -154,27 +159,11 @@ class YamlUnreadableFileTest {
         Files.writeString(path, "name: [unclosed\nport: 1\n")
         val original = path.readBytes()
 
-        val result = ntConfig.loadAndUpdate(path, MigratingConfig::class.java, MigratingConfig())
-
-        assertEquals("default", result.config.newName)
-        assertOverwrittenAfterBackup(path, original, warnings)
-    }
-
-    @Test
-    fun `strict migrateAndLoad and loadAndUpdate refuse an unreadable file`() {
-        val ntConfig = newNtConfig()
-        val path = tempDir.resolve("broken-strict-migrate.yml")
-        Files.writeString(path, "name: [unclosed\nport: 1\n")
-        val original = path.readBytes()
-
-        assertFailsWith<NTConfigException> {
-            ntConfig.migrateAndLoad(path, MigratingConfig::class.java, MigratingConfig(), null, Strictness.STRICT)
+        assertRefusedUntouched(path, original, warnings) {
+            ntConfig.loadAndUpdate(path, MigratingConfig::class.java, MigratingConfig())
         }
-        assertFailsWith<NTConfigException> {
+        assertRefusedUntouched(path, original, warnings) {
             ntConfig.loadAndUpdate(path, MigratingConfig::class.java, MigratingConfig(), null, Strictness.STRICT)
         }
-
-        assertContentEquals(original, path.readBytes())
-        assertFalse(Files.exists(tempDir.resolve("backups")))
     }
 }
