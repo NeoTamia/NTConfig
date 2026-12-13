@@ -349,13 +349,12 @@ public class NTConfig {
      */
     private @NotNull UnknownKeys findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
                                                  @NotNull Object config, @NotNull NamingStrategy namingStrategy) {
-        final Set<String> versionKeys = versionKeys(config, namingStrategy);
         final List<String> inFile = fileTree != null
-                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys, config, namingStrategy, this::hasTypeAdapter)
+                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys(config, namingStrategy, fileTree), config, namingStrategy, this::hasTypeAdapter)
                 : List.of();
         final Set<String> inMemoryOnly = new LinkedHashSet<>();
         if (target != fileTree && !target.isEmpty())
-            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys, config, namingStrategy, this::hasTypeAdapter));
+            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys(config, namingStrategy, target), config, namingStrategy, this::hasTypeAdapter));
         inFile.forEach(inMemoryOnly::remove);
         return new UnknownKeys(List.copyOf(inFile), List.copyOf(inMemoryOnly));
     }
@@ -674,7 +673,7 @@ public class NTConfig {
                                                           @NotNull Conversion conversion) {
         if (!detectsOnLoad(model)) return List.of();
         final NamingStrategy strategy = conversion.namingStrategy();
-        final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion), versionKeys(model, strategy),
+        final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion), versionKeys(model, strategy, tree),
                 model, strategy, this::hasTypeAdapter);
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
@@ -1011,6 +1010,7 @@ public class NTConfig {
 
             final Conversion conversion = conversion(fileConfig.configFormat());
             var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, conversion.namingStrategy(), this::warn);
+            moveLegacyVersion(fileConfig, clazz, conversion.namingStrategy());
 
             Config templateConfig = Config.inMemory();
             serializeToConfig(templateConfig, currentTemplate, conversion);
@@ -1198,6 +1198,20 @@ public class NTConfig {
         }
     }
 
+    /**
+     * Moves a version still held by a variant of its key, when no migration wrote it, to the key of
+     * the serializer, before the merge adds that key from the template: the variant is then neither
+     * reported as unknown nor taken over by the default version.
+     *
+     * @param tree           the migrated tree
+     * @param clazz          the configuration class
+     * @param namingStrategy the naming strategy of the file
+     */
+    private static void moveLegacyVersion(@NotNull Config tree, @NotNull Class<?> clazz, @NotNull NamingStrategy namingStrategy) {
+        if (VersionUtils.legacyVersionKeys(tree, clazz, namingStrategy).isEmpty()) return;
+        VersionUtils.setVersion(tree, clazz, namingStrategy, VersionUtils.extractVersion(tree, clazz, namingStrategy));
+    }
+
     private <T> void serializeToConfig(@NotNull Config target, @NotNull T template, @NotNull Conversion conversion) throws NTConfigException {
         try {
             conversion.serdeContext().getSerializer().serializeFields(template, target);
@@ -1309,19 +1323,29 @@ public class NTConfig {
     }
 
     /**
-     * Returns the top-level keys of the version field of a model that are never reported as unknown:
-     * the key the serializer writes for it, and the raw field name, under which older versions of
-     * NTConfig read the version and which {@link VersionUtils#extractVersion(Config, Class,
-     * NamingStrategy)} still reads when the first one is missing.
+     * Returns the top-level keys of a tree that hold the version of a model and are never reported
+     * as unknown: the key the serializer writes for the version field and, when the tree lacks it,
+     * the variants of the field name the tree actually holds (see
+     * {@link VersionUtils#legacyVersionKeys(Config, Class, NamingStrategy)}), which are read as the
+     * version and moved to the key of the serializer by the next write. Variants holding different
+     * versions are not the version: they are reported.
      *
      * @param config         the configuration object
      * @param namingStrategy the naming strategy of the file
+     * @param tree           the tree whose keys are checked
      * @return the version keys, empty when the model has no version field
      */
-    private static @NotNull Set<String> versionKeys(@NotNull Object config, @NotNull NamingStrategy namingStrategy) {
-        final var versionField = VersionUtils.findVersionField(config.getClass());
-        if (versionField == null) return Set.of();
-        return Set.copyOf(List.of(ConfigKeys.keyOf(versionField, namingStrategy), versionField.getName()));
+    private static @NotNull Set<String> versionKeys(@NotNull Object config, @NotNull NamingStrategy namingStrategy, @NotNull Config tree) {
+        final String key = VersionUtils.versionKey(config.getClass(), namingStrategy);
+        if (key == null) return Set.of();
+        final Set<String> keys = new LinkedHashSet<>();
+        keys.add(key);
+        try {
+            keys.addAll(VersionUtils.legacyVersionKeys(tree, config.getClass(), namingStrategy));
+        } catch (RuntimeException e) {
+            // Conflicting or unreadable variants are not the version.
+        }
+        return keys;
     }
 
     static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> fileKeys, @NotNull List<String> memoryKeys,

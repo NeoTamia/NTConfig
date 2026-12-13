@@ -3,14 +3,21 @@ package re.neotamia.config.migration.version;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import re.neotamia.config.ConfigKeys;
+import re.neotamia.config.NTConfigException;
 import re.neotamia.config.annotation.ConfigVersion;
+import re.neotamia.nightconfig.core.CommentedConfig;
 import re.neotamia.nightconfig.core.Config;
+import re.neotamia.nightconfig.core.ConfigComments;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -18,6 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class VersionUtils {
     private static final ConcurrentHashMap<Class<?>, Optional<Field>> VERSION_FIELDS = new ConcurrentHashMap<>();
+    /** The strategies whose variant of the version field name is looked up, after the raw name. */
+    private static final List<NamingStrategy> VARIANT_STRATEGIES =
+            List.of(NamingStrategy.KEBAB_CASE, NamingStrategy.SNAKE_CASE, NamingStrategy.CAMEL_CASE, NamingStrategy.PASCAL_CASE);
     /**
      * Utility class for version helpers.
      */
@@ -59,24 +69,85 @@ public class VersionUtils {
      * Extracts the version from a raw NightConfig tree using the config class as metadata.
      * <p>
      * The version is read under the key the serializer writes for the version field, see
-     * {@link #versionKey(Class, NamingStrategy)}; when that key is missing, under the raw field name,
-     * where older versions of NTConfig read it. {@link #setVersion(Config, Class, NamingStrategy,
-     * MigrationVersion)} always writes the first one.
+     * {@link #versionKey(Class, NamingStrategy)}. When that key is missing, it is read under the
+     * variants of the field name, see {@link #legacyVersionKeys(Config, Class, NamingStrategy)}: the
+     * raw field name, under which older versions of NTConfig read it, and the field name in the other
+     * built-in naming strategies, so that a file written before a change of naming convention keeps
+     * its version. {@link #setVersion(Config, Class, NamingStrategy, MigrationVersion)} moves it to
+     * the key of the serializer, and the variant is removed.
      *
      * @param config         the raw config
      * @param clazz          the configuration class
      * @param namingStrategy the naming strategy used for serialization, or null for the field name
      * @return the extracted version, or null if not found
+     * @throws NTConfigException when the key of the serializer is missing and several variants hold
+     *                           different versions
      */
     public static @Nullable MigrationVersion extractVersion(@NotNull Config config, @NotNull Class<?> clazz, @Nullable NamingStrategy namingStrategy) {
         final Field versionField = findVersionField(clazz);
         if (versionField == null) return null;
         Object value = config.get(Collections.singletonList(ConfigKeys.keyOf(versionField, namingStrategy)));
-        // Older versions of NTConfig read the version under the raw field name: a file written by
-        // hand for them still migrates.
-        if (value == null) value = config.get(Collections.singletonList(versionField.getName()));
+        if (value == null) {
+            final List<String> legacyKeys = legacyVersionKeys(config, clazz, namingStrategy);
+            if (!legacyKeys.isEmpty()) value = config.get(Collections.singletonList(legacyKeys.getFirst()));
+        }
         if (value == null) return null;
         return convertToConfigVersion(value);
+    }
+
+    /**
+     * Returns the keys under which a tree holds the version when the key of the serializer (see
+     * {@link #versionKey(Class, NamingStrategy)}) is missing: the variants of the name of the
+     * version field that are present, among the raw field name and the field name in
+     * {@link NamingStrategy#KEBAB_CASE}, {@link NamingStrategy#SNAKE_CASE},
+     * {@link NamingStrategy#CAMEL_CASE} and {@link NamingStrategy#PASCAL_CASE}. Several variants are
+     * returned only when they hold the same version.
+     * <p>
+     * Only the variants actually present are returned: they are read as the version, moved to the
+     * key of the serializer by {@link #setVersion(Config, Class, NamingStrategy, MigrationVersion)},
+     * and never reported as unknown keys.
+     *
+     * @param config         the raw config
+     * @param clazz          the configuration class
+     * @param namingStrategy the naming strategy used for serialization, or null for the field name
+     * @return the variants present, in the order above; empty when the key of the serializer is
+     * present, when no variant is, or when the class has no version field
+     * @throws NTConfigException when several variants hold different versions
+     */
+    public static @NotNull List<String> legacyVersionKeys(@NotNull Config config, @NotNull Class<?> clazz,
+                                                          @Nullable NamingStrategy namingStrategy) {
+        final Field versionField = findVersionField(clazz);
+        if (versionField == null) return List.of();
+        final String key = ConfigKeys.keyOf(versionField, namingStrategy);
+        if (config.contains(Collections.singletonList(key))) return List.of();
+
+        final Set<String> candidates = new LinkedHashSet<>();
+        candidates.add(versionField.getName());
+        for (final NamingStrategy strategy : VARIANT_STRATEGIES) candidates.add(strategy.transformName(versionField.getName()));
+        candidates.remove(key);
+
+        final List<String> present = new ArrayList<>();
+        MigrationVersion found = null;
+        for (final String candidate : candidates) {
+            final Object value = config.get(Collections.singletonList(candidate));
+            if (value == null) continue;
+            final MigrationVersion version = convertToConfigVersion(value);
+            if (found != null && !found.isEqualTo(version)) {
+                throw new NTConfigException("The version of " + clazz.getName() + " is missing under its key '" + key
+                        + "' and is found with different values under " + describe(config, present, candidate)
+                        + ": NTConfig cannot tell which one is the version of the file. Keep only one of these keys.");
+            }
+            found = version;
+            present.add(candidate);
+        }
+        return List.copyOf(present);
+    }
+
+    private static @NotNull String describe(@NotNull Config config, @NotNull List<String> present, @NotNull String conflicting) {
+        final List<String> parts = new ArrayList<>();
+        for (final String key : present) parts.add("'" + key + "' (" + config.get(Collections.singletonList(key)) + ")");
+        parts.add("'" + conflicting + "' (" + config.get(Collections.singletonList(conflicting)) + ")");
+        return String.join(", ", parts);
     }
 
     /**
@@ -121,7 +192,10 @@ public class VersionUtils {
      * Sets the version in a raw NightConfig tree using the config class as metadata.
      * <p>
      * The version is written under the key the serializer writes for the version field, see
-     * {@link #versionKey(Class, NamingStrategy)}.
+     * {@link #versionKey(Class, NamingStrategy)}. When that key was missing and the version was held
+     * by a variant of the field name (see {@link #legacyVersionKeys(Config, Class, NamingStrategy)}),
+     * the variant is moved: its comment follows on a {@link CommentedConfig}, and the old key is
+     * removed, without a warning.
      *
      * @param config         the raw config
      * @param clazz          the configuration class
@@ -133,9 +207,16 @@ public class VersionUtils {
         if (version == null) return;
         final Field versionField = findVersionField(clazz);
         if (versionField == null) return;
-        final String key = ConfigKeys.keyOf(versionField, namingStrategy);
+        final List<String> keyPath = Collections.singletonList(ConfigKeys.keyOf(versionField, namingStrategy));
+        final List<String> legacyKeys = legacyVersionKeys(config, clazz, namingStrategy);
         final Object converted = convertFromConfigVersion(version, versionField.getType());
-        config.set(Collections.singletonList(key), converted);
+        config.set(keyPath, converted);
+        for (final String legacyKey : legacyKeys) {
+            final List<String> legacyPath = Collections.singletonList(legacyKey);
+            if (config instanceof CommentedConfig commentedConfig && commentedConfig.getComment(keyPath) == null)
+                ConfigComments.move(commentedConfig, legacyPath, keyPath);
+            config.remove(legacyPath);
+        }
     }
 
     /**
