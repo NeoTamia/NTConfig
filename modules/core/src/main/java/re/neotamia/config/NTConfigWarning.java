@@ -19,8 +19,9 @@ import java.util.Objects;
  * @param backupPath  the backup that holds the file as it was before the change, or {@code null}
  *                    when nothing is removed or the file did not exist
  * @param removing    {@code true} when the reported content is being removed from the file (unknown
- *                    keys dropped, an unreadable file overwritten), {@code false} when it is only
- *                    reported and the file is left as it is
+ *                    keys dropped, an unreadable file overwritten), {@code false} when the file
+ *                    loses nothing: keys only reported by a load, or unknown keys that only the
+ *                    caller's {@code FileConfig} held in memory and that are not written
  * @param message     a human-readable description of the warning, with the file and every path
  * @param cause       the error behind the warning, the parsing error of an unreadable file or the
  *                    exception of a migration hook for instance; may be {@code null}

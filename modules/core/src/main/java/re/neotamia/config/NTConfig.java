@@ -253,7 +253,8 @@ public class NTConfig {
 
         try {
             final Config rendered = renderModel(config);
-            final List<String> unknownKeys = findUnknownKeys(fileTree, fileConfig, rendered, config);
+            final UnknownKeys found = findUnknownKeys(fileTree, fileConfig, rendered, config);
+            final List<String> unknownKeys = found.all();
             final boolean unreadable = fileTree == null && parseError != null;
             if (strict && !unknownKeys.isEmpty()) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
             if (strict && unreadable) throw new NTConfigException(strictUnreadableMessage(path, parseError));
@@ -265,11 +266,13 @@ public class NTConfig {
                         describeUnreadableFile(path, parseError, backupPath), parseError));
             }
             if (!unknownKeys.isEmpty()) {
-                if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
+                // Only a file that loses keys is backed up: keys set in memory only were never in it.
+                final boolean fileLosesKeys = !found.inFile().isEmpty();
+                if (fileLosesKeys && backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
                 // Reported before the write: the keys are announced, with their backup, before they
                 // leave the file.
-                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, backupPath, true,
-                        describeUnknownKeys(path, unknownKeys, backupPath), null));
+                warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, fileLosesKeys ? backupPath : null,
+                        fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null));
             }
             if (fileTree != null) copyUserComments(fileTree, rendered);
 
@@ -289,23 +292,40 @@ public class NTConfig {
     /**
      * Collects the unknown keys a save drops: the keys of the file, and the keys that the caller put
      * in memory on the target configuration, that the model does not know. A path found on both
-     * sides is listed once.
+     * sides counts as a key of the file.
      *
      * @param fileTree the tree read from the existing file, may be null
      * @param target   the configuration about to be written, with what the caller put in it
      * @param rendered the tree rendered from the model
      * @param config   the configuration object
-     * @return the unknown key paths, empty if there is none
+     * @return the unknown key paths of the file and of the memory only
      */
-    private @NotNull List<String> findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
-                                                  @NotNull Object config) {
+    private @NotNull UnknownKeys findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
+                                                 @NotNull Object config) {
         final String versionKey = versionKey(config);
-        final Set<String> unknownKeys = new LinkedHashSet<>();
-        if (fileTree != null)
-            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy, this::isAdapted));
+        final List<String> inFile = fileTree != null
+                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy, this::isAdapted)
+                : List.of();
+        final Set<String> inMemoryOnly = new LinkedHashSet<>();
         if (target != fileTree && !target.isEmpty())
-            unknownKeys.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy, this::isAdapted));
-        return List.copyOf(unknownKeys);
+            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy, this::isAdapted));
+        inFile.forEach(inMemoryOnly::remove);
+        return new UnknownKeys(List.copyOf(inFile), List.copyOf(inMemoryOnly));
+    }
+
+    /**
+     * The unknown keys of a save.
+     *
+     * @param inFile       the keys the file holds, which the write removes from it
+     * @param inMemoryOnly the keys only the caller's configuration holds in memory, which are not
+     *                     written
+     */
+    private record UnknownKeys(@NotNull List<String> inFile, @NotNull List<String> inMemoryOnly) {
+        @NotNull List<String> all() {
+            final List<String> all = new ArrayList<>(inFile);
+            all.addAll(inMemoryOnly);
+            return List.copyOf(all);
+        }
     }
 
     /**
@@ -1110,12 +1130,23 @@ public class NTConfig {
         return versionField != null ? versionField.getName() : null;
     }
 
-    static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> unknownPaths, @Nullable Path backupPath) {
-        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
-                + ". They are being removed from the file. "
-                + (backupPath != null
-                        ? "A backup of the original file is available at " + backupPath + "."
-                        : "The file does not exist yet, so there was nothing to back up.");
+    static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> fileKeys, @NotNull List<String> memoryKeys,
+                                               @Nullable Path backupPath) {
+        final StringBuilder message = new StringBuilder();
+        if (!fileKeys.isEmpty()) {
+            message.append("Unknown configuration key(s) in ").append(configPath).append(": ").append(String.join(", ", fileKeys))
+                    .append(". They are being removed from the file. ")
+                    .append(backupPath != null
+                            ? "A backup of the original file is available at " + backupPath + "."
+                            : "The file no longer exists, so there was nothing to back up.");
+        }
+        if (!memoryKeys.isEmpty()) {
+            if (!message.isEmpty()) message.append(' ');
+            message.append("Unknown configuration key(s) set in memory for ").append(configPath).append(": ")
+                    .append(String.join(", ", memoryKeys))
+                    .append(". They are not in the file and are not written to it.");
+        }
+        return message.toString();
     }
 
     static @NotNull String describeUnknownKeysOnLoad(@NotNull Path configPath, @NotNull List<String> unknownPaths) {

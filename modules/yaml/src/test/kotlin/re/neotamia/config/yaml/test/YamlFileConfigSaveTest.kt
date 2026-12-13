@@ -127,9 +127,11 @@ class YamlFileConfigSaveTest {
 
         val warning = warnings.single()
         assertEquals(listOf("$.extra", "$.nested"), warning.unknownKeys())
-        assertTrue(warning.removing())
-        // No file existed: there was nothing to back up.
+        // Only memory loses the keys: no file content is removed, nothing is backed up.
+        assertFalse(warning.removing())
         assertEquals(null, warning.backupPath())
+        assertFalse(warning.message().contains("removed from the file"), warning.message())
+        assertTrue(warning.message().contains("not written"), warning.message())
         val content = path.readText()
         assertFalse(content.contains("extra"), content)
         assertTrue(content.contains("port: 8080"), content)
@@ -154,6 +156,27 @@ class YamlFileConfigSaveTest {
         assertEquals(listOf("$.prot", "$.extra"), warning.unknownKeys())
         assertContentEquals(original, requireNotNull(warning.backupPath()).readBytes())
         assertFalse(path.readText().contains("extra"), path.readText())
+    }
+
+    @Test
+    fun `a key put in memory over a clean file takes no backup`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("extra-clean.yml")
+        Files.writeString(path, "port: 9090\n")
+        val warnings = mutableListOf<NTConfigWarning>()
+        ntConfig.setWarningHandler { warnings.add(it) }
+
+        FileConfig.builder(path).sync().build().use { fileConfig ->
+            fileConfig.set<String>("extra", "dropped")
+            ntConfig.save(fileConfig, BasicConfig())
+        }
+
+        val warning = warnings.single()
+        assertEquals(listOf("$.extra"), warning.unknownKeys())
+        assertFalse(warning.removing())
+        assertEquals(null, warning.backupPath())
+        assertFalse(warning.message().contains("removed from the file"), warning.message())
+        assertFalse(Files.exists(tempDir.resolve("backups")))
     }
 
     @Test

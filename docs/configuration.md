@@ -16,8 +16,10 @@ is never reported.
 
 With `save(FileConfig)`, the keys the caller put in memory on the `FileConfig` count too: a key the
 model does not know is an unknown key like one read from the file. It is reported (with the keys of
-the file, in one warning), the file is backed up when it exists, the key is removed from the
-`FileConfig` before the write, and strict mode refuses the save without touching the `FileConfig`.
+the file, in one warning), removed from the `FileConfig` before the write, and strict mode refuses
+the save without touching the `FileConfig`. A key that only the memory held was never in the file:
+when no key of the file is unknown, nothing is backed up, the warning has `removing` unset and no
+backup, and its message says the keys are not written rather than removed from the file.
 
 Every load detects the unknown keys too, against the model it fills, after the migration chain
 when there is one: `load` (into an instance, a class or from a `FileConfig`) and `migrateAndLoad`
