@@ -49,7 +49,10 @@ field name in another built-in strategy (`KEBAB_CASE`, `SNAKE_CASE`, `CAMEL_CASE
 so a file written before a change of convention keeps its version and only the steps after it run.
 Only the variant the file actually holds is used. It is moved to the right key: the next write puts
 the version under that key and removes the old one, without a warning, and the variant is never
-reported as an unknown key. When several variants hold different versions, NTConfig cannot tell
+reported as an unknown key. The variant lookup only applies to `migrateAndLoad` and `loadAndUpdate`:
+a plain `load` of a file holding the version only under a variant fails with "Missing configuration
+entry", like any other missing key. A variant that is the key of another field of the model is that
+field, never the version. When several variants hold different versions, NTConfig cannot tell
 which one is right: `migrateAndLoad` and `loadAndUpdate` throw an `NTConfigException` naming them,
 before any step runs, and the file is left as it is. A variant found beside the right key is a
 leftover, reported as an unknown key.
