@@ -22,6 +22,15 @@ class TomlCommentLayoutTest {
     @TempDir
     lateinit var tempDir: Path
 
+    class Server {
+        var name: String = "unnamed"
+        var port: Int = 1
+    }
+
+    class ServersConfig {
+        var servers: List<Server> = emptyList()
+    }
+
     class LayoutConfig {
         var name: String = "custom"
         var port: Int = 1
@@ -123,5 +132,34 @@ class TomlCommentLayoutTest {
 
         assertContentEquals(first, path.readBytes())
         assertLayoutKept(path.readText())
+    }
+
+    @Test
+    fun `section list comments and the trailing footer are folded above the key when the list size changes`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("tables.toml")
+        Files.writeString(
+            path,
+            """
+            [[servers]]
+            name = "alpha" # alpha inline
+            # alpha port comment
+            port = 1
+
+            [[servers]]
+            name = "beta"
+            port = 2
+            # trailing footer
+            """.trimIndent() + "\n"
+        )
+        val kept = Server().also { it.name = "beta"; it.port = 2 }
+
+        ntConfig.save(path, ServersConfig().also { it.servers = listOf(kept) }).close()
+
+        val content = path.readText()
+        assertTrue(content.contains("# alpha inline\n# alpha port comment\n# trailing footer\n"), content)
+        val first = path.readBytes()
+        ntConfig.save(path, ServersConfig().also { it.servers = listOf(kept) }).close()
+        assertContentEquals(first, path.readBytes())
     }
 }

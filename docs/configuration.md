@@ -307,5 +307,8 @@ Limitations:
 - the comment of an unknown key is dropped with the key, it stays in the backup;
 - comments of sections inside a list are only carried over by position when the list has the same
   size in the file and in the rendered tree. As soon as the model adds or removes an element, the
-  positions no longer match, so those comments are not carried over (they stay in the backup only
-  when the key itself was unknown). A list modified by the model is the usual case.
+  positions no longer match: the comments inside the elements of the file (above their keys, at the
+  end of their lines, their footers) are then folded above the key of the list, in the order of the
+  file, after the comment the key already has. They are not lost, but they no longer sit next to
+  their element. The comment of TOML after the last `[[table]]` of the file is the footer of the
+  last element, so it is folded the same way when that list changed size.
