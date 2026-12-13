@@ -246,6 +246,11 @@ kind of comment that night-config reads is kept, recursively through sections:
 The comment of the file wins over the comment of the model: `@SerdeComment` only applies to keys that
 have no comment in the file, typically new keys.
 
+The comments written are the ones of the file as it is on disk when the save starts, and the ones
+of the model. With `save(FileConfig)`, the comments that the `FileConfig` holds in memory, from an
+earlier load or save or set by hand, are dropped before the write: a `FileConfig` reused after the
+user deleted a comment from the file does not bring it back.
+
 Since the file wins, keep in mind that:
 
 - changing the text of a `@SerdeComment` does not update existing files. Only new files and keys

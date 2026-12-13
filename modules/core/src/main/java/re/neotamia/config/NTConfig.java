@@ -12,6 +12,7 @@ import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
 import re.neotamia.config.saveable.Saveable;
 import re.neotamia.config.saveable.SaveableCommented;
+import re.neotamia.nightconfig.core.CommentLayout;
 import re.neotamia.nightconfig.core.CommentedConfig;
 import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.ConfigFormat;
@@ -324,7 +325,9 @@ public class NTConfig {
     }
 
     /**
-     * Copies the rendered tree into the target configuration. The top level keys of the target that
+     * Copies the rendered tree into the target configuration, comments included. The comments the
+     * target held are dropped first: they come from an earlier load or save, and the rendered tree
+     * already carries the comments of the file as it is now. The top level keys of the target that
      * the model does not produce are removed, whether they came from the file or were set in memory
      * by the caller (they were reported as unknown keys), and the values of the rendered tree replace
      * the sections and the lists wholesale, so the unknown keys they contain disappear with them.
@@ -333,7 +336,15 @@ public class NTConfig {
      * @param target the configuration to write
      */
     private static void writeTree(@NotNull Config source, @NotNull Config target) {
-        if (target instanceof CommentedConfig commentedTarget) commentedTarget.removeHeaderComment();
+        if (target instanceof CommentedConfig commentedTarget) {
+            // The rendered tree already holds the comments of the file and of the model: what the
+            // target kept from an earlier load or save is stale, a comment the user deleted since
+            // would come back.
+            commentedTarget.removeHeaderComment();
+            commentedTarget.clearComments();
+            final CommentLayout layout = commentedTarget.getCommentLayout();
+            if (layout != null) layout.clear();
+        }
         final List<String> targetKeys = new ArrayList<>();
         for (UnmodifiableConfig.Entry entry : target.entrySet()) targetKeys.add(entry.getKey());
         for (String key : targetKeys) {

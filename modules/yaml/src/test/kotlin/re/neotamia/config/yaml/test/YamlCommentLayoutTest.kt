@@ -16,6 +16,7 @@ import java.nio.file.Path
 import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 import kotlin.test.assertContentEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -165,5 +166,25 @@ class YamlCommentLayoutTest {
 
         val content = path.readText()
         assertTrue(content.contains("# above old name\nnew-name: legacy # inline old name"), content)
+    }
+
+    @Test
+    fun `a reused FileConfig does not bring back comments the user deleted`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("reused.yml")
+        Files.writeString(path, "# above1\nname: custom # inline1\nport: 1\n# footer1\n")
+
+        ntConfig.save(path, LayoutConfig()).use { fileConfig ->
+            assertTrue(path.readText().contains("# inline1"), path.readText())
+            // The user deletes every comment by hand.
+            Files.writeString(path, "name: custom\nport: 1\n")
+
+            ntConfig.save(fileConfig, LayoutConfig())
+        }
+
+        val content = path.readText()
+        assertFalse(content.contains("above1"), content)
+        assertFalse(content.contains("inline1"), content)
+        assertFalse(content.contains("footer1"), content)
     }
 }
