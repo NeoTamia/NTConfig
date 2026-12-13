@@ -107,7 +107,7 @@ class SaveableUnknownKeysTest {
     @Test
     fun `strict mode leaves the file untouched for a Saveable`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("strict.yml")
         Files.writeString(path, "value: old\nprot: 8080\n")
         val original = path.readBytes()

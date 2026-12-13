@@ -45,7 +45,7 @@ class YamlMapEntriesTest {
         ntConfig.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
         // Only the save removes the keys: the load before it reports them too.
         ntConfig.setWarningHandler { if (it.removing()) reports.add(it.unknownKeys()) }
-        ntConfig.setStrictUnknownKeys(strict)
+        ntConfig.setStrictMode(strict)
         return ntConfig
     }
 

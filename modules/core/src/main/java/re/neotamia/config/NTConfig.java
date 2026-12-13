@@ -42,7 +42,7 @@ public class NTConfig {
     private ConfigMigrationManager migrationManager = new ConfigMigrationManager();
     private @NotNull NamingStrategy namingStrategy;
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
-    private volatile boolean strictUnknownKeys;
+    private volatile boolean strictMode;
 
     /**
      * Constructs an NTConfig instance with standard object serializer and deserializer.
@@ -122,7 +122,25 @@ public class NTConfig {
      * @throws RuntimeException  if any other error occurs during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull Path path, @NotNull T config) throws RuntimeException {
-        return save(path, config, null, null).fileConfig();
+        return save(path, config, Strictness.DEFAULT);
+    }
+
+    /**
+     * Serializes the provided configuration object and saves it to a file at the specified path, as
+     * {@link #save(Path, Object)} does, with the strict mode chosen for this call.
+     *
+     * @param <T>        the type of the configuration object
+     * @param path       the path to the configuration file; must not be null
+     * @param config     the configuration object to serialize and save; must not be null
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses the
+     *                   one of the instance, see {@link #setStrictMode(boolean)}
+     * @return the file configuration used for saving; never null
+     * @throws NTConfigException in strict mode, when the file has unknown keys or cannot be parsed;
+     *                           or if the file cannot be written
+     * @throws RuntimeException  if any other error occurs during the serialization or saving process
+     */
+    public <T> @NotNull FileConfig save(@NotNull Path path, @NotNull T config, @Nullable Strictness strictness) throws RuntimeException {
+        return save(path, config, null, null, isStrict(strictness)).fileConfig();
     }
 
     /**
@@ -147,17 +165,36 @@ public class NTConfig {
      * @throws RuntimeException  if any other error occurs during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config) throws RuntimeException {
-        return save(fileConfig, config, null, null).fileConfig();
+        return save(fileConfig, config, Strictness.DEFAULT);
+    }
+
+    /**
+     * Serializes the provided configuration object and saves it to the specified file configuration,
+     * as {@link #save(FileConfig, Object)} does, with the strict mode chosen for this call.
+     *
+     * @param <T>        the type of the configuration object
+     * @param fileConfig the file configuration to save to; must not be null
+     * @param config     the configuration object to serialize and save; must not be null
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses the
+     *                   one of the instance, see {@link #setStrictMode(boolean)}
+     * @return the provided file configuration after saving; never null
+     * @throws NTConfigException in strict mode, when the file has unknown keys or cannot be parsed;
+     *                           or if the file cannot be written
+     * @throws RuntimeException  if any other error occurs during the serialization or saving process
+     */
+    public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config, @Nullable Strictness strictness)
+            throws RuntimeException {
+        return save(fileConfig, config, null, null, isStrict(strictness)).fileConfig();
     }
 
     private <T> @NotNull SaveOutcome save(@NotNull Path path, @NotNull T config, @Nullable Config existingTree,
-                                          @Nullable Path existingBackup) throws RuntimeException {
+                                          @Nullable Path existingBackup, boolean strict) throws RuntimeException {
         final FileConfig fileConfig = FileConfig.builder(path)
                 .sync()
                 .writingMode(WritingMode.REPLACE_ATOMIC)
                 .build();
         try {
-            return save(fileConfig, config, existingTree, existingBackup);
+            return save(fileConfig, config, existingTree, existingBackup, strict);
         } catch (RuntimeException e) {
             // On success the caller owns the configuration and closes it.
             fileConfig.close();
@@ -179,11 +216,12 @@ public class NTConfig {
      *                       migrated; when null the file on disk is read, when the file does not
      *                       exist no comparison happens
      * @param existingBackup a backup that already covers this write, if any
+     * @param strict         whether unknown keys and an unreadable file make the save fail
      * @param <T>            the configuration type
      * @return the written file configuration, the unknown keys and the backup covering them
      */
     private <T> @NotNull SaveOutcome save(@NotNull FileConfig fileConfig, @NotNull T config, @Nullable Config existingTree,
-                                          @Nullable Path existingBackup) throws RuntimeException {
+                                          @Nullable Path existingBackup, boolean strict) throws RuntimeException {
         Path path = fileConfig.getNioPath();
         FileConfig parsedFile = null;
         Config fileTree = existingTree;
@@ -209,7 +247,7 @@ public class NTConfig {
             if (fileTree != null) {
                 unknownKeys = UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey(config), config, namingStrategy);
                 if (!unknownKeys.isEmpty()) {
-                    if (strictUnknownKeys) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
+                    if (strict) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
                     if (backupPath == null) backupPath = backup(path, UNKNOWN_KEYS_BACKUP_SUFFIX, "removing unknown keys");
                     // Reported before the write: the keys are announced, with their backup, before
                     // they leave the file.
@@ -218,7 +256,7 @@ public class NTConfig {
                 }
                 copyUserComments(fileTree, rendered);
             } else if (parseError != null) {
-                if (strictUnknownKeys) throw new NTConfigException(strictUnreadableMessage(path, parseError));
+                if (strict) throw new NTConfigException(strictUnreadableMessage(path, parseError));
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
                         describeUnreadableFile(path, parseError, backupPath), parseError));
@@ -359,9 +397,28 @@ public class NTConfig {
      * @throws RuntimeException if any errors occur during the deserialization process
      */
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance) throws RuntimeException {
+        return load(path, instance, Strictness.DEFAULT);
+    }
+
+    /**
+     * Loads and deserializes a configuration file into the provided instance, as
+     * {@link #load(Path, Object)} does, with the strict mode chosen for this call.
+     *
+     * @param <T>        the type of the configuration object
+     * @param path       the path to the configuration file; must not be null
+     * @param instance   the instance to populate with the deserialized configuration data; must not
+     *                   be null
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses the
+     *                   one of the instance, see {@link #setStrictMode(boolean)}
+     * @return the provided instance populated with the deserialized configuration data
+     * @throws NTConfigException in strict mode, when the file has unknown keys; the instance is then
+     *                           left as it was
+     * @throws RuntimeException  if any errors occur during the deserialization process
+     */
+    public <T> @Nullable T load(@NotNull Path path, @NotNull T instance, @Nullable Strictness strictness) throws RuntimeException {
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             fileConfig.load();
-            final boolean strict = strictUnknownKeys;
+            final boolean strict = isStrict(strictness);
             if (strict) {
                 // Checked on a scratch instance first, so that a refused load leaves the instance as
                 // it was. Without a no-argument constructor the instance itself is checked.
@@ -395,8 +452,26 @@ public class NTConfig {
      * @throws RuntimeException if the instance of the class cannot be created, or any errors occur during the deserialization process
      */
     public <T> @NotNull T load(@NotNull Path path, @NotNull Class<T> clazz) throws RuntimeException {
+        return load(path, clazz, Strictness.DEFAULT);
+    }
+
+    /**
+     * Loads and deserializes a configuration file into an instance of the specified class type, as
+     * {@link #load(Path, Class)} does, with the strict mode chosen for this call.
+     *
+     * @param <T>        the type of the configuration object
+     * @param path       the path to the configuration file; must not be null
+     * @param clazz      the class of the type that the configuration will be deserialized into
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses the
+     *                   one of the instance, see {@link #setStrictMode(boolean)}
+     * @return an instance of the specified class populated with the deserialized configuration data
+     * @throws NTConfigException in strict mode, when the file has unknown keys
+     * @throws RuntimeException  if the instance of the class cannot be created, or any errors occur
+     *                           during the deserialization process
+     */
+    public <T> @NotNull T load(@NotNull Path path, @NotNull Class<T> clazz, @Nullable Strictness strictness) throws RuntimeException {
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
-            return load(fileConfig, clazz);
+            return load(fileConfig, clazz, strictness);
         }
     }
 
@@ -416,6 +491,25 @@ public class NTConfig {
      * @throws RuntimeException if the instance of the class cannot be created, or any errors occur during the deserialization process
      */
     public <T> @NotNull T load(@NotNull FileConfig fileConfig, @NotNull Class<T> clazz) throws RuntimeException {
+        return load(fileConfig, clazz, Strictness.DEFAULT);
+    }
+
+    /**
+     * Loads and deserializes a configuration file into an instance of the specified class type, as
+     * {@link #load(FileConfig, Class)} does, with the strict mode chosen for this call.
+     *
+     * @param <T>        the type of the configuration object
+     * @param fileConfig the file configuration to load; must not be null
+     * @param clazz      the class of the type that the configuration will be deserialized into
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses the
+     *                   one of the instance, see {@link #setStrictMode(boolean)}
+     * @return an instance of the specified class populated with the deserialized configuration data
+     * @throws NTConfigException in strict mode, when the file has unknown keys
+     * @throws RuntimeException  if the instance of the class cannot be created, or any errors occur
+     *                           during the deserialization process
+     */
+    public <T> @NotNull T load(@NotNull FileConfig fileConfig, @NotNull Class<T> clazz, @Nullable Strictness strictness)
+            throws RuntimeException {
         T instance;
         try {
             instance = clazz.getDeclaredConstructor().newInstance();
@@ -424,7 +518,7 @@ public class NTConfig {
         }
         fileConfig.load();
         loadFromConfig(fileConfig, instance);
-        reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, strictUnknownKeys);
+        reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, isStrict(strictness));
         return instance;
     }
 
@@ -567,7 +661,28 @@ public class NTConfig {
      */
     public <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
                                                                         @Nullable MergeStrategy strategy) {
-        return migrateAndLoad(path, clazz, currentTemplate, strategy, false);
+        return migrateAndLoad(path, clazz, currentTemplate, strategy, Strictness.DEFAULT);
+    }
+
+    /**
+     * Loads a configuration with raw migration and default-merge support, as
+     * {@link #migrateAndLoad(Path, Class, Object, MergeStrategy)} does, with the strict mode chosen
+     * for this call.
+     *
+     * @param path            the configuration file path
+     * @param clazz           the configuration class
+     * @param currentTemplate the current configuration template with defaults
+     * @param strategy        the merge strategy (null to use default)
+     * @param strictness      the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses
+     *                        the one of the instance, see {@link #setStrictMode(boolean)}
+     * @param <T>             the configuration type
+     * @return the migration result containing the loaded/migrated configuration
+     * @throws NTConfigException in strict mode, when the migrated file has unknown keys or cannot be
+     *                           parsed; the file is then left as it was
+     */
+    public <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
+                                                                        @Nullable MergeStrategy strategy, @Nullable Strictness strictness) {
+        return migrateAndLoad(path, clazz, currentTemplate, strategy, isStrict(strictness), false);
     }
 
     /**
@@ -579,14 +694,15 @@ public class NTConfig {
      * @param clazz           the configuration class
      * @param currentTemplate the current configuration template with defaults
      * @param strategy        the merge strategy (null to use default)
+     * @param strict          whether unknown keys and an unreadable file make the operation fail
      * @param alwaysSave      whether to write the file even when nothing changed
      * @param <T>             the configuration type
      * @return the migration result containing the loaded/migrated configuration
      */
     private <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
-                                                                         @Nullable MergeStrategy strategy, boolean alwaysSave) {
+                                                                         @Nullable MergeStrategy strategy, boolean strict, boolean alwaysSave) {
         if (!Files.exists(path)) {
-            try (var fileConfig = save(path, currentTemplate)) {
+            try (var fileConfig = save(path, currentTemplate, null, null, strict).fileConfig()) {
                 return new ConfigMigrationManager.MigrationResult<>(currentTemplate, false, null,
                         VersionUtils.extractVersion(currentTemplate), null);
             }
@@ -621,13 +737,13 @@ public class NTConfig {
                 // The migrated tree is what the file currently holds: unknown keys are detected on it,
                 // after the whole migration chain, so that renamed keys are not reported.
                 var saved = strategy == MergeStrategy.OVERRIDE
-                        ? save(path, currentTemplate, fileConfig, backupPath)
-                        : save(path, instance, fileConfig, backupPath);
+                        ? save(path, currentTemplate, fileConfig, backupPath, strict)
+                        : save(path, instance, fileConfig, backupPath, strict);
                 saved.fileConfig().close();
                 unknownKeys = saved.unknownKeys();
                 if (backupPath == null) backupPath = saved.backupPath();
             } else {
-                unknownKeys = reportUnknownKeysOnLoad(path, fileConfig, instance, strictUnknownKeys);
+                unknownKeys = reportUnknownKeysOnLoad(path, fileConfig, instance, strict);
             }
 
             return new ConfigMigrationManager.MigrationResult<>(instance, changed, rawResult.oldVersion(), rawResult.newVersion(),
@@ -664,8 +780,29 @@ public class NTConfig {
      * @return the migration result containing the loaded/migrated configuration
      */
     public <T> ConfigMigrationManager.MigrationResult<T> loadAndUpdate(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate, MergeStrategy strategy) {
+        return loadAndUpdate(path, clazz, currentTemplate, strategy, Strictness.DEFAULT);
+    }
+
+    /**
+     * Loads and updates a configuration, always saving the result, as
+     * {@link #loadAndUpdate(Path, Class, Object, MergeStrategy)} does, with the strict mode chosen
+     * for this call.
+     *
+     * @param path            the configuration file path
+     * @param clazz           the configuration class
+     * @param currentTemplate the current configuration template with defaults
+     * @param strategy        the merge strategy (null for default)
+     * @param strictness      the strict mode of this call; {@link Strictness#DEFAULT} (or null) uses
+     *                        the one of the instance, see {@link #setStrictMode(boolean)}
+     * @param <T>             the configuration type
+     * @return the migration result containing the loaded/migrated configuration
+     * @throws NTConfigException in strict mode, when the migrated file has unknown keys or cannot be
+     *                           parsed; the file is then left as it was
+     */
+    public <T> ConfigMigrationManager.MigrationResult<T> loadAndUpdate(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
+                                                                       @Nullable MergeStrategy strategy, @Nullable Strictness strictness) {
         // Always save to ensure a file is up to date (comments, formatting, etc.)
-        return migrateAndLoad(path, clazz, currentTemplate, strategy, true);
+        return migrateAndLoad(path, clazz, currentTemplate, strategy, isStrict(strictness), true);
     }
 
     /**
@@ -802,25 +939,42 @@ public class NTConfig {
     }
 
     /**
-     * Returns whether an unknown key aborts the write instead of being reported and dropped.
+     * Returns whether this instance runs in strict mode by default. A call made with
+     * {@link Strictness#STRICT} or {@link Strictness#LENIENT} overrides it.
      *
      * @return true if strict mode is enabled
      */
-    public boolean isStrictUnknownKeys() {
-        return strictUnknownKeys;
+    public boolean isStrictMode() {
+        return strictMode;
     }
 
     /**
-     * Sets whether an unknown key aborts the write instead of being reported and dropped.
+     * Sets whether this instance runs in strict mode by default. Strict mode is off by default.
      * <p>
-     * In strict mode, a {@link NTConfigException} listing the unknown key paths is thrown and the
-     * file is left untouched. When the same operation also migrated the file, the backup taken by
-     * the migration is kept.
+     * In strict mode, the cases that are otherwise warnings make the operation fail with an
+     * {@link NTConfigException}, and nothing is written: unknown keys, on a save as on a load, and an
+     * existing file that cannot be parsed and that a save would overwrite. The file is left
+     * untouched. When the same operation also migrated the file, the backup taken by the migration
+     * is kept.
+     * <p>
+     * Every save and load method has an overload taking a {@link Strictness}, which changes the
+     * strict mode for that call only.
      *
-     * @param strictUnknownKeys true to fail on unknown keys, false (the default) to warn and drop them
+     * @param strictMode true to fail instead of warning, false (the default) to warn
      */
-    public void setStrictUnknownKeys(boolean strictUnknownKeys) {
-        this.strictUnknownKeys = strictUnknownKeys;
+    public void setStrictMode(boolean strictMode) {
+        this.strictMode = strictMode;
+    }
+
+    /**
+     * Resolves the strict mode of one call.
+     *
+     * @param strictness the strictness of the call, null meaning {@link Strictness#DEFAULT}
+     * @return whether the call runs in strict mode
+     */
+    private boolean isStrict(@Nullable Strictness strictness) {
+        if (strictness == null || strictness == Strictness.DEFAULT) return strictMode;
+        return strictness == Strictness.STRICT;
     }
 
     private static @Nullable String versionKey(@NotNull Object config) {

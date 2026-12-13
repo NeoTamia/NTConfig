@@ -74,7 +74,7 @@ class YamlUnreadableFileTest {
     @Test
     fun `strict mode refuses to overwrite an unreadable file`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("broken-strict.yml")
         Files.writeString(path, "name: [unclosed\nport: 1\n")
         val original = path.readBytes()
@@ -88,7 +88,7 @@ class YamlUnreadableFileTest {
     @Test
     fun `strict mode during a migration keeps the migration backup`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         ntConfig.registerMigrationSteps(MigratingConfig::class.java, RenameStep())
         val path = tempDir.resolve("migrating.yml")
         Files.writeString(path, "version: 1\nold-name: legacy\nobsolete: true\n")

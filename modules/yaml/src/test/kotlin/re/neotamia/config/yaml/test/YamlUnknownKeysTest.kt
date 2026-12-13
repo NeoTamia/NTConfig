@@ -114,7 +114,7 @@ class YamlUnknownKeysTest {
     fun `strict mode throws, leaves the file untouched and creates no backup`() {
         val backupDirectory = tempDir.resolve("backups")
         val ntConfig = newNtConfig(backupDirectory)
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("strict.yml")
         Files.writeString(path, "port: 9090\nprot: 8080\n")
         val original = path.readBytes()

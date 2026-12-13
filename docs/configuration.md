@@ -69,11 +69,31 @@ The backup is created with the `BackupManager` configured on the `ConfigMigratio
 backups only turns off the migration backups. When the same operation already migrated the file, the
 migration backup is reused: a single backup covers the operation.
 
-`ntConfig.setStrictUnknownKeys(true)` turns the warning into a `NTConfigException` listing the paths
-and nothing is written: the file stays byte for byte identical and the caller's `FileConfig`, if
-any, is not touched. When the very same operation also ran a migration, the backup that the
-migration took before it detected the keys is kept: it is harmless and lets you inspect what was
-there.
+### Strict mode
+
+Strict mode is off by default. `ntConfig.setStrictMode(true)` turns it on for every call of the
+instance: unknown keys, on a save as on a load, and an unreadable file that a save would overwrite
+then throw a `NTConfigException` listing the paths (or the parsing error) and nothing is written:
+the file stays byte for byte identical and the caller's `FileConfig`, if any, is not touched. When
+the very same operation also ran a migration, the backup that the migration took before it detected
+the keys is kept: it is harmless and lets you inspect what was there.
+
+Every save and load method has an overload taking a `Strictness`, which changes the strict mode for
+that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` (or `null`)
+follows it. The overloads without a `Strictness` use `DEFAULT`.
+
+```java
+ntConfig.setStrictMode(true);
+// This call only warns, whatever the instance says.
+Settings settings = ntConfig.load(path, Settings.class, Strictness.LENIENT);
+// This one fails on unknown keys even on a lenient instance.
+ntConfig.save(path, settings, Strictness.STRICT);
+```
+
+The overloads are `save(Path, T, Strictness)`, `save(FileConfig, T, Strictness)`,
+`load(Path, T, Strictness)`, `load(Path, Class, Strictness)`, `load(FileConfig, Class, Strictness)`,
+`migrateAndLoad(Path, Class, T, MergeStrategy, Strictness)` and
+`loadAndUpdate(Path, Class, T, MergeStrategy, Strictness)`.
 
 ### Unreadable files
 

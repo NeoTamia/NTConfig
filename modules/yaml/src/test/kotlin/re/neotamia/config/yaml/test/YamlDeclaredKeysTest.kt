@@ -106,7 +106,7 @@ class YamlDeclaredKeysTest {
     @Test
     fun `strict mode can still save a blank SerdeConfig key omitted by a skip predicate`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("blank-key-strict.yml")
         Files.writeString(path, "name: x\nallowedIps: [a]\nbannedIps: []\n")
 

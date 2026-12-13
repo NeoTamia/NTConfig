@@ -76,7 +76,7 @@ class YamlFileConfigSaveTest {
     @Test
     fun `strict mode does not touch the provided FileConfig`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("strict-autosave.yml")
         Files.writeString(path, "port: 9090\nprot: 8080\n")
         val original = path.readBytes()

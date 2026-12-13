@@ -125,7 +125,7 @@ class YamlLoadUnknownKeysTest {
     @Test
     fun `strict load fails and leaves the instance and the file untouched`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = typoFile("strict.yml")
         val original = path.readBytes()
         val instance = BasicConfig()
@@ -141,7 +141,7 @@ class YamlLoadUnknownKeysTest {
     @Test
     fun `strict load into a class fails`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = typoFile("strict-class.yml")
 
         assertFailsWith<NTConfigException> { ntConfig.load(path, BasicConfig::class.java) }
@@ -150,7 +150,7 @@ class YamlLoadUnknownKeysTest {
     @Test
     fun `strict migrateAndLoad that does not write fails`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = typoFile("strict-migrate.yml", "version: 1\nname: custom\nnmae: typo\n")
         val original = path.readBytes()
 

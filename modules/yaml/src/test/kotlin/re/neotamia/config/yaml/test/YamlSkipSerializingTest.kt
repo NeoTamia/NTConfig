@@ -101,7 +101,7 @@ class YamlSkipSerializingTest {
     @Test
     fun `strict mode can still save a config using skip predicates`() {
         val ntConfig = newNtConfig()
-        ntConfig.setStrictUnknownKeys(true)
+        ntConfig.setStrictMode(true)
         val path = tempDir.resolve("skippy-strict.yml")
         Files.writeString(path, "name: x\ntags: []\nnick: ~\n")
 
