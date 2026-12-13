@@ -5,7 +5,11 @@ package re.neotamia.config;
  * <p>
  * In strict mode, what is otherwise a warning makes the call fail with an {@link NTConfigException}
  * and nothing is written: unknown keys, on a save as on a load, and an existing file that cannot be
- * parsed and that a save would overwrite.
+ * parsed and that a save would overwrite. A load cannot check the unknown keys of a root
+ * {@link re.neotamia.config.saveable.Saveable} or
+ * {@link re.neotamia.config.saveable.SaveableCommented} model, since that would run its
+ * {@code save}: a strict load of such a model succeeds whatever keys the file holds, and only the
+ * next save refuses them.
  * <p>
  * A strictness is never null: the overloads throw a {@link NullPointerException} for a null one; use
  * {@link #DEFAULT} to follow the setting of the instance.

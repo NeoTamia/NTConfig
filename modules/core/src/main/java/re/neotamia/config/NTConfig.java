@@ -1098,6 +1098,10 @@ public class NTConfig {
      * untouched. When the same operation also migrated the file, the backup taken by the migration
      * is kept.
      * <p>
+     * A load cannot check the unknown keys of a root {@link Saveable} or {@link SaveableCommented}
+     * model, since that would run its {@code save}: a strict load of such a model succeeds whatever
+     * keys the file holds, and only the next save refuses them.
+     * <p>
      * These methods have an overload taking a {@link Strictness} as last parameter, which changes
      * the strict mode for that call only: {@link #save(Path, Object, Strictness)},
      * {@link #save(FileConfig, Object, Strictness)}, {@link #load(Path, Object, Strictness)},

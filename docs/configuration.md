@@ -102,6 +102,10 @@ the file stays byte for byte identical and the caller's `FileConfig`, if any, is
 the very same operation also ran a migration, the backup that the migration took before it detected
 the keys is kept: it is harmless and lets you inspect what was there.
 
+A load does not check the unknown keys of a root `Saveable` or `SaveableCommented` model, since that
+would run its `save` (see above): a strict load of such a model succeeds whatever keys the file
+holds. The next save, strict too, refuses them.
+
 The main save and load methods have an overload taking a `Strictness` as last parameter (listed
 below), which changes the strict mode for that call only: `STRICT` and `LENIENT` win over the setting of the instance, `DEFAULT` follows it.
 A `null` strictness is rejected with a `NullPointerException`. The overloads without a `Strictness`
