@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Schéma de configuration pour l'éditeur, par version
+# Specification Quality Checklist: Configuration schema for the editor, per version
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-01
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Spec B de `docs/roadmap.md`. Dépend de NTSchema 001 et du correctif des clés inconnues.
-- YAML, JSON, TOML, VS Code et yaml-language-server sont le sujet de la fonctionnalité, pas des choix d'implémentation.
-- Itération 1 : tous les items passent.
+- Spec B of `docs/roadmap.md`. Depends on NTSchema 001 and on the unknown-keys fix.
+- YAML, JSON, TOML, VS Code and yaml-language-server are the subject of the feature, not implementation choices.
+- Iteration 1: all items pass.

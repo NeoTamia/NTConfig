@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Intégration des moteurs de sérialisation Gson et Jackson
+# Specification Quality Checklist: Integration of the Gson and Jackson serialization engines
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-01
@@ -31,9 +31,9 @@
 
 ## Notes
 
-- Spec E de `docs/roadmap.md`. Dépend de night-config 001 (User Story 1, livrée) et de night-config `003-serde-engines` (spec F).
-- Gson et Jackson sont le sujet même de la fonctionnalité (moteurs demandés), pas des choix d'implémentation.
-- La plage de versions Gson supportée est celle du module Gson de night-config, fixée à son plan.
-- Itération 1 : tous les items passent.
-- Itération 2 (2026-12-13, découpage) : les moteurs eux-mêmes passent dans night-config `003-serde-engines`. FR-004 est déplacée ; FR-002 et FR-003 sont recentrées sur ce que fait NTConfig (modules optionnels, contexte attaché aux configurations) ; FR-006 renvoie à l'accès aux noms de night-config ; FR-008 couvre aussi la stratégie de nommage ; FR-011 (documentation de migration, liée à SC-004) et SC-005 (clés du schéma = clés écrites) sont ajoutés. Les identifiants des exigences restées dans NTConfig sont inchangés. Tous les items passent.
-- Itération 3 (2026-12-13, après revue) : NTConfig ne lit pas lui-même `@SerdeComment`, `@SerdeDefault` ni `@SerdeAssert` ; FR-005 et les hypothèses s'appuient désormais sur la couche de métadonnées de night-config. La stratégie de nommage de NTConfig s'applique au moteur choisi par le pont de night-config (FR-012) : FR-008, le scénario 4 de la User Story 1 et le cas « Mélange » ne la traitent plus comme une erreur, et le cas de changement de moteur ne garde le changement de clés que pour un choix explicite. Ajouts : scénarios 8 (fichier du moteur par défaut relu avec Gson sans clé inconnue) et 9 (adaptateur de l'instance Gson) de la User Story 1, FR-013 (clés inconnues, clé de version et migrations par l'accès aux clés), SC-006. Le scénario 2 de la User Story 1 couvre à nouveau le fichier et le schéma. Tous les items passent.
+- Spec E of `docs/roadmap.md`. Depends on night-config 001 (User Story 1, delivered) and on night-config `003-serde-engines` (spec F).
+- Gson and Jackson are the very subject of the feature (requested engines), not implementation choices.
+- The supported Gson version range is the one of the Gson module of night-config, set in its plan.
+- Iteration 1: all items pass.
+- Iteration 2 (2026-12-13, split): the engines themselves move to night-config `003-serde-engines`. FR-004 is moved; FR-002 and FR-003 are refocused on what NTConfig does (optional modules, context attached to the configurations); FR-006 refers to the name access of night-config; FR-008 also covers the naming strategy; FR-011 (migration documentation, tied to SC-004) and SC-005 (schema keys = written keys) are added. The identifiers of the requirements that stayed in NTConfig are unchanged. All items pass.
+- Iteration 3 (2026-12-13, after review): NTConfig does not read `@SerdeComment`, `@SerdeDefault` or `@SerdeAssert` itself; FR-005 and the assumptions now rely on the metadata layer of night-config. The NTConfig naming strategy applies to the chosen engine through the night-config bridge (FR-012): FR-008, scenario 4 of User Story 1 and the "Mixing" case no longer treat it as an error, and the engine change case only keeps the key change for an explicit choice. Added: scenarios 8 (file of the default engine read back with Gson with no unknown key) and 9 (adapter of the Gson instance) of User Story 1, FR-013 (unknown keys, version key and migrations through the key access), SC-006. Scenario 2 of User Story 1 covers the file and the schema again. All items pass.

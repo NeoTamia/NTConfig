@@ -1,127 +1,127 @@
-# Feature Specification: Validation de configuration avec chemin et raison, contraintes et mode strict
+# Feature Specification: Configuration validation with path and reason, constraints and strict mode
 
-**Feature Branch**: `docs/specs-roadmap` (spec seule ; l'implémentation aura sa propre branche)
+**Feature Branch**: `docs/specs-roadmap` (spec only; the implementation will have its own branch)
 
 **Created**: 2026-12-01
 
 **Status**: Draft
 
-**Input**: User description: découpage de la feuille de route ([docs/roadmap.md](../../docs/roadmap.md), spec C). Quand une configuration est invalide, dire exactement où et pourquoi ; permettre de déclarer des contraintes (bornes, motif, longueurs) vérifiées au chargement et exportées dans le schéma ; signaler les clés inconnues et les conversions implicites, avec un mode strict qui les refuse.
+**Input**: User description: split of the roadmap ([docs/roadmap.md](../../docs/roadmap.md), spec C). When a configuration is invalid, say exactly where and why; allow declaring constraints (bounds, pattern, lengths) checked on load and exported to the schema; report unknown keys and implicit conversions, with a strict mode that refuses them.
 
-## Dépendances
+## Dependencies
 
-- **NTSchema `001-schema-model-validation`** : format du rapport (anomalie, catégories, gravité, chemin) et validateur de données génériques. Cette spec réutilise ce format tel quel : chemins en JSONPath RFC 9535 (`$.servers[2].port`), catégories identifiées par un code texte stable, gravité par défaut alignée sur JSON Schema et remplaçable par catégorie via les options de validation. NTConfig y ajoute ses propres catégories, préfixées `ntconfig:`.
-- **NTConfig `001-editor-schema`** : traduction du modèle de configuration en modèle de schéma ; les contraintes déclarées ici y sont exportées.
-- **Correctif « clés inconnues signalées, backup, commentaires conservés »** (hors spec-kit, livré par les PR #45 et #48) : cette spec remplace sa détection provisoire des clés inconnues par le rapport de validation. Le correctif fournit déjà le récepteur (`NTConfigWarningHandler`, journal `System.Logger` par défaut, exception du récepteur sans effet sur l'opération), le mode strict (`setStrictMode`, `Strictness` par appel de `save`, `load`, `migrateAndLoad` ou `loadAndUpdate` ; les surcharges à chemin `String` n'en prennent pas, et un chargement strict d'un modèle `Saveable` racine ne vérifie pas les clés inconnues, seul le save suivant les refuse) et le backup avant tout retrait : FR-021, FR-022, FR-040 et FR-042 sont donc déjà satisfaits. Cette spec étend ces API au lieu d'en créer d'autres : le récepteur reçoit le rapport de validation (FR-020) en plus des avertissements actuels (`UNKNOWN_KEYS`, `UNREADABLE_FILE`, `MIGRATION_HOOK_FAILED`), et le mode strict s'applique aussi aux conversions implicites.
+- **NTSchema `001-schema-model-validation`**: report format (anomaly, categories, severity, path) and generic data validator. This spec reuses that format as is: paths in JSONPath RFC 9535 (`$.servers[2].port`), categories identified by a stable text code, default severity aligned with JSON Schema and overridable per category through the validation options. NTConfig adds its own categories, prefixed `ntconfig:`.
+- **NTConfig `001-editor-schema`**: translation of the configuration model to a schema model; the constraints declared here are exported there.
+- **Fix "unknown keys reported, backup, comments kept"** (outside spec-kit, delivered by the PRs #45 and #48): this spec replaces its provisional unknown-key detection with the validation report. The fix already provides the receiver (`NTConfigWarningHandler`, `System.Logger` log by default, receiver exception with no effect on the operation), the strict mode (`setStrictMode`, `Strictness` per call of `save`, `load`, `migrateAndLoad` or `loadAndUpdate`; the overloads taking a `String` path do not take it, and a strict load of a root `Saveable` model does not check unknown keys, only the following save refuses them) and the backup before any removal: FR-021, FR-022, FR-040 and FR-042 are therefore already satisfied. This spec extends those APIs instead of creating others: the receiver gets the validation report (FR-020) in addition to the current warnings (`UNKNOWN_KEYS`, `UNREADABLE_FILE`, `MIGRATION_HOOK_FAILED`), and the strict mode also applies to implicit conversions.
 
-## Comportement actuel (référence)
+## Current behaviour (reference)
 
-La conversion actuelle est déjà stricte sur les types : mauvais type, dépassement de capacité (`3000000000` dans un entier 32 bits) et valeur d'énumération inconnue (comparaison exacte, sensible à la casse) font échouer le chargement, **à la première erreur, sans chemin**. Elle accepte sans rien signaler trois conversions :
+The current conversion is already strict on types: wrong type, capacity overflow (`3000000000` in a 32-bit integer) and unknown enumeration value (exact comparison, case-sensitive) make the load fail, **at the first error, with no path**. It accepts four conversions without reporting anything:
 
-- un décimal à partie fractionnaire nulle vers un entier (`25565.0` → `25565`) ;
-- n'importe quel nombre vers un décimal double précision, y compris un entier 64 bits trop grand pour être représenté exactement (perte de précision) ;
-- un entier vers un décimal simple précision lorsque la valeur est représentable exactement ;
-- vers un nombre de précision arbitraire, toute valeur dont le texte est un nombre, y compris un texte (`"123"`) (branche `dev` du fork).
+- a decimal with a zero fractional part to an integer (`25565.0` → `25565`);
+- any number to a double-precision decimal, including a 64-bit integer too large to be represented exactly (loss of precision);
+- an integer to a single-precision decimal when the value is exactly representable;
+- to an arbitrary-precision number, any value whose text is a number, including a text (`"123"`) (`dev` branch of the fork).
 
-La branche `dev` du fork lit aussi dates, heures et instants depuis du texte ; un texte mal formé fait échouer le chargement.
+The `dev` branch of the fork also reads dates, times and instants from text; a malformed text makes the load fail.
 
-Cette spec remplace l'échec à la première erreur par un rapport complet, et rend ces conversions visibles.
+This spec replaces the failure at the first error with a complete report, and makes those conversions visible.
 
-## Acteurs
+## Actors
 
-- **Développeur de mod/plugin** : déclare contraintes et mode, reçoit rapports et avertissements.
-- **Administrateur de serveur** : lit le rapport dans la console quand sa configuration est refusée ou douteuse. Souvent sans éditeur configuré : le rapport est son seul retour.
+- **Mod/plugin developer**: declares constraints and mode, receives reports and warnings.
+- **Server administrator**: reads the report in the console when their configuration is refused or questionable. Often with no editor configured: the report is their only feedback.
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Rapport de validation précis (Priority: P1)
+### User Story 1 - Precise validation report (Priority: P1)
 
-Quand le fichier de configuration est invalide, l'administrateur reçoit un rapport qui liste toutes les erreurs, chacune avec son chemin complet (index de liste inclus), ce qui était attendu, ce qui a été trouvé et un message lisible. Le développeur peut aussi valider un fichier sans le charger.
+When the configuration file is invalid, the administrator gets a report listing all the errors, each with its full path (list index included), what was expected, what was found and a readable message. The developer can also validate a file without loading it.
 
-**Why this priority**: Les erreurs actuelles s'arrêtent à la première exception, sans chemin exploitable.
+**Why this priority**: Current errors stop at the first exception, with no usable path.
 
-**Independent Test**: Préparer un fichier comportant plusieurs erreurs de natures différentes, valider, vérifier que chaque erreur est rapportée une fois avec le bon chemin et le bon motif.
+**Independent Test**: Prepare a file with several errors of different kinds, validate, check that each error is reported once with the right path and the right reason.
 
 **Acceptance Scenarios**:
 
-1. **Given** un fichier où `servers[2].port` vaut `"abc"`, **When** la configuration est validée, **Then** le rapport contient une erreur « type incorrect » au chemin `$.servers[2].port`, attendu « entier », trouvé `"abc"`.
-2. **Given** un fichier comportant trois erreurs indépendantes, **When** il est validé, **Then** le rapport contient les trois.
-3. **Given** un fichier valide, **When** il est validé, **Then** le rapport est vide et indique un succès.
-4. **Given** une valeur d'énumération inconnue, **When** le fichier est validé, **Then** le rapport liste les valeurs autorisées.
-5. **Given** un fichier invalide, **When** le développeur charge la configuration, **Then** le chargement échoue avec une erreur portant le rapport complet ; le développeur peut aussi obtenir le rapport sans déclencher d'échec.
-6. **Given** une assertion déclarée sur un champ qui échoue, **When** le fichier est validé, **Then** l'erreur porte le chemin du champ et le message de l'assertion.
-7. **Given** `3000000000` pour un champ entier 32 bits, **When** le fichier est validé, **Then** le rapport contient une erreur « hors bornes » indiquant les bornes du type.
-8. **Given** un fichier en ancienne version, **When** il est chargé avec migration, **Then** la validation s'applique au contenu migré, et les chemins rapportés sont ceux de la version courante.
+1. **Given** a file where `servers[2].port` is `"abc"`, **When** the configuration is validated, **Then** the report contains a "wrong type" error at the path `$.servers[2].port`, expected "integer", found `"abc"`.
+2. **Given** a file with three independent errors, **When** it is validated, **Then** the report contains all three.
+3. **Given** a valid file, **When** it is validated, **Then** the report is empty and indicates a success.
+4. **Given** an unknown enumeration value, **When** the file is validated, **Then** the report lists the allowed values.
+5. **Given** an invalid file, **When** the developer loads the configuration, **Then** the load fails with an error carrying the complete report; the developer can also get the report without triggering a failure.
+6. **Given** a declared assertion on a field that fails, **When** the file is validated, **Then** the error carries the path of the field and the message of the assertion.
+7. **Given** `3000000000` for a 32-bit integer field, **When** the file is validated, **Then** the report contains an "out of bounds" error indicating the bounds of the type.
+8. **Given** a file at an old version, **When** it is loaded with migration, **Then** validation applies to the migrated content, and the reported paths are those of the current version.
 
 ---
 
-### User Story 2 - Avertissements reçus par le développeur (Priority: P1)
+### User Story 2 - Warnings received by the developer (Priority: P1)
 
-Les anomalies qui ne bloquent pas le chargement (conversions implicites, clés inconnues) sont transmises à un récepteur que le développeur enregistre, typiquement pour les écrire dans le journal de son mod. Sans récepteur enregistré, elles sont écrites dans le journal standard de la plateforme.
+Anomalies that do not block the load (implicit conversions, unknown keys) are passed to a receiver the developer registers, typically to write them to their mod's log. With no receiver registered, they are written to the standard log of the platform.
 
-**Why this priority**: Sans canal pour les avertissements, la validation non stricte serait muette et les fautes de frappe resteraient invisibles.
+**Why this priority**: Without a channel for warnings, non-strict validation would be silent and typos would stay invisible.
 
-**Independent Test**: Enregistrer un récepteur, charger un fichier contenant une clé inconnue et `25565.0` pour un entier : le récepteur reçoit un rapport contenant exactement ces deux avertissements, et le chargement réussit.
+**Independent Test**: Register a receiver, load a file containing an unknown key and `25565.0` for an integer: the receiver gets a report containing exactly those two warnings, and the load succeeds.
 
 **Acceptance Scenarios**:
 
-1. **Given** un récepteur enregistré, **When** un chargement réussit avec des avertissements, **Then** le récepteur reçoit une fois le rapport des avertissements de ce chargement, avec le fichier concerné.
-2. **Given** un chargement sans avertissement, **When** il réussit, **Then** le récepteur n'est pas appelé.
-3. **Given** aucun récepteur enregistré, **When** un chargement produit des avertissements, **Then** ils sont écrits dans le journal standard de la plateforme, une ligne par anomalie, au niveau avertissement.
-4. **Given** un récepteur qui lève une erreur, **When** il est appelé, **Then** le chargement n'est pas compromis et l'erreur du récepteur est signalée dans le journal standard.
+1. **Given** a registered receiver, **When** a load succeeds with warnings, **Then** the receiver gets the report of the warnings of that load once, with the file concerned.
+2. **Given** a load with no warning, **When** it succeeds, **Then** the receiver is not called.
+3. **Given** no receiver registered, **When** a load produces warnings, **Then** they are written to the standard log of the platform, one line per anomaly, at warning level.
+4. **Given** a receiver that throws an error, **When** it is called, **Then** the load is not compromised and the error of the receiver is reported in the standard log.
 
 ---
 
-### User Story 3 - Contraintes déclaratives appliquées partout (Priority: P2)
+### User Story 3 - Declarative constraints applied everywhere (Priority: P2)
 
-Le développeur déclare sur un champ des bornes numériques, un motif de texte ou des longueurs/tailles minimale et maximale. Ces contraintes sont vérifiées au chargement et apparaissent dans le schéma pour l'éditeur, à partir d'une seule déclaration.
+The developer declares on a field numeric bounds, a text pattern or minimum and maximum lengths/sizes. Those constraints are checked on load and appear in the schema for the editor, from a single declaration.
 
-**Why this priority**: Une seule source de vérité évite que le schéma et l'exécution divergent ; c'est ce qui donne sa valeur à la validation.
+**Why this priority**: A single source of truth prevents the schema and the runtime from diverging; that is what gives validation its value.
 
-**Independent Test**: Annoter `port` avec une borne 1–65535 ; vérifier que `70000` est rejeté au chargement avec le motif « hors bornes » et que le schéma généré contient la même borne.
+**Independent Test**: Annotate `port` with a 1–65535 bound; check that `70000` is rejected on load with the "out of bounds" reason and that the generated schema contains the same bound.
 
 **Acceptance Scenarios**:
 
-1. **Given** un champ borné entre 1 et 65535, **When** le fichier contient `70000`, **Then** la validation rapporte « hors bornes » à ce chemin et le schéma contient la même borne.
-2. **Given** un champ texte soumis à un motif, **When** la valeur ne correspond pas, **Then** la validation rapporte « motif non respecté » avec le motif attendu.
-3. **Given** une liste de taille maximale 5, **When** le fichier en contient 6, **Then** la validation rapporte une erreur de taille.
-4. **Given** une contrainte incohérente (min > max, motif invalide), **When** le modèle est utilisé pour la première fois, **Then** NTConfig échoue immédiatement avec un message désignant le champ, avant toute lecture de fichier.
-5. **Given** une valeur par défaut qui viole sa propre contrainte, **When** le modèle est utilisé pour la première fois, **Then** NTConfig échoue avec un message désignant le champ.
-6. **Given** une borne déclarée plus large que la capacité du type du champ, **When** le modèle est utilisé, **Then** la borne effective est l'intersection des deux.
+1. **Given** a field bounded between 1 and 65535, **When** the file contains `70000`, **Then** validation reports "out of bounds" at that path and the schema contains the same bound.
+2. **Given** a text field subject to a pattern, **When** the value does not match, **Then** validation reports "pattern not matched" with the expected pattern.
+3. **Given** a list of maximum size 5, **When** the file contains 6, **Then** validation reports a size error.
+4. **Given** an inconsistent constraint (min > max, invalid pattern), **When** the model is used for the first time, **Then** NTConfig fails immediately with a message naming the field, before any file read.
+5. **Given** a default value that violates its own constraint, **When** the model is used for the first time, **Then** NTConfig fails with a message naming the field.
+6. **Given** a declared bound wider than the capacity of the type of the field, **When** the model is used, **Then** the effective bound is the intersection of the two.
 
 ---
 
-### User Story 4 - Mode strict (Priority: P2)
+### User Story 4 - Strict mode (Priority: P2)
 
-Le développeur active un mode strict, globalement ou pour un chargement donné. Les anomalies qui sont des avertissements en mode normal (conversions implicites, clés inconnues) deviennent des erreurs et font échouer le chargement.
+The developer enables a strict mode, globally or for a given load. The anomalies that are warnings in normal mode (implicit conversions, unknown keys) become errors and make the load fail.
 
-**Why this priority**: Permet aux développeurs exigeants (et aux tests) de refuser tout fichier douteux, sans imposer ce comportement par défaut.
+**Why this priority**: Lets demanding developers (and tests) refuse any questionable file, without imposing that behaviour by default.
 
-**Independent Test**: Charger un fichier contenant `prot: 25565` (faute de frappe pour `port`) et `ratio: 2.0` pour un entier, en mode normal puis en mode strict.
+**Independent Test**: Load a file containing `prot: 25565` (typo for `port`) and `ratio: 2.0` for an integer, in normal mode then in strict mode.
 
 **Acceptance Scenarios**:
 
-1. **Given** le mode normal (défaut), **When** le fichier contient une clé inconnue, **Then** le chargement réussit, un avertissement « clé inconnue » est transmis au récepteur, et la clé est retirée au save après un backup du fichier.
-2. **Given** le mode strict, **When** le fichier contient des clés inconnues ou des conversions implicites, **Then** le chargement échoue avec un rapport listant chacune en erreur.
-3. **Given** le mode strict activé globalement, **When** un chargement précis demande le mode normal, **Then** ce chargement s'exécute en mode normal (et inversement).
-4. **Given** une clé inconnue dans un élément de liste, **When** elle est signalée, **Then** son chemin inclut l'index.
-5. **Given** n'importe quel mode, **When** la configuration est sauvegardée, **Then** aucune clé n'est supprimée sans signalement ni backup.
-6. **Given** une clé inconnue qui ressemble fortement à une clé connue (`prot` / `port`), **When** elle est signalée, **Then** le message suggère la clé connue.
+1. **Given** normal mode (default), **When** the file contains an unknown key, **Then** the load succeeds, an "unknown key" warning is passed to the receiver, and the key is removed on save after a backup of the file.
+2. **Given** strict mode, **When** the file contains unknown keys or implicit conversions, **Then** the load fails with a report listing each of them as an error.
+3. **Given** strict mode enabled globally, **When** a specific load asks for normal mode, **Then** that load runs in normal mode (and vice versa).
+4. **Given** an unknown key in a list item, **When** it is reported, **Then** its path includes the index.
+5. **Given** any mode, **When** the configuration is saved, **Then** no key is removed without a report and a backup.
+6. **Given** an unknown key that closely resembles a known key (`prot` / `port`), **When** it is reported, **Then** the message suggests the known key.
 
 ---
 
 ### Edge Cases
 
-- **Clé absente du fichier** : jamais une anomalie (complétée par la valeur par défaut).
-- **Valeur nulle explicite** pour un champ qui ne l'accepte pas : anomalie « valeur manquante ».
-- **Entier 64 bits trop grand pour un décimal double précision** : anomalie « perte de précision », avertissement en mode normal et erreur en mode strict, comme les autres conversions implicites.
-- **Dictionnaires du modèle** (clés libres) : leurs clés ne sont jamais « inconnues ».
-- **Clé de référence au schéma en JSON** : jamais signalée comme inconnue.
-- **Champs convertis par un adaptateur** : l'erreur de conversion de l'adaptateur est rapportée comme anomalie au chemin du champ, avec le message de l'adaptateur.
-- **Assertions et contraintes sur un même champ** : toutes les violations sont rapportées, pas seulement la première.
-- **Clés supprimées par une migration** : n'apparaissent pas comme inconnues après migration.
-- **Booléens YAML 1.2** (`yes`/`on` sont des chaînes) : rapportés comme « type incorrect », avec une indication dans le message.
-- **Énumérations** : la casse compte ; une valeur qui ne diffère que par la casse est rapportée avec une suggestion.
+- **Key absent from the file**: never an anomaly (filled with the default value).
+- **Explicit null value** for a field that does not accept it: "missing value" anomaly.
+- **64-bit integer too large for a double-precision decimal**: "loss of precision" anomaly, warning in normal mode and error in strict mode, like the other implicit conversions.
+- **Model dictionaries** (free keys): their keys are never "unknown".
+- **Schema reference key in JSON**: never reported as unknown.
+- **Fields converted by an adapter**: the conversion error of the adapter is reported as an anomaly at the path of the field, with the message of the adapter.
+- **Assertions and constraints on the same field**: all violations are reported, not only the first.
+- **Keys removed by a migration**: do not appear as unknown after migration.
+- **YAML 1.2 booleans** (`yes`/`on` are strings): reported as "wrong type", with an indication in the message.
+- **Enumerations**: case matters; a value that differs only by case is reported with a suggestion.
 
 ## Requirements *(mandatory)*
 
@@ -129,73 +129,73 @@ Le développeur active un mode strict, globalement ou pour un chargement donné.
 
 **Validation**
 
-- **FR-001**: NTConfig DOIT permettre de valider un fichier contre un modèle de configuration sans charger la configuration, et retourner un rapport au format NTSchema.
-- **FR-002**: La validation DOIT être active à chaque chargement ; elle remplace l'échec à la première erreur par un rapport complet.
-- **FR-003**: Le rapport DOIT contenir toutes les anomalies détectées (type, valeur manquante, capacité du type, format, énumération, contraintes, assertions, clés inconnues, conversions implicites, erreurs d'adaptateur), chacune avec chemin complet, catégorie, gravité, attendu, trouvé et message.
-- **FR-004**: Le chargement d'un fichier dont le rapport contient au moins une erreur DOIT échouer avec une erreur portant le rapport complet.
-- **FR-005**: Les assertions déjà déclarables sur les champs DOIVENT apparaître dans le rapport avec le chemin du champ, au lieu d'interrompre le chargement à la première.
-- **FR-006**: Lors d'un chargement avec migration, la validation DOIT s'appliquer au contenu migré.
-- **FR-007**: Le rapport DOIT avoir une représentation texte lisible, une ligne par anomalie, adaptée à une console de serveur.
-- **FR-008**: Une valeur dépassant la capacité du type numérique du champ DOIT être une erreur « hors bornes » indiquant les bornes du type.
+- **FR-001**: NTConfig MUST allow validating a file against a configuration model without loading the configuration, and return a report in the NTSchema format.
+- **FR-002**: Validation MUST be active on every load; it replaces the failure at the first error with a complete report.
+- **FR-003**: The report MUST contain every detected anomaly (type, missing value, type capacity, format, enumeration, constraints, assertions, unknown keys, implicit conversions, adapter errors), each with full path, category, severity, expected, found and message.
+- **FR-004**: Loading a file whose report contains at least one error MUST fail with an error carrying the complete report.
+- **FR-005**: The assertions already declarable on fields MUST appear in the report with the path of the field, instead of interrupting the load at the first one.
+- **FR-006**: On a load with migration, validation MUST apply to the migrated content.
+- **FR-007**: The report MUST have a readable text representation, one line per anomaly, suited to a server console.
+- **FR-008**: A value exceeding the capacity of the numeric type of the field MUST be an "out of bounds" error indicating the bounds of the type.
 
-**Conversions implicites**
+**Implicit conversions**
 
-- **FR-010**: Un décimal à partie fractionnaire nulle fourni pour un entier DOIT produire une anomalie « entier attendu, décimal trouvé ».
-- **FR-011**: Un entier dont la conversion vers un décimal perd de la précision DOIT produire une anomalie « perte de précision ».
-- **FR-013**: Un texte converti en nombre (nombres de précision arbitraire) DOIT produire une anomalie « nombre attendu, texte trouvé ».
-- **FR-014**: Un texte mal formé pour une date, une heure, un instant ou un autre type lu depuis du texte DOIT produire une erreur « format invalide » indiquant le format attendu.
-- **FR-012**: Ces anomalies DOIVENT être des avertissements en mode normal et des erreurs en mode strict. « Entier attendu, décimal trouvé » est une catégorie NTSchema, avertissement par défaut, que NTConfig passe en erreur en mode strict ; « perte de précision » et « nombre attendu, texte trouvé » sont des catégories NTConfig (`ntconfig:precision-loss`, `ntconfig:text-as-number`).
+- **FR-010**: A decimal with a zero fractional part provided for an integer MUST produce an "integer expected, decimal found" anomaly.
+- **FR-011**: An integer whose conversion to a decimal loses precision MUST produce a "loss of precision" anomaly.
+- **FR-013**: A text converted to a number (arbitrary-precision numbers) MUST produce a "number expected, text found" anomaly.
+- **FR-014**: A malformed text for a date, a time, an instant or another type read from text MUST produce an "invalid format" error indicating the expected format.
+- **FR-012**: Those anomalies MUST be warnings in normal mode and errors in strict mode. "Integer expected, decimal found" is an NTSchema category, warning by default, which NTConfig turns into an error in strict mode; "loss of precision" and "number expected, text found" are NTConfig categories (`ntconfig:precision-loss`, `ntconfig:text-as-number`).
 
-**Avertissements**
+**Warnings**
 
-- **FR-020**: Le développeur DOIT pouvoir enregistrer, sur l'instance NTConfig, un récepteur qui reçoit le rapport des avertissements de chaque chargement réussi qui en produit, avec le fichier concerné.
-- **FR-021**: Sans récepteur enregistré, les avertissements DOIVENT être écrits dans le journal standard de la plateforme, au niveau avertissement, sans dépendance supplémentaire.
-- **FR-022**: Une erreur levée par le récepteur NE DOIT PAS faire échouer le chargement.
+- **FR-020**: The developer MUST be able to register, on the NTConfig instance, a receiver that gets the report of the warnings of each successful load that produces some, with the file concerned.
+- **FR-021**: With no receiver registered, the warnings MUST be written to the standard log of the platform, at warning level, with no additional dependency.
+- **FR-022**: An error thrown by the receiver MUST NOT make the load fail.
 
-**Contraintes**
+**Constraints**
 
-- **FR-030**: Le développeur DOIT pouvoir déclarer sur un champ : bornes numériques, motif de texte, longueur de texte minimale/maximale, taille de collection minimale/maximale.
-- **FR-031**: Chaque contrainte DOIT être vérifiée à la validation et exportée dans le schéma (spec `001-editor-schema`) à partir de la même déclaration.
-- **FR-032**: Les contraintes incohérentes et les valeurs par défaut qui violent leurs contraintes DOIVENT être détectées à la première utilisation du modèle, avec le champ en cause.
-- **FR-033**: La borne effective d'un champ numérique DOIT être l'intersection de la borne déclarée et de la capacité de son type.
+- **FR-030**: The developer MUST be able to declare on a field: numeric bounds, text pattern, minimum/maximum text length, minimum/maximum collection size.
+- **FR-031**: Each constraint MUST be checked at validation and exported to the schema (spec `001-editor-schema`) from the same declaration.
+- **FR-032**: Inconsistent constraints and default values that violate their constraints MUST be detected at the first use of the model, with the field at fault.
+- **FR-033**: The effective bound of a numeric field MUST be the intersection of the declared bound and the capacity of its type.
 
-**Mode strict et clés inconnues**
+**Strict mode and unknown keys**
 
-- **FR-040**: Le mode strict DOIT être désactivé par défaut, activable globalement sur l'instance NTConfig et modifiable pour un chargement donné.
-- **FR-041**: Les clés inconnues DOIVENT produire l'anomalie « clé inconnue » de NTSchema (erreur par défaut) : en mode normal, NTConfig la passe en avertissement via les options de validation ; en mode strict, elle reste une erreur.
-- **FR-044**: Les anomalies propres à NTConfig DOIVENT utiliser des catégories NTSchema préfixées `ntconfig:` (au minimum : perte de précision, nombre attendu/texte trouvé, assertion échouée, erreur d'adaptateur), au code stable et documenté.
-- **FR-042**: Aucune clé NE DOIT être retirée sans avoir été signalée et sans backup préalable du fichier ; en mode strict, rien n'est écrit.
-- **FR-043**: Le message d'une clé inconnue DOIT suggérer la clé connue la plus proche lorsqu'elle est suffisamment proche.
+- **FR-040**: Strict mode MUST be disabled by default, can be enabled globally on the NTConfig instance and overridden for a given load.
+- **FR-041**: Unknown keys MUST produce the NTSchema "unknown key" anomaly (error by default): in normal mode, NTConfig turns it into a warning through the validation options; in strict mode, it stays an error.
+- **FR-044**: Anomalies specific to NTConfig MUST use NTSchema categories prefixed `ntconfig:` (at least: loss of precision, number expected/text found, failed assertion, adapter error), with a stable, documented code.
+- **FR-042**: A key MUST NOT be removed without having been reported and without a prior backup of the file; in strict mode, nothing is written.
+- **FR-043**: The message of an unknown key MUST suggest the closest known key when it is close enough.
 
 ### Key Entities
 
-- **Rapport de validation** : défini par NTSchema (chemins JSONPath, catégories ouvertes, gravités par défaut remplaçables) ; enrichi ici des catégories `ntconfig:` (assertion, adaptateur, conversions implicites).
-- **Contrainte** : règle déclarée sur un champ, vérifiée et exportée.
-- **Mode strict** : réglage global, modifiable par chargement, qui transforme les avertissements en erreurs.
-- **Récepteur d'avertissements** : enregistré sur l'instance NTConfig ; par défaut, le journal standard de la plateforme.
+- **Validation report**: defined by NTSchema (JSONPath paths, open categories, overridable default severities); enriched here with the `ntconfig:` categories (assertion, adapter, implicit conversions).
+- **Constraint**: rule declared on a field, checked and exported.
+- **Strict mode**: global setting, changeable per load, that turns warnings into errors.
+- **Warning receiver**: registered on the NTConfig instance; by default, the standard log of the platform.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: Pour un fichier comportant N erreurs indépendantes, le rapport en contient exactement N, chacune avec un chemin qui permet de localiser la valeur sans autre information.
-- **SC-002**: Les contraintes sont identiques (mêmes bornes, même motif) dans le schéma et dans le comportement de validation pour 100 % des cas de test.
-- **SC-003**: Dans un test utilisateur, un administrateur corrige un fichier invalide à partir du seul rapport console, sans ouvrir le code ni la documentation, dans 9 cas sur 10.
-- **SC-004**: En mode normal, 100 % des fichiers que la version précédente chargeait avec succès se chargent encore (avec, le cas échéant, des avertissements).
-- **SC-005**: La validation d'une configuration de 1 000 clés ajoute moins de 50 ms au chargement.
+- **SC-001**: For a file with N independent errors, the report contains exactly N, each with a path that locates the value with no other information.
+- **SC-002**: Constraints are identical (same bounds, same pattern) in the schema and in the validation behaviour for 100% of the test cases.
+- **SC-003**: In a user test, an administrator fixes an invalid file from the console report alone, without opening the code or the documentation, in 9 cases out of 10.
+- **SC-004**: In normal mode, 100% of the files that the previous version loaded successfully still load (with warnings where applicable).
+- **SC-005**: Validating a configuration of 1,000 keys adds less than 50 ms to the load.
 
 ## Assumptions
 
-- La bibliothèque n'est pas encore utilisée en production : les changements de comportement des erreurs (rapport complet au lieu de la première exception) sont acceptables.
-- Les numéros de ligne ne figurent pas dans le rapport : la couche de lecture ne fournit pas de positions. Le chemin complet est l'identifiant de localisation.
-- Les messages sont en anglais ; la catégorie et les valeurs permettent à un développeur de les traduire.
-- La validation s'appuie sur le modèle de configuration et son schéma généré, pas sur un schéma JSON fourni par un tiers.
-- Le journal standard de la plateforme est celui du JDK ; dans un environnement Minecraft, le développeur enregistre un récepteur qui écrit dans le journal de son mod.
+- The library is not yet used in production: the changes in error behaviour (complete report instead of the first exception) are acceptable.
+- Line numbers do not appear in the report: the reading layer provides no positions. The full path is the location identifier.
+- The messages are in English; the category and the values let a developer translate them.
+- Validation relies on the configuration model and its generated schema, not on a JSON schema provided by a third party.
+- The standard log of the platform is the JDK one; in a Minecraft environment, the developer registers a receiver that writes to their mod's log.
 
-### Hors périmètre
+### Out of scope
 
-- Conservation des clés inconnues dans le fichier (écartée, voir la feuille de route).
-- Réglage public de la gravité par catégorie côté NTConfig : NTConfig utilise en interne l'option de NTSchema pour le mode strict ; le récepteur peut filtrer lui-même.
-- Contraintes conditionnelles entre champs (« si A alors B ») dans cette version.
-- Numéros de ligne.
-- Validation via la spécification de configuration (`ConfigSpec`) de night-config.
+- Keeping unknown keys in the file (ruled out, see the roadmap).
+- Public severity setting per category on the NTConfig side: NTConfig uses the NTSchema option internally for strict mode; the receiver can filter by itself.
+- Conditional constraints between fields ("if A then B") in this version.
+- Line numbers.
+- Validation through night-config's configuration specification (`ConfigSpec`).

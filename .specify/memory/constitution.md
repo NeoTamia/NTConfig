@@ -2,94 +2,95 @@
 
 ## Core Principles
 
-### I. Le modèle de configuration est la seule source de vérité
+### I. The configuration model is the only source of truth
 
-Les classes et records annotés décrivent la configuration une seule fois. La sauvegarde, le schéma
-pour l'éditeur, la validation et les contraintes DOIVENT en être dérivés, jamais décrits à part.
-Toute information qui ne peut pas se lire dans le modèle (nom de clé effectif, valeur par défaut)
-DOIT être obtenue en sérialisant l'instance par défaut, pas recalculée.
+Annotated classes and records describe the configuration once. Saving, the schema
+for the editor, validation and the constraints MUST be derived from them, never described separately.
+Any information that cannot be read in the model (effective key name, default value)
+MUST be obtained by serializing the default instance, not recomputed.
 
-**Rationale** : deux descriptions d'une même forme finissent toujours par diverger ; c'est la raison
-pour laquelle `ConfigSpec` de night-config n'est pas utilisé.
+**Rationale**: two descriptions of the same shape always end up diverging; that is the reason
+why night-config's `ConfigSpec` is not used.
 
-### II. Aucune perte de données, aucun comportement silencieux
+### II. No data loss, no silent behaviour
 
-- Une sauvegarde NE DOIT jamais retirer une donnée en silence. Une clé que le modèle ne connaît pas
-  DOIT être signalée avec son chemin complet avant d'être retirée, et le fichier DOIT être copié dans
-  un backup avant toute écriture qui la retire. En mode strict, rien n'est écrit.
-- Les commentaires écrits par l'utilisateur au-dessus d'une clé DOIVENT survivre à une sauvegarde et
-  à une migration. Le commentaire du fichier l'emporte sur celui du modèle, sauf réinitialisation
-  explicite par une migration.
-- Toute conversion implicite, clé inconnue ou valeur refusée DOIT être signalée, avec le chemin
-  complet de la valeur (index de liste inclus), ce qui était attendu et ce qui a été trouvé.
-- Une erreur NE DOIT PAS être masquée par une autre : un rapport liste toutes les anomalies.
+- A save MUST never remove data silently. A key that the model does not know about
+  MUST be reported with its full path before being removed, and the file MUST be copied into
+  a backup before any write that removes it. In strict mode, nothing is written.
+- The comments written by the user above a key MUST survive a save and
+  a migration. The file's comment wins over the model's, unless explicitly
+  reset by a migration.
+- Any implicit conversion, unknown key or refused value MUST be reported, with the full
+  path of the value (list index included), what was expected and what was found.
+- An error MUST NOT be masked by another: a report lists all the anomalies.
 
-**Rationale** : les fichiers de configuration sont édités à la main par des administrateurs qui n'ont
-souvent pas d'autre retour que la console.
+**Rationale**: configuration files are edited by hand by administrators who
+often have no other feedback than the console.
 
-### III. Java d'abord, Kotlin facultatif
+### III. Java first, Kotlin optional
 
-- Les modules principaux (core et formats) DOIVENT être écrits en Java et toute leur fonctionnalité
-  DOIT être accessible depuis Java.
-- Un module Java PEUT contenir du Kotlin de production uniquement sous forme d'extensions
-  facultatives destinées aux projets Kotlin ; aucune fonctionnalité NE DOIT n'être accessible que
-  par elles. Ces modules appliquent le plugin de convention `ntconfig-kotlin`.
-- La bibliothèque standard Kotlin NE DOIT jamais apparaître dans le POM ni dans les dépendances
-  d'exécution publiées d'un module : elle est en `compileOnly`, fournie par le projet Kotlin
-  consommateur. Un module dont seuls les tests sont en Kotlin applique `ntconfig-kotlin-tests`, qui
-  interdit le Kotlin dans `src/main`.
-- Deux JAR publiés NE DOIVENT jamais contenir le même package.
+- The main modules (core and formats) MUST be written in Java and all their functionality
+  MUST be accessible from Java.
+- A Java module MAY contain production Kotlin only in the form of optional
+  extensions intended for Kotlin projects; functionality MUST NOT be accessible only
+  through them. Those modules apply the convention plugin `ntconfig-kotlin`.
+- The Kotlin standard library MUST never appear in the POM nor in the published
+  runtime dependencies of a module: it is in `compileOnly`, provided by the consuming
+  Kotlin project. A module in which only the tests are in Kotlin applies `ntconfig-kotlin-tests`, which
+  forbids Kotlin in `src/main`.
+- Two published JARs MUST never contain the same package.
 
-**Rationale** : dans l'écosystème Minecraft, la stdlib Kotlin n'est pas garantie à l'exécution, et
-les chargeurs à modules (NeoForge, JPMS) refusent les packages partagés entre JAR.
+**Rationale**: in the Minecraft ecosystem, the Kotlin stdlib is not guaranteed at runtime, and
+module loaders (NeoForge, JPMS) refuse packages shared between JARs.
 
-### IV. Dépendances minimales et optionnelles
+### IV. Minimal and optional dependencies
 
-- Toute nouvelle dépendance DOIT être déclarée dans `gradle/libs.versions.toml` et justifiée.
-- Les intégrations optionnelles (Gson, Jackson, Kotlin) DOIVENT être des modules séparés, avec la
-  bibliothèque intégrée en `compileOnly` lorsque l'environnement la fournit.
-- Un projet qui n'utilise pas une intégration NE DOIT PAS en hériter transitivement.
-- Les modules de bibliothèque NE DOIVENT PAS publier de fat JAR.
-- La publication est opt-in : un module est publié si et seulement s'il applique le plugin de
-  convention `ntconfig-publish`. Une tâche de publication sans aucun module publiable DOIT échouer.
+- Any new dependency MUST be declared in `gradle/libs.versions.toml` and justified.
+- The optional integrations (Gson, Jackson, Kotlin) MUST be separate modules, with the
+  integrated library declared as `compileOnly` when the environment provides it.
+- A project that does not use an integration MUST NOT inherit it transitively.
+- The library modules MUST NOT publish a fat JAR.
+- Publication is opt-in: a module is published if and only if it applies the
+  convention plugin `ntconfig-publish`. A publication task with no publishable module MUST fail.
 
-### V. Tests d'abord (NON NÉGOCIABLE)
+### V. Tests first (NON-NEGOTIABLE)
 
-- Un comportement nouveau commence par un test qui échoue (JUnit Platform).
-- Chaque bug corrigé DOIT avoir un test de régression qui échouait avant la correction.
-- `./gradlew build` DOIT passer avant toute fusion.
+- A new behaviour starts with a failing test (JUnit Platform).
+- Each bug fixed MUST have a regression test that failed before the fix.
+- `./gradlew build` MUST pass before any merge.
 
-## Contraintes techniques
+## Technical Constraints
 
-- Java 21 via les toolchains Gradle ; projet Gradle multi-module (`modules/`), logique de build dans
-  `buildSrc` (plugins de convention `ntconfig-build`, `ntconfig-kotlin`,
-  `ntconfig-kotlin-tests` et `ntconfig-publish`).
-- Spotless est obligatoire et NE DOIT PAS être contourné : Cleanthat, suppression des imports inutilisés et formatage des annotations pour Java, ktlint
-  pour Kotlin. `./gradlew spotlessApply` après chaque modification.
-- Fins de ligne LF ; variables `final` partout où c'est possible ; Javadoc sur toute API publique.
-- Références entre modules par les accesseurs de projet typés.
-- night-config est consommé via le fork `re.neotamia.night-config` ; tout besoin de modification du
-  fork passe par une spec dans le dépôt night-config.
+- Java 21 through the Gradle toolchains; Gradle multi-module project (`modules/`), build logic in
+  `buildSrc` (convention plugins `ntconfig-build`, `ntconfig-kotlin`,
+  `ntconfig-kotlin-tests` and `ntconfig-publish`).
+- Spotless is mandatory and MUST NOT be bypassed: Cleanthat, removal of the unused imports and annotation formatting for Java, ktlint
+  for Kotlin. `./gradlew spotlessApply` after each modification.
+- LF line endings; `final` variables wherever possible; Javadoc on every public API.
+- References between modules through the typed project accessors.
+- night-config is consumed through the fork `re.neotamia.night-config`; any need to modify the
+  fork goes through a spec in the night-config repository.
 
-## Flux de développement
+## Development Flow
 
-- Les branches partent de `dev` ; une branche par spec ou par correctif.
-- Commits conventionnels ; les versions et le changelog sont produits par release-please.
-- En 0.x, une rupture d'API est permise si elle est marquée `!` dans le commit et décrite dans le
+- Branches start from `dev`; one branch per spec or per fix.
+- Conventional commits; the versions and the changelog are produced by release-please.
+- In 0.x, an API break is allowed if it is marked `!` in the commit and described in the
   changelog.
-- Les specs vivent dans `specs/` ; la feuille de route inter-dépôts dans `docs/roadmap.md`.
-- Le modèle de schéma et le format du rapport de validation sont définis par NTSchema ; NTConfig y
-  renvoie et NE DOIT PAS les redéfinir.
+- The specs live in `specs/`; the cross-repository roadmap in `docs/roadmap.md`.
+- Specifications, plans, task lists, the roadmap and the constitution are written in English.
+- The schema model and the validation report format are defined by NTSchema; NTConfig
+  refers to it and MUST NOT redefine them.
 
 ## Governance
 
-Cette constitution prime sur les autres pratiques du dépôt. Toute spec, tout plan et toute revue
-DOIVENT vérifier leur conformité ; un écart DOIT être justifié dans la section « Complexity
-Tracking » du plan.
+This constitution prevails over the other practices of the repository. Every spec, every plan and every review
+MUST check their compliance; a deviation MUST be justified in the "Complexity
+Tracking" section of the plan.
 
-Amendement : modification de ce fichier par une PR dédiée, avec mise à jour de la version selon
-SemVer (MAJOR : principe retiré ou redéfini de façon incompatible ; MINOR : principe ou section
-ajouté, ou règle notablement étendue ; PATCH : clarification). `AGENTS.md` donne les consignes
-d'exécution au quotidien et DOIT rester cohérent avec cette constitution.
+Amendment: modification of this file by a dedicated PR, with the version updated according to
+SemVer (MAJOR: principle removed or redefined in an incompatible way; MINOR: principle or section
+added, or rule notably extended; PATCH: clarification). `AGENTS.md` gives the day-to-day
+execution guidelines and MUST stay consistent with this constitution.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-03
+**Version**: 2.0.1 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-14

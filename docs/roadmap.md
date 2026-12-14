@@ -1,109 +1,109 @@
-# Feuille de route : schémas, validation et moteurs de sérialisation
+# Roadmap: schemas, validation and serialization engines
 
-Index des specs qui découlent de la comparaison NTConfig / BoostedYAML / fork night-config.
-Chaque spec vit dans le dépôt dont elle modifie le code. Ce document ne contient aucune exigence :
-il relie les specs, fixe l'ordre et le périmètre commun.
+Index of the specs that come out of the NTConfig / BoostedYAML / night-config fork comparison.
+Each spec lives in the repository whose code it changes. This document contains no requirement:
+it links the specs, sets the order and the shared scope.
 
 ## Specs
 
-| Id | Spec | Dépôt | Contenu | Dépend de |
+| Id | Spec | Repository | Content | Depends on |
 |---|---|---|---|---|
-| — | Clés inconnues signalées, backup, commentaires conservés | NTConfig | Correctif, hors spec-kit (voir ci-dessous) ; **livré** (#45, #48) | — |
-| A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Modèle de schéma, écriture draft-07 / 2020-12, validateur générique, **format du rapport**, API Kotlin | — |
-| B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schéma pour l'éditeur (YAML d'abord), référence de schéma au save, schémas par version | A, correctif |
-| C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Rapport avec chemin et raison, contraintes déclaratives, mode strict, récepteur d'avertissements | A, B, correctif |
-| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Point d'extension du moteur de conversion, sûreté YAML, reprise records / TOML 1.1, registre de synchro ; **livré** (dans `dev`) | — |
-| F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Moteurs Gson puis Jackson en modules séparés, couche de métadonnées et pont de nommage communs à tous les moteurs, accès aux clés écrites et lues par un moteur | D (US1) |
-| E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Intégration des moteurs Gson puis Jackson : choix du moteur, stratégie de nommage NTConfig appliquée au moteur, schéma, rapport, clés inconnues et migrations avec les clés du moteur | F (US1 à US3 pour Gson, US4 pour Jackson), idéalement B et C |
+| — | Unknown keys reported, backup, comments kept | NTConfig | Fix, outside spec-kit (see below); **delivered** (#45, #48) | — |
+| A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Schema model, draft-07 / 2020-12 writing, generic validator, **report format**, Kotlin API | — |
+| B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schema for the editor (YAML first), schema reference on save, schemas per version | A, fix |
+| C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, declarative constraints, strict mode, warning receiver | A, B, fix |
+| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | — |
+| F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Gson then Jackson engines in separate modules, metadata layer and naming bridge common to all the engines, access to the keys written and read by an engine | D (US1) |
+| E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Integration of the Gson then Jackson engines: engine choice, NTConfig naming strategy applied to the engine, schema, report, unknown keys and migrations with the keys of the engine | F (US1 to US3 for Gson, US4 for Jackson), ideally B and C |
 
-Les liens relatifs supposent les trois dépôts côte à côte dans le même dossier parent.
+The relative links assume the three repositories side by side in the same parent folder.
 
 ## Branches
 
-- NTConfig : tout part de `dev`. La branche `feature/migration-from-files` est un POC (fichiers de
-  migration `ntconfig-migration/v1`), conservé en local comme référence ; aucune spec n'en dépend.
-- night-config : tout part de `dev` (10 commits d'avance sur `main`, dont de nouveaux types dans la
+- NTConfig: everything starts from `dev`. The `feature/migration-from-files` branch is a POC (migration
+  files `ntconfig-migration/v1`), kept locally as a reference; no spec depends on it.
+- night-config: everything starts from `dev` (10 commits ahead of `main`, including new types in the
   conversion).
-- NTSchema : `main` (pas de branche `dev`).
+- NTSchema: `main` (no `dev` branch).
 
-## Ordre
+## Order
 
-1. **Correctif clés inconnues** : livré (#45, puis #48 pour les écarts avec cette feuille de route).
-2. **D** : livré (dans `dev` de night-config).
-3. **A** et **F** en parallèle, dès maintenant : A ne dépend de rien, F ne dépend que de D, et ils ne se croisent pas.
-4. **B**, puis **C** (C exporte ses contraintes dans le schéma de B).
-5. **E**, après F, et idéalement après B et C.
+1. **Unknown-keys fix**: delivered (#45, then #48 for the deviations from this roadmap).
+2. **D**: delivered (in `dev` of night-config).
+3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
+4. **B**, then **C** (C exports its constraints into the schema of B).
+5. **E**, after F, and ideally after B and C.
 
-## Contrat partagé
+## Shared contract
 
-Le modèle de schéma et le format du rapport de validation (anomalie : chemin, catégorie, gravité,
-attendu, trouvé, message) sont définis **uniquement** dans la spec A. B et C y renvoient. Toute
-évolution du contrat passe par une modification de la spec A.
+The schema model and the validation report format (anomaly: path, category, severity,
+expected, found, message) are defined **only** in spec A. B and C refer to it. Any
+change to the contract goes through a modification of spec A.
 
-## Correctif hors spec-kit : clés inconnues et commentaires perdus au save
+## Fix outside spec-kit: unknown keys and comments lost on save
 
-Avant le correctif, `save(Path, T)` construisait une configuration vide puis y sérialisait le POJO : toute clé du
-fichier absente du modèle disparaît sans un mot, et tous les commentaires écrits par l'utilisateur
-aussi. C'est un bug avec un critère de test clair, il ne justifie pas une spec.
+Before the fix, `save(Path, T)` built an empty configuration then serialized the POJO into it: every key of the
+file absent from the model disappeared without a word, and every comment written by the user
+too. It is a bug with a clear test criterion, it does not justify a spec.
 
-- Branches `fix/unknown-keys-warn-backup` (#45) puis `fix/spec-gaps` (#48), depuis `dev`. La première approche, qui conservait les clés
-  inconnues dans le fichier (`fix/preserve-unknown-keys`), est abandonnée : trop de code fragile, et
-  les clés dans les listes restaient perdues.
-- Clés inconnues : détectées après toute la chaîne de migrations (chemin JSONPath, index de liste
-  inclus), signalées, puis retirées après un backup du fichier. En mode strict : erreur, rien n'est
-  écrit.
-- Backups : noms avec date et hash du contenu, plus aucun écrasement.
-- Commentaires : ceux du fichier sont repris au save et à la migration, y compris les commentaires de
-  fin de ligne, de pied de fichier et d'élément de liste, et les lignes vides (night-config 3.11.0
-  les lit en YAML comme en TOML) ; le commentaire du fichier l'emporte sur `@SerdeComment`, une
-  migration peut le réinitialiser (`resetComment`).
-- Sans fichier existant, le comportement est inchangé.
-- Livré par #45 et #48. #45 apporte le signalement, le mode strict global, le backup avant le
-  retrait des clés inconnues ou l'écrasement d'un fichier illisible, et la reprise des commentaires.
-  #48 remplace `UnknownKeyHandler` par le récepteur `NTConfigWarningHandler` (clés inconnues,
-  fichier illisible, hook de migration en échec ; une exception du récepteur ne fait plus échouer
-  l'opération), renomme le mode strict en `setStrictMode` et ajoute `Strictness` par appel, signale
-  aussi les clés inconnues au chargement, prend le backup même quand `BackupManager` est désactivé,
-  et fait refuser par `migrateAndLoad` et `loadAndUpdate` un fichier qui ne se parse pas (exception,
-  rien n'est écrit) au lieu de l'écraser.
+- Branches `fix/unknown-keys-warn-backup` (#45) then `fix/spec-gaps` (#48), from `dev`. The first approach, which kept the
+  unknown keys in the file (`fix/preserve-unknown-keys`), is dropped: too much fragile code, and
+  the keys in the lists were still lost.
+- Unknown keys: detected after the whole migration chain (JSONPath path, list index
+  included), reported, then removed after a backup of the file. In strict mode: error, nothing is
+  written.
+- Backups: names with date and content hash, no more overwriting.
+- Comments: the ones of the file are kept on save and on migration, including the end-of-line
+  comments, the footer comments and the list item comments, and the empty lines (night-config 3.11.0
+  reads them in YAML as in TOML); the comment of the file wins over `@SerdeComment`, a
+  migration can reset it (`resetComment`).
+- With no existing file, the behaviour is unchanged.
+- Delivered by #45 and #48. #45 brings the reporting, the global strict mode, the backup before the
+  removal of unknown keys or the overwriting of an unreadable file, and the keeping of the comments.
+  #48 replaces `UnknownKeyHandler` with the `NTConfigWarningHandler` receiver (unknown keys,
+  unreadable file, failed migration hook; an exception of the receiver no longer makes the
+  operation fail), renames the strict mode to `setStrictMode` and adds `Strictness` per call, reports
+  the unknown keys on load too, takes the backup even when `BackupManager` is disabled,
+  and makes `migrateAndLoad` and `loadAndUpdate` refuse a file that does not parse (exception,
+  nothing is written) instead of overwriting it.
 
-## Choix techniques déjà tranchés
+## Technical choices already settled
 
-- **NTSchema : cœur en Java, API Kotlin dans un module séparé.** Un cœur Kotlin imposerait
-  `kotlin-stdlib` à l'exécution (le build déclare la stdlib en `compileOnly`, donc la dépendance serait
-  cachée chez le consommateur), ce qui contredit l'exigence « zéro dépendance ». Dans l'écosystème
-  Minecraft, la stdlib Kotlin n'est pas garantie (Fabric passe par `fabric-language-kotlin`). Le cœur
-  de NTConfig est aussi en Java.
-- **Dialecte par défaut draft-07**, 2020-12 en option : le service JSON intégré à VS Code ne gère pas
-  correctement 2020-12, yaml-language-server gère les deux.
-- **Pas de `required`, pas de `const` sur la version** dans les schémas : une clé absente est complétée
-  par défaut, un fichier en ancienne version est valide.
-- **Clés inconnues : signalées puis retirées après backup**, jamais en silence. Avertissement en mode
-  normal, erreur sans écriture en mode strict. Les conserver dans le fichier a été écarté (code
-  fragile, listes non couvertes).
-- **Validation toujours active, mode strict désactivé par défaut** (global, modifiable par chargement).
-  Les conversions implicites (décimal entier → entier, perte de précision vers double) sont des
-  avertissements, des erreurs en mode strict.
-- **Avertissements via un récepteur** enregistré sur l'instance NTConfig ; par défaut le journal du JDK.
-- **Bornes de type** : chaque champ numérique est borné par la capacité de son type Java, dans le schéma
-  comme à la validation.
-- **`deprecated`** : `deprecationMessage` (extension VS Code) en draft-07.
-- **NTConfig : Java d'abord, Kotlin facultatif.** Les extensions `registerJson()`/`registerToml()`/
-  `registerYaml()` restent dans le `src/main/kotlin` de leur module de format, stdlib en `compileOnly`
-  (aucun package partagé entre JAR, pas de changement cassant). Plugins de convention explicites :
-  `ntconfig-build` (Java), `ntconfig-kotlin` (extensions facultatives), `ntconfig-kotlin-tests`
-  (Kotlin en test seulement, contrôle sur `check`), `ntconfig-publish` (publication opt-in).
-- **Pas de fat JAR pour les bibliothèques** (Shadow retiré). Publication opt-in par plugin ; une tâche
-  `publish` sans module publiable échoue au lieu de réussir à vide. Même règle dans java-template,
-  kotlin-template et plugin-template (où seul le JAR du plugin, relocalisé, est shadé).
+- **NTSchema: Java core, Kotlin API in a separate module.** A Kotlin core would impose
+  `kotlin-stdlib` at runtime (the build declares the stdlib in `compileOnly`, so the dependency would be
+  hidden on the consumer side), which contradicts the "zero dependency" requirement. In the Minecraft
+  ecosystem, the Kotlin stdlib is not guaranteed (Fabric goes through `fabric-language-kotlin`). The core
+  of NTConfig is also in Java.
+- **Default dialect draft-07**, 2020-12 as an option: the JSON service built into VS Code does not handle
+  2020-12 correctly, yaml-language-server handles both.
+- **No `required`, no `const` on the version** in the schemas: a missing key is filled in with its default value,
+  a file at an old version is valid.
+- **Unknown keys: reported then removed after backup**, never silently. Warning in normal
+  mode, error with no write in strict mode. Keeping them in the file was ruled out (fragile
+  code, lists not covered).
+- **Validation always active, strict mode disabled by default** (global, changeable per load).
+  The implicit conversions (whole decimal → integer, loss of precision towards double) are
+  warnings, errors in strict mode.
+- **Warnings through a receiver** registered on the NTConfig instance; by default the JDK logger.
+- **Type bounds**: each numeric field is bounded by the capacity of its Java type, in the schema
+  as at validation.
+- **`deprecated`**: `deprecationMessage` (VS Code extension) in draft-07.
+- **NTConfig: Java first, Kotlin optional.** The `registerJson()`/`registerToml()`/
+  `registerYaml()` extensions stay in the `src/main/kotlin` of their format module, stdlib in `compileOnly`
+  (no package shared between JARs, no breaking change). Explicit convention plugins:
+  `ntconfig-build` (Java), `ntconfig-kotlin` (optional extensions), `ntconfig-kotlin-tests`
+  (Kotlin in tests only, enforced on `check`), `ntconfig-publish` (opt-in publication).
+- **No fat JAR for the libraries** (Shadow removed). Publication is opt-in through a plugin; a
+  `publish` task with no publishable module fails instead of succeeding with nothing. Same rule in java-template,
+  kotlin-template and plugin-template (where only the plugin JAR, relocated, is shaded).
 
-## Hors périmètre commun
+## Shared out of scope
 
-- Améliorer ou exposer `ConfigSpec` de night-config (modèle en double, code d'origine).
-- Lire ou interpréter un JSON Schema tiers ; langage dédié de description de schéma.
-- Reconstruire les schémas historiques à partir des migrations.
-- Polymorphisme (types discriminés).
-- Plugin Gradle ou processeur d'annotations pour générer les schémas.
-- Numéros de ligne dans les rapports (night-config n'expose pas de positions).
+- Improving or exposing the `ConfigSpec` of night-config (duplicate model, upstream code).
+- Reading or interpreting a third-party JSON Schema; dedicated schema description language.
+- Rebuilding the historical schemas from the migrations.
+- Polymorphism (discriminated types).
+- Gradle plugin or annotation processor to generate the schemas.
+- Line numbers in the reports (night-config exposes no positions).
 - HOCON.
-- Revenir aux noms de paquets d'origine du fork, ou changer sa numérotation de version (décisions séparées).
+- Going back to the original package names of the fork, or changing its version numbering (separate decisions).
