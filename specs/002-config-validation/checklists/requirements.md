@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Configuration validation with path and reason, constraints and unknown key policy
+# Specification Quality Checklist: Configuration validation with path and reason, constraints and unknown-key policy
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-01

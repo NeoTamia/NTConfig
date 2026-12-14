@@ -5,7 +5,7 @@
 ### I. The configuration model is the only source of truth
 
 Annotated classes and records describe the configuration once. Saving, the schema
-for the editor, validation and the constraints MUST be derived from them, never described apart.
+for the editor, validation and the constraints MUST be derived from them, never described separately.
 Any information that cannot be read in the model (effective key name, default value)
 MUST be obtained by serializing the default instance, not recomputed.
 
@@ -18,7 +18,7 @@ why night-config's `ConfigSpec` is not used.
   MUST be reported with its full path before being removed, and the file MUST be copied into
   a backup before any write that removes it. In strict mode, nothing is written.
 - The comments written by the user above a key MUST survive a save and
-  a migration. The comment of the file wins over the one of the model, unless explicitly
+  a migration. The file's comment wins over the model's, unless explicitly
   reset by a migration.
 - Any implicit conversion, unknown key or refused value MUST be reported, with the full
   path of the value (list index included), what was expected and what was found.
@@ -32,11 +32,11 @@ often have no other feedback than the console.
 - The main modules (core and formats) MUST be written in Java and all their functionality
   MUST be accessible from Java.
 - A Java module MAY contain production Kotlin only in the form of optional
-  extensions intended for Kotlin projects; no functionality MUST be accessible only
+  extensions intended for Kotlin projects; functionality MUST NOT be accessible only
   through them. Those modules apply the convention plugin `ntconfig-kotlin`.
 - The Kotlin standard library MUST never appear in the POM nor in the published
   runtime dependencies of a module: it is in `compileOnly`, provided by the consuming
-  Kotlin project. A module whose tests only are in Kotlin applies `ntconfig-kotlin-tests`, which
+  Kotlin project. A module in which only the tests are in Kotlin applies `ntconfig-kotlin-tests`, which
   forbids Kotlin in `src/main`.
 - Two published JARs MUST never contain the same package.
 
@@ -47,7 +47,7 @@ module loaders (NeoForge, JPMS) refuse packages shared between JARs.
 
 - Any new dependency MUST be declared in `gradle/libs.versions.toml` and justified.
 - The optional integrations (Gson, Jackson, Kotlin) MUST be separate modules, with the
-  library included in `compileOnly` when the environment provides it.
+  integrated library declared as `compileOnly` when the environment provides it.
 - A project that does not use an integration MUST NOT inherit it transitively.
 - The library modules MUST NOT publish a fat JAR.
 - Publication is opt-in: a module is published if and only if it applies the
@@ -85,7 +85,7 @@ module loaders (NeoForge, JPMS) refuse packages shared between JARs.
 ## Governance
 
 This constitution prevails over the other practices of the repository. Every spec, every plan and every review
-MUST check their compliance; a gap MUST be justified in the "Complexity
+MUST check their compliance; a deviation MUST be justified in the "Complexity
 Tracking" section of the plan.
 
 Amendment: modification of this file by a dedicated PR, with the version updated according to

@@ -10,27 +10,27 @@
 
 ## Dependencies
 
-- **NTSchema `001-schema-model-validation`**: report format (anomaly, categories, severity, path) and generic data validator. This spec reuses that format as is: paths in JSONPath RFC 9535 (`$.servers[2].port`), categories identified by a stable text code, default severity aligned with JSON Schema and replaceable per category through the validation options. NTConfig adds its own categories, prefixed `ntconfig:`.
+- **NTSchema `001-schema-model-validation`**: report format (anomaly, categories, severity, path) and generic data validator. This spec reuses that format as is: paths in JSONPath RFC 9535 (`$.servers[2].port`), categories identified by a stable text code, default severity aligned with JSON Schema and overridable per category through the validation options. NTConfig adds its own categories, prefixed `ntconfig:`.
 - **NTConfig `001-editor-schema`**: translation of the configuration model to a schema model; the constraints declared here are exported there.
 - **Fix "unknown keys reported, backup, comments kept"** (outside spec-kit, delivered by the PRs #45 and #48): this spec replaces its provisional unknown-key detection with the validation report. The fix already provides the receiver (`NTConfigWarningHandler`, `System.Logger` log by default, receiver exception with no effect on the operation), the strict mode (`setStrictMode`, `Strictness` per call of `save`, `load`, `migrateAndLoad` or `loadAndUpdate`; the overloads taking a `String` path do not take it, and a strict load of a root `Saveable` model does not check unknown keys, only the following save refuses them) and the backup before any removal: FR-021, FR-022, FR-040 and FR-042 are therefore already satisfied. This spec extends those APIs instead of creating others: the receiver gets the validation report (FR-020) in addition to the current warnings (`UNKNOWN_KEYS`, `UNREADABLE_FILE`, `MIGRATION_HOOK_FAILED`), and the strict mode also applies to implicit conversions.
 
 ## Current behaviour (reference)
 
-The current conversion is already strict on types: wrong type, capacity overflow (`3000000000` in a 32-bit integer) and unknown enumeration value (exact comparison, case-sensitive) make the load fail, **at the first error, with no path**. It accepts three conversions without reporting anything:
+The current conversion is already strict on types: wrong type, capacity overflow (`3000000000` in a 32-bit integer) and unknown enumeration value (exact comparison, case-sensitive) make the load fail, **at the first error, with no path**. It accepts four conversions without reporting anything:
 
 - a decimal with a zero fractional part to an integer (`25565.0` → `25565`);
 - any number to a double-precision decimal, including a 64-bit integer too large to be represented exactly (loss of precision);
 - an integer to a single-precision decimal when the value is exactly representable;
 - to an arbitrary-precision number, any value whose text is a number, including a text (`"123"`) (`dev` branch of the fork).
 
-The `dev` branch of the fork also reads dates, times and instants from text; a badly formed text makes the load fail.
+The `dev` branch of the fork also reads dates, times and instants from text; a malformed text makes the load fail.
 
 This spec replaces the failure at the first error with a complete report, and makes those conversions visible.
 
 ## Actors
 
 - **Mod/plugin developer**: declares constraints and mode, receives reports and warnings.
-- **Server administrator**: reads the report in the console when their configuration is refused or doubtful. Often with no editor configured: the report is their only feedback.
+- **Server administrator**: reads the report in the console when their configuration is refused or questionable. Often with no editor configured: the report is their only feedback.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -45,7 +45,7 @@ When the configuration file is invalid, the administrator gets a report listing 
 **Acceptance Scenarios**:
 
 1. **Given** a file where `servers[2].port` is `"abc"`, **When** the configuration is validated, **Then** the report contains a "wrong type" error at the path `$.servers[2].port`, expected "integer", found `"abc"`.
-2. **Given** a file with three independent errors, **When** it is validated, **Then** the report contains the three.
+2. **Given** a file with three independent errors, **When** it is validated, **Then** the report contains all three.
 3. **Given** a valid file, **When** it is validated, **Then** the report is empty and indicates a success.
 4. **Given** an unknown enumeration value, **When** the file is validated, **Then** the report lists the allowed values.
 5. **Given** an invalid file, **When** the developer loads the configuration, **Then** the load fails with an error carrying the complete report; the developer can also get the report without triggering a failure.
@@ -95,7 +95,7 @@ The developer declares on a field numeric bounds, a text pattern or minimum and 
 
 The developer enables a strict mode, globally or for a given load. The anomalies that are warnings in normal mode (implicit conversions, unknown keys) become errors and make the load fail.
 
-**Why this priority**: Lets demanding developers (and tests) refuse any doubtful file, without imposing that behaviour by default.
+**Why this priority**: Lets demanding developers (and tests) refuse any questionable file, without imposing that behaviour by default.
 
 **Independent Test**: Load a file containing `prot: 25565` (typo for `port`) and `ratio: 2.0` for an integer, in normal mode then in strict mode.
 
@@ -103,9 +103,9 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 1. **Given** normal mode (default), **When** the file contains an unknown key, **Then** the load succeeds, an "unknown key" warning is passed to the receiver, and the key is removed on save after a backup of the file.
 2. **Given** strict mode, **When** the file contains unknown keys or implicit conversions, **Then** the load fails with a report listing each of them as an error.
-3. **Given** strict mode enabled globally, **When** a precise load asks for normal mode, **Then** that load runs in normal mode (and the other way round).
+3. **Given** strict mode enabled globally, **When** a specific load asks for normal mode, **Then** that load runs in normal mode (and vice versa).
 4. **Given** an unknown key in a list item, **When** it is reported, **Then** its path includes the index.
-5. **Given** any mode, **When** the configuration is saved, **Then** no key is removed without being reported nor backed up.
+5. **Given** any mode, **When** the configuration is saved, **Then** no key is removed without a report and a backup.
 6. **Given** an unknown key that closely resembles a known key (`prot` / `port`), **When** it is reported, **Then** the message suggests the known key.
 
 ---
@@ -143,7 +143,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-010**: A decimal with a zero fractional part provided for an integer MUST produce an "integer expected, decimal found" anomaly.
 - **FR-011**: An integer whose conversion to a decimal loses precision MUST produce a "loss of precision" anomaly.
 - **FR-013**: A text converted to a number (arbitrary-precision numbers) MUST produce a "number expected, text found" anomaly.
-- **FR-014**: A badly formed text for a date, a time, an instant or another type read from text MUST produce an "invalid format" error indicating the expected format.
+- **FR-014**: A malformed text for a date, a time, an instant or another type read from text MUST produce an "invalid format" error indicating the expected format.
 - **FR-012**: Those anomalies MUST be warnings in normal mode and errors in strict mode. "Integer expected, decimal found" is an NTSchema category, warning by default, which NTConfig turns into an error in strict mode; "loss of precision" and "number expected, text found" are NTConfig categories (`ntconfig:precision-loss`, `ntconfig:text-as-number`).
 
 **Warnings**
@@ -161,15 +161,15 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 **Strict mode and unknown keys**
 
-- **FR-040**: Strict mode MUST be disabled by default, enableable globally on the NTConfig instance and changeable for a given load.
+- **FR-040**: Strict mode MUST be disabled by default, can be enabled globally on the NTConfig instance and overridden for a given load.
 - **FR-041**: Unknown keys MUST produce the NTSchema "unknown key" anomaly (error by default): in normal mode, NTConfig turns it into a warning through the validation options; in strict mode, it stays an error.
 - **FR-044**: Anomalies specific to NTConfig MUST use NTSchema categories prefixed `ntconfig:` (at least: loss of precision, number expected/text found, failed assertion, adapter error), with a stable, documented code.
-- **FR-042**: No key MUST be removed without having been reported and without a prior backup of the file; in strict mode, nothing is written.
+- **FR-042**: A key MUST NOT be removed without having been reported and without a prior backup of the file; in strict mode, nothing is written.
 - **FR-043**: The message of an unknown key MUST suggest the closest known key when it is close enough.
 
 ### Key Entities
 
-- **Validation report**: defined by NTSchema (JSONPath paths, open categories, replaceable default severities); enriched here with the `ntconfig:` categories (assertion, adapter, implicit conversions).
+- **Validation report**: defined by NTSchema (JSONPath paths, open categories, overridable default severities); enriched here with the `ntconfig:` categories (assertion, adapter, implicit conversions).
 - **Constraint**: rule declared on a field, checked and exported.
 - **Strict mode**: global setting, changeable per load, that turns warnings into errors.
 - **Warning receiver**: registered on the NTConfig instance; by default, the standard log of the platform.
@@ -182,7 +182,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **SC-002**: Constraints are identical (same bounds, same pattern) in the schema and in the validation behaviour for 100% of the test cases.
 - **SC-003**: In a user test, an administrator fixes an invalid file from the console report alone, without opening the code or the documentation, in 9 cases out of 10.
 - **SC-004**: In normal mode, 100% of the files that the previous version loaded successfully still load (with warnings where applicable).
-- **SC-005**: Validating a configuration of 1 000 keys adds less than 50 ms to the load.
+- **SC-005**: Validating a configuration of 1,000 keys adds less than 50 ms to the load.
 
 ## Assumptions
 

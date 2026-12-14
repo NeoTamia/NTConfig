@@ -11,7 +11,7 @@
 ## Dependencies
 
 - **NTSchema `001-schema-model-validation`**: schema model, dialects and writing. This spec translates the NTConfig configuration model to that model; it redefines neither the shape types nor the dialects.
-- **Fix "unknown keys reported, backup, comments kept"** (outside spec-kit, see the roadmap): to be delivered first, so that the schema reference rewritten on save makes neither a key disappear without a warning nor a user comment.
+- **Fix "unknown keys reported, backup, comments kept"** (outside spec-kit, see the roadmap): to be delivered first, so that rewriting the schema reference on save loses neither a key without warning nor a user comment.
 
 ## Actors
 
@@ -36,7 +36,7 @@ A developer gets, from their configuration model, a schema describing every key,
 3. **Given** the schema reference enabled, **When** the configuration is saved as YAML, **Then** the first line of the file tells the editor where to find the schema, and the declared configuration header is kept below it.
 4. **Given** a section matching a model object, **When** the administrator types a non-existent key in it, **Then** the editor reports it.
 5. **Given** a primitive numeric field, **When** the administrator leaves the value empty, **Then** the editor reports the error; **Given** a field that accepts the absence of a value, **Then** an empty value is not reported.
-6. **Given** a multi-line comment, **When** the administrator hovers the key, **Then** the text is displayed with its line breaks.
+6. **Given** a multi-line comment, **When** the administrator hovers over the key, **Then** the text is displayed with its line breaks.
 7. **Given** a key absent from the file, **When** the administrator opens the file, **Then** the editor does not report it as missing (it will be filled with the default value on load).
 8. **Given** a field converted by a type adapter (e.g. an identifier written as text), **When** the schema is generated, **Then** the field is described in the form written in the file, or permissively if that form cannot be determined, never in its Java form.
 
@@ -72,7 +72,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 
 1. **Given** a JSON configuration with the reference enabled, **When** it is saved, **Then** the file contains the schema reference key, and that key is not reported as unknown by the schema.
 2. **Given** a JSON configuration read back by NTConfig, **When** it is loaded, **Then** the reference key is neither passed to the model nor reported as an unknown key.
-3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the directive of the current TOML editor tool is written if it exists reliably; otherwise nothing is written and the documentation explains the manual association in the editor settings.
+3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the directive of the common TOML editor tooling is written if one reliably exists; otherwise nothing is written and the documentation explains the manual association in the editor settings.
 
 ---
 
@@ -85,7 +85,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **Schema reference already present** (old version, edited by hand): replaced, never duplicated; the declared header is not altered.
 - **Version field absent from the file** while the model declares one: handled as the default version, as today; the reference follows.
 - **Fields skipped at serialization**: absent from the schema.
-- **The schema of an earlier version has not been published**: the reference is written anyway; the editor reports an unfindable schema, with no impact on the runtime.
+- **The schema of an earlier version has not been published**: the reference is written anyway; the editor reports a schema not found, with no impact on the runtime.
 
 ## Requirements *(mandatory)*
 
@@ -96,11 +96,11 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **FR-001**: NTConfig MUST produce, from a configuration model and its default instance, an NTSchema schema model describing each key with its name as written in the file, its type, its default value and its description taken from the comments.
 - **FR-002**: Generation MUST cover: texts, integers, decimals, arbitrary-precision numbers, booleans, enumerations, dates and instants (NTSchema standard formats), date-times and times without a time-zone offset (NTSchema "local date-time" and "local time" formats), paths and addresses (described as texts with their format), nested sections (classes and records), lists, sets, arrays, dictionaries with textual keys, and types converted by an adapter.
 - **FR-003**: Sections matching model objects MUST be closed (unknown keys reported by the editor).
-- **FR-004**: The absence of a value MUST be accepted only for the fields that accept it; no field MUST be marked required.
+- **FR-004**: The absence of a value MUST be accepted only for the fields that accept it; a field MUST NOT be marked required.
 - **FR-005**: The version field MUST NOT be constrained to a fixed value.
 - **FR-006**: Comments MUST be exported as a text description and as a formatted description, line breaks kept.
 - **FR-007**: Default values MUST be the ones actually written for the default instance, after applying the adapters and default-value providers.
-- **FR-008**: The schema key names MUST be identical to the ones written on save; an automated test MUST check that the schema keys encompass every key of the saved default instance.
+- **FR-008**: The schema key names MUST be identical to the ones written on save; an automated test MUST check that the schema keys are a superset of every key of the saved default instance.
 - **FR-009**: Generation MUST terminate on recursive types and warn the developer, with the path, about each field described permissively.
 - **FR-010**: The developer MUST be able to choose the dialect (draft-07 by default, 2020-12) among those of NTSchema.
 - **FR-011**: Each numeric field MUST be bounded by the capacity of its Java type (8, 16, 32 or 64-bit integer; single-precision decimal), intersected with the declared bounds (spec `002-config-validation`).
@@ -128,22 +128,22 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 ### Measurable Outcomes
 
 - **SC-001**: For the project's example model opened in VS Code with the YAML extension, 100% of the keys are offered in autocompletion, 100% of the comments are displayed on hover, and a typo in a key name is underlined.
-- **SC-002**: The key-encompassing test passes for 100% of the test models.
+- **SC-002**: The key-superset test passes for 100% of the test models.
 - **SC-003**: A file at an earlier version, not migrated, shows no editor diagnostic due to the version change.
 - **SC-004**: After 10 load → migration → save cycles, the file contains exactly one schema reference line.
 - **SC-005**: A developer enables the schema for an existing model in under 10 minutes from the documentation.
 
 ## Assumptions
 
-- The priority target is VS Code with the YAML extension (yaml-language-server). JSON is supported through the reference key; TOML only if a reliable directive exists in the current editor tool.
+- The priority target is VS Code with the YAML extension (yaml-language-server). JSON is supported through the reference key; TOML only if a reliable directive exists in the common editor tooling.
 - draft-07 is the default dialect because the JSON service built into VS Code does not handle 2020-12 correctly.
 - The default merge strategy (filling missing keys with the default values) is kept; that is why no field is required.
-- NTConfig does not read the schema reference back: the version is authoritative from the content, not from the header.
+- NTConfig does not read the schema reference back: the version is taken from the content, not from the header.
 - Publishing the schemas (hosting, CI) is up to the developer; NTConfig produces the files.
 
 ### Out of scope
 
-- Runtime validation, declarative constraints, unknown key policy (spec `002-config-validation`).
+- Runtime validation, declarative constraints, unknown-key policy (spec `002-config-validation`).
 - Gson/Jackson engines (night-config `003-serde-engines`, integrated by the spec `003-serialization-engines`).
 - Build plugin or annotation processor generating the schemas at compile time.
 - Polymorphism in the schema.

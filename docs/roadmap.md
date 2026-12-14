@@ -12,7 +12,7 @@ it links the specs, sets the order and the shared scope.
 | A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Schema model, draft-07 / 2020-12 writing, generic validator, **report format**, Kotlin API | — |
 | B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schema for the editor (YAML first), schema reference on save, schemas per version | A, fix |
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, declarative constraints, strict mode, warning receiver | A, B, fix |
-| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 support, sync registry; **delivered** (in `dev`) | — |
+| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | — |
 | F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Gson then Jackson engines in separate modules, metadata layer and naming bridge common to all the engines, access to the keys written and read by an engine | D (US1) |
 | E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Integration of the Gson then Jackson engines: engine choice, NTConfig naming strategy applied to the engine, schema, report, unknown keys and migrations with the keys of the engine | F (US1 to US3 for Gson, US4 for Jackson), ideally B and C |
 
@@ -28,7 +28,7 @@ The relative links assume the three repositories side by side in the same parent
 
 ## Order
 
-1. **Unknown-keys fix**: delivered (#45, then #48 for the gaps with this roadmap).
+1. **Unknown-keys fix**: delivered (#45, then #48 for the deviations from this roadmap).
 2. **D**: delivered (in `dev` of night-config).
 3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
 4. **B**, then **C** (C exports its constraints into the schema of B).
@@ -43,7 +43,7 @@ change to the contract goes through a modification of spec A.
 ## Fix outside spec-kit: unknown keys and comments lost on save
 
 Before the fix, `save(Path, T)` built an empty configuration then serialized the POJO into it: every key of the
-file absent from the model disappears without a word, and every comment written by the user
+file absent from the model disappeared without a word, and every comment written by the user
 too. It is a bug with a clear test criterion, it does not justify a spec.
 
 - Branches `fix/unknown-keys-warn-backup` (#45) then `fix/spec-gaps` (#48), from `dev`. The first approach, which kept the
@@ -71,20 +71,20 @@ too. It is a bug with a clear test criterion, it does not justify a spec.
 
 - **NTSchema: Java core, Kotlin API in a separate module.** A Kotlin core would impose
   `kotlin-stdlib` at runtime (the build declares the stdlib in `compileOnly`, so the dependency would be
-  hidden at the consumer), which contradicts the "zero dependency" requirement. In the Minecraft
+  hidden on the consumer side), which contradicts the "zero dependency" requirement. In the Minecraft
   ecosystem, the Kotlin stdlib is not guaranteed (Fabric goes through `fabric-language-kotlin`). The core
   of NTConfig is also in Java.
 - **Default dialect draft-07**, 2020-12 as an option: the JSON service built into VS Code does not handle
   2020-12 correctly, yaml-language-server handles both.
-- **No `required`, no `const` on the version** in the schemas: an absent key is filled
-  by default, a file at an old version is valid.
+- **No `required`, no `const` on the version** in the schemas: a missing key is filled in with its default value,
+  a file at an old version is valid.
 - **Unknown keys: reported then removed after backup**, never silently. Warning in normal
   mode, error with no write in strict mode. Keeping them in the file was ruled out (fragile
   code, lists not covered).
 - **Validation always active, strict mode disabled by default** (global, changeable per load).
   The implicit conversions (whole decimal → integer, loss of precision towards double) are
   warnings, errors in strict mode.
-- **Warnings through a receiver** registered on the NTConfig instance; by default the JDK log.
+- **Warnings through a receiver** registered on the NTConfig instance; by default the JDK logger.
 - **Type bounds**: each numeric field is bounded by the capacity of its Java type, in the schema
   as at validation.
 - **`deprecated`**: `deprecationMessage` (VS Code extension) in draft-07.
@@ -92,14 +92,14 @@ too. It is a bug with a clear test criterion, it does not justify a spec.
   `registerYaml()` extensions stay in the `src/main/kotlin` of their format module, stdlib in `compileOnly`
   (no package shared between JARs, no breaking change). Explicit convention plugins:
   `ntconfig-build` (Java), `ntconfig-kotlin` (optional extensions), `ntconfig-kotlin-tests`
-  (Kotlin in tests only, check on `check`), `ntconfig-publish` (opt-in publication).
-- **No fat JAR for the libraries** (Shadow removed). Opt-in publication per plugin; a
+  (Kotlin in tests only, enforced on `check`), `ntconfig-publish` (opt-in publication).
+- **No fat JAR for the libraries** (Shadow removed). Publication is opt-in through a plugin; a
   `publish` task with no publishable module fails instead of succeeding with nothing. Same rule in java-template,
   kotlin-template and plugin-template (where only the plugin JAR, relocated, is shaded).
 
 ## Shared out of scope
 
-- Improving or exposing the `ConfigSpec` of night-config (duplicate model, original code).
+- Improving or exposing the `ConfigSpec` of night-config (duplicate model, upstream code).
 - Reading or interpreting a third-party JSON Schema; dedicated schema description language.
 - Rebuilding the historical schemas from the migrations.
 - Polymorphism (discriminated types).
