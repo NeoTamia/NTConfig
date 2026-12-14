@@ -93,4 +93,4 @@ SemVer (MAJOR: principle removed or redefined in an incompatible way; MINOR: pri
 added, or rule notably extended; PATCH: clarification). `AGENTS.md` gives the day-to-day
 execution guidelines and MUST stay consistent with this constitution.
 
-**Version**: 2.0.1 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-14
+**Version**: 2.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-14
