@@ -1,5 +1,134 @@
 # Changelog
 
+## [0.2.0](https://github.com/NeoTamia/NTConfig/compare/v0.1.1...v0.2.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** getSerdeContext() returns the context of the default naming strategy and is no longer the only context: each naming strategy has its own, built on first use. The builders given to NTConfig(ObjectSerializerBuilder, ObjectDeserializerBuilder) are kept and mutated, their naming strategy replaced, to build one context per strategy. NTConfig(SerdeContext) and NTConfig(ObjectSerializer, ObjectDeserializer) refuse a format naming strategy that differs from the default with IllegalStateException.
+* **core:** tell in MigrationResult whether the call wrote the file
+* **core:** refuse an unparseable file in migrateAndLoad and loadAndUpdate
+* **core:** drop the public NTConfigWarningHandler.deliver helper
+* **core:** rename strict mode and let each call override it
+* **core:** report every warning through one NTConfigWarningHandler
+* **core:** Saveable.save/load now take Config/UnmodifiableConfig, and SaveableCommented.save/load take CommentedConfig/ UnmodifiableCommentedConfig. Replace the FileConfig/CommentedFileConfig parameter types; drop any save()/load() call on them, file I/O is NTConfig's job.
+
+### ✨ Features
+
+* **core:** Add ConfigMigrationHelpers.renameKeys to change the naming convention ([a180b5f](https://github.com/NeoTamia/NTConfig/commit/a180b5f67de5505f1cf4bfc3e5ee9544916bb7b0))
+* **core:** Rename strict mode and let each call override it ([b5ea2e9](https://github.com/NeoTamia/NTConfig/commit/b5ea2e974c7baf9b57357ce6c02a24d5114addcb))
+* **core:** Report every warning through one NTConfigWarningHandler ([c538f70](https://github.com/NeoTamia/NTConfig/commit/c538f7066ea8b9fac6228b508e7f5849c867f025))
+* **core:** Set a naming strategy per format ([557ac58](https://github.com/NeoTamia/NTConfig/commit/557ac58b7385a0d990ca01b36bcd23c288c662a7))
+* **core:** Tell in MigrationResult whether the call wrote the file ([f380345](https://github.com/NeoTamia/NTConfig/commit/f380345c12328a32fedfcd1fc8d2d2890874cff6))
+
+
+### 🐛 Bug Fixes
+
+* **build:** Catch Kotlin stdlib leaks through the published API ([9952239](https://github.com/NeoTamia/NTConfig/commit/9952239db8b5c5b3a9478c2ef9d63e5e7499a187))
+* **core:** Avoid backup name collisions with a content hash ([fa1a477](https://github.com/NeoTamia/NTConfig/commit/fa1a4775dea8f4dae94f53383f938cb82e68c770))
+* **core:** Back up and report unknown keys before the write removes them ([780573c](https://github.com/NeoTamia/NTConfig/commit/780573c89ebdd7976c883bb1e9c35ac2a8951d03))
+* **core:** Close the internal FileConfig when a save fails ([fb25cf0](https://github.com/NeoTamia/NTConfig/commit/fb25cf02c22b14eea8dc91b6b53208775fc8cba3))
+* **core:** Compare backup contents byte for byte, not by hash ([f2ad88f](https://github.com/NeoTamia/NTConfig/commit/f2ad88fcff6172ba512204a8bf93351572944099))
+* **core:** Discover format modules from NTConfig's own class loader ([b86a839](https://github.com/NeoTamia/NTConfig/commit/b86a839439b8682e0592f2590fd694fa246c8f59))
+* **core:** Do not report removed map entries as unknown keys ([923edc9](https://github.com/NeoTamia/NTConfig/commit/923edc90ea790d5cf7ce05b3b1df702462f882d3))
+* **core:** Drop the stale comments of a reused FileConfig before writing ([d59914f](https://github.com/NeoTamia/NTConfig/commit/d59914f8e1f362f3233bae4db83ec1c891b37083))
+* **core:** Escape control characters in bracketed JSONPath keys ([30af91e](https://github.com/NeoTamia/NTConfig/commit/30af91e47210f22b1da8b52651dec1c9f43210d2))
+* **core:** Escape JSONPath keys and report keys set in memory on save(FileConfig) ([c15b08b](https://github.com/NeoTamia/NTConfig/commit/c15b08b0d7cf19c96aaf60407942d09b1c08b969))
+* **core:** Find a @ConfigVersion field declared in a superclass ([c493d0c](https://github.com/NeoTamia/NTConfig/commit/c493d0c395dc7b8a561da83bc957c17fd6eac8ae))
+* **core:** Find the version of a file written under another naming convention ([6a76e72](https://github.com/NeoTamia/NTConfig/commit/6a76e72c03e1bba695610ba3f36be77d7ee8069d))
+* **core:** Fold the comments of a resized section list above its key ([7203564](https://github.com/NeoTamia/NTConfig/commit/7203564dd5a0ec349aedac7a9602b470b6610b69))
+* **core:** Hand Saveable objects an in-memory tree, not a FileConfig ([37cf180](https://github.com/NeoTamia/NTConfig/commit/37cf180182d59154cab94480b16f67a253050fcc))
+* **core:** Handle an unreadable file in migrateAndLoad and loadAndUpdate like save ([ae83a3c](https://github.com/NeoTamia/NTConfig/commit/ae83a3cc506960e6377af06b9d2d51a3f92f5996))
+* **core:** Keep end-of-line, footer and list item comments on save ([a32e370](https://github.com/NeoTamia/NTConfig/commit/a32e37095fe96951730145b58cf5e3dbe3501ef7))
+* **core:** Keep user comments when a config file is rewritten ([3d37243](https://github.com/NeoTamia/NTConfig/commit/3d37243865f1df2cd147f4594bbfbd7d70fd9534))
+* **core:** Never run a Saveable's save or a private constructor during a load ([213c94b](https://github.com/NeoTamia/NTConfig/commit/213c94b2f4683cd6199e0118ecf68479cabf3e53))
+* **core:** Never take the key of another field for a version variant ([b9b2a95](https://github.com/NeoTamia/NTConfig/commit/b9b2a95e167f28b981702cb70a878b07e641bba4))
+* **core:** No backup and no removal wording for keys only set in memory ([3b4ab2a](https://github.com/NeoTamia/NTConfig/commit/3b4ab2ad8a85845fe4865705cae74d89302d0f3b))
+* **core:** Publish backups atomically with a hard link ([30e8a1e](https://github.com/NeoTamia/NTConfig/commit/30e8a1e80f8ca3ab0a958911c9e0966deabc254e))
+* **core:** Read and write the version under the key the serializer uses ([d95b295](https://github.com/NeoTamia/NTConfig/commit/d95b295bb0838073b43a84763649752ef14785e4))
+* **core:** Refuse an unparseable file in migrateAndLoad and loadAndUpdate ([f6de2e2](https://github.com/NeoTamia/NTConfig/commit/f6de2e2a9a7e9b61b3eaaad649155a0a460c41be))
+* **core:** Reject a null Strictness instead of reading it as DEFAULT ([11b2d44](https://github.com/NeoTamia/NTConfig/commit/11b2d44263910d32c0454c2b1a3b0c7e9cb9fc84))
+* **core:** Report a file NTConfig cannot write as an NTConfigException ([c77ef71](https://github.com/NeoTamia/NTConfig/commit/c77ef71e3d4bc5d761c0292bda5276813b3045a3))
+* **core:** Report unknown keys on every load and inside omitted sections ([03e3071](https://github.com/NeoTamia/NTConfig/commit/03e307111406620c1cad8fb572ad13a94b88d853))
+* **core:** Report unknown keys only after the file is written ([7b8cdde](https://github.com/NeoTamia/NTConfig/commit/7b8cdde527dbcaa574249c961f9b5f4b6ffb52d5))
+* **core:** Stop silently losing typos and user comments when a config is saved ([c42a371](https://github.com/NeoTamia/NTConfig/commit/c42a37184dab331b08dcd016175aa1cf858318ad))
+* **core:** Treat types written by a type adapter as leaves in declared shapes ([57d7802](https://github.com/NeoTamia/NTConfig/commit/57d7802b85a60f1528b7a1e4037bf2d236881aa6))
+* **core:** Unwrap the wildcards of nested Kotlin containers ([aeec55a](https://github.com/NeoTamia/NTConfig/commit/aeec55a6c4903e7711afd745fbb73bd55799831c))
+* **core:** Warn about unknown keys and back up before dropping them ([80571c9](https://github.com/NeoTamia/NTConfig/commit/80571c9ff490e6bc745e26e841b0164079b8221e))
+* **core:** Write config files atomically ([427c93b](https://github.com/NeoTamia/NTConfig/commit/427c93b3ba421be8d95593d9f697ea6b711ed1d4))
+
+
+### 📚 Documentation
+
+* **agents:** Root spotlessApply already formats buildSrc ([eea26e2](https://github.com/NeoTamia/NTConfig/commit/eea26e252f1ed43e1a944d15243c6c54cf401333))
+* **configuration:** Describe the naming strategy per format and renameKeys ([5952be7](https://github.com/NeoTamia/NTConfig/commit/5952be72dd09d5f76af377159e7ad69859cbb239))
+* **configuration:** Say where the version variant lookup applies ([6ab2818](https://github.com/NeoTamia/NTConfig/commit/6ab28187da571c9ae797921725417330fb62d3de))
+* **constitution:** Amend to v1.1.0, optional Kotlin extensions and opt-in publishing ([0b8a312](https://github.com/NeoTamia/NTConfig/commit/0b8a3122a4d569b22f53ea89fec499a6c8c684d4))
+* **constitution:** Describe the Spotless steps actually configured ([5c9887e](https://github.com/NeoTamia/NTConfig/commit/5c9887e6c8696292cc4ef505ed9ed74af3c53f77))
+* **constitution:** List the four convention plugins ([430eb15](https://github.com/NeoTamia/NTConfig/commit/430eb15bb7906897c91a4dce38bc7882cce51901))
+* **constitution:** Report unknown keys and back up before dropping them ([2d3ef84](https://github.com/NeoTamia/NTConfig/commit/2d3ef84cecf07f0196065f69f4efe1d27e814581))
+* **core:** List the overloads that take a Strictness ([26b2eb8](https://github.com/NeoTamia/NTConfig/commit/26b2eb836698248e3a26dafb403a70acb49e414e))
+* **core:** Prefer IDENTITY for camelCase keys and tell where the old version key goes ([47c15e4](https://github.com/NeoTamia/NTConfig/commit/47c15e40ea26792e399001466db16e7e2ea46602))
+* **core:** Say that a strict load cannot check a root Saveable ([d3efe5d](https://github.com/NeoTamia/NTConfig/commit/d3efe5d3b8f8dc5a2bb8c8b2a1b6501b6ab9c2a7))
+* Describe the optional Kotlin extensions ([16848e9](https://github.com/NeoTamia/NTConfig/commit/16848e98962f891d756fe97d422d02d50ec94e46))
+* Document unknown key reporting and comment preservation ([0c724f9](https://github.com/NeoTamia/NTConfig/commit/0c724f9366c9c8dfe22bde757b6af99d0051652c))
+* Explain comment precedence and when unknown keys are checked ([e889d46](https://github.com/NeoTamia/NTConfig/commit/e889d468c0535c6f607b1ec2ea0c91cfb88240c4))
+* **github:** Use Kotlin 2.1+ in the template version examples ([038e671](https://github.com/NeoTamia/NTConfig/commit/038e671e70245058b035180c6018c55b4b6f0401))
+* Link the NeoTamia night-config fork ([660c3e0](https://github.com/NeoTamia/NTConfig/commit/660c3e06d7a018acd4f2d7e742215718efc4f774))
+* **readme:** Add installation, Java registration and Kotlin minimum ([99fd2e8](https://github.com/NeoTamia/NTConfig/commit/99fd2e82df34a88ac621184b5065bebeb4dc7829))
+* **readme:** List the snapshots repository required by night-config ([67aefc7](https://github.com/NeoTamia/NTConfig/commit/67aefc77017929dfa457e09f9e158b7f0d5a3aa8))
+* **roadmap:** End-of-line, footer and list item comments are kept on save ([e9643c4](https://github.com/NeoTamia/NTConfig/commit/e9643c472c1f98364c69ff7d181e20fff6da38c7))
+* **roadmap:** Mark the unknown-keys fix as delivered by [#45](https://github.com/NeoTamia/NTConfig/issues/45) and [#48](https://github.com/NeoTamia/NTConfig/issues/48) ([b4cbb9f](https://github.com/NeoTamia/NTConfig/commit/b4cbb9f9b99a14fd60377d4a3a79cd5211999790))
+* Spec-kit setup, constitution, specs and roadmap ([c5f123b](https://github.com/NeoTamia/NTConfig/commit/c5f123b874c2b9db084f92126d66ad10b24111c6))
+* **specs:** Add editor schema, validation and serialization engine specs ([c73cf89](https://github.com/NeoTamia/NTConfig/commit/c73cf896609ce3bf9a2ccbac07bd8451913d1440))
+* **specs:** Align NTConfig specs with the clarified NTSchema contract ([a6aca0c](https://github.com/NeoTamia/NTConfig/commit/a6aca0ce71a29cabb898d842aff3ed6104630b63))
+* **specs:** Bump the constitution to a minor version ([#53](https://github.com/NeoTamia/NTConfig/issues/53)) ([0c59b09](https://github.com/NeoTamia/NTConfig/commit/0c59b09be5dd448e4962e3384b1de3d9124041eb))
+* **specs:** Fix the English wording of the specs ([7130a3b](https://github.com/NeoTamia/NTConfig/commit/7130a3b3caaa0795c91f126846acf882bee94ada))
+* **specs:** Move the Gson and Jackson engines to night-config ([cf85289](https://github.com/NeoTamia/NTConfig/commit/cf8528932be8c5d92be7b1d8fc649d5ab0231064))
+* **specs:** Write the specs, roadmap and constitution in English ([9d04573](https://github.com/NeoTamia/NTConfig/commit/9d04573fd046a10d9472035835ebde831f980594))
+* **specs:** Write the specs, roadmap and constitution in English ([b36eb4b](https://github.com/NeoTamia/NTConfig/commit/b36eb4b18f5fe35670fb91d0834826315701aa4d))
+
+
+### ♻️ Code Refactoring
+
+* **core:** Drop the public NTConfigWarningHandler.deliver helper ([9006ade](https://github.com/NeoTamia/NTConfig/commit/9006ade2623132f90ae6fe42b5f915dab9588b59))
+* **core:** Keep the serde contexts when a type adapter is registered ([cfc5a83](https://github.com/NeoTamia/NTConfig/commit/cfc5a8350c5d28b6d5a7e08200882468f5d8ac7c))
+* **core:** Update migration step interfaces and simplify configuration migration framework ([349c115](https://github.com/NeoTamia/NTConfig/commit/349c115d5aae24638a30ed8f0431b19c0e2dd9a0))
+* **migration:** Replace ConfigMigrationStep with IConfigMigrationStep in migration classes ([77afe6d](https://github.com/NeoTamia/NTConfig/commit/77afe6d96c9d9fdb32a298d7d8c759dcd3711920))
+
+
+### 🧪 Tests
+
+* **core:** Cover a throwing warning handler during a load and a migrateAndLoad ([b0a6175](https://github.com/NeoTamia/NTConfig/commit/b0a61757d572cababd341d4a85645d650a556f78))
+* **core:** Pin the strategy of the format at each conversion call site ([b087a33](https://github.com/NeoTamia/NTConfig/commit/b087a33ddb38a13b3c77dff53d0ded3755eab31e))
+* Cover the Kotlin extension overloads per format module ([444352b](https://github.com/NeoTamia/NTConfig/commit/444352bf5bb66845397e5dad9b350cc7c56f28fc))
+* **json:** Use assertContains instead of assert ([ac0f317](https://github.com/NeoTamia/NTConfig/commit/ac0f317864a9105faf8c009e128714142e3ac022))
+
+
+### 🔧 Build System
+
+* **deps:** Bump Kotlin version to 2.3.21 in build configuration ([3652a38](https://github.com/NeoTamia/NTConfig/commit/3652a38f0fcf030016c55777d3e79dd10df249b5))
+* **deps:** Bump Shadow plugin version to 9.4.1 in build configuration ([fdabf0a](https://github.com/NeoTamia/NTConfig/commit/fdabf0aed89ff3aeaf9893d559ee5dfac82f3eea))
+* **deps:** Update dependency com.gradleup.shadow:shadow-gradle-plugin to v9.3.2 ([#27](https://github.com/NeoTamia/NTConfig/issues/27)) ([a85a929](https://github.com/NeoTamia/NTConfig/commit/a85a9299d89ca1a06ac2372350e82b9b672fa518))
+* **deps:** Update dependency com.gradleup.shadow:shadow-gradle-plugin to v9.4.2 ([#36](https://github.com/NeoTamia/NTConfig/issues/36)) ([473b7bf](https://github.com/NeoTamia/NTConfig/commit/473b7bf1169d46f2eb8316ff72c4a98ba0447dfd))
+* **deps:** Update dependency org.jetbrains.kotlin.jvm to v2.3.20 ([#32](https://github.com/NeoTamia/NTConfig/issues/32)) ([243a394](https://github.com/NeoTamia/NTConfig/commit/243a394e6699715e9f922539a185d877be7269e2))
+* **deps:** Update gradle to v9.4.1 ([#29](https://github.com/NeoTamia/NTConfig/issues/29)) ([5bbfa20](https://github.com/NeoTamia/NTConfig/commit/5bbfa20a9407e35d3fe9910898da8fa236a08fab))
+* **deps:** Update gradle to v9.5.1 ([#35](https://github.com/NeoTamia/NTConfig/issues/35)) ([a326546](https://github.com/NeoTamia/NTConfig/commit/a326546687d225c7f8e16279c760526534b30d5d))
+* **deps:** Upgrade night-config to 3.11.0 and drop the workarounds it replaces ([7f98102](https://github.com/NeoTamia/NTConfig/commit/7f98102338b68991c2f24de91246ae8fa2ec809f))
+* **kotlin:** Compile the extensions for Kotlin 1.9 consumers ([29cf070](https://github.com/NeoTamia/NTConfig/commit/29cf0704d92b0facad9f2b0bc8e591893c56ad1e))
+* **kotlin:** Target Kotlin 2.1 to keep the build free of deprecation warnings ([a54ea2e](https://github.com/NeoTamia/NTConfig/commit/a54ea2eaefe699d0a5ca4d0f99ca08208a42a67a))
+* Optional Kotlin extensions, plain JARs without the Kotlin runtime ([9967a0d](https://github.com/NeoTamia/NTConfig/commit/9967a0ddcc40203df3ee0f410c003b28f4c18493))
+* **publish:** Check the published POM, module metadata and variants for Kotlin leaks ([8b3d3a3](https://github.com/NeoTamia/NTConfig/commit/8b3d3a3cfa323fb2d6e59a83b8f06fe6ec80deb3))
+* **publish:** Gate every publication on the leak check of all modules ([e6417a0](https://github.com/NeoTamia/NTConfig/commit/e6417a016cb11689046472ff39fb648701270775))
+* Split the convention plugins and publish plain JARs ([c652d0c](https://github.com/NeoTamia/NTConfig/commit/c652d0c5e6135d363e0cde9d8a4a81f6ecbb12fa))
+* Stop realizing every task for the Spotless ordering ([8baa517](https://github.com/NeoTamia/NTConfig/commit/8baa5170c1a77c6ece21dd7090c34c574cb15a5c))
+
+
+### 👷 Continuous Integration
+
+* Upload test coverage to Codecov ([b51a7c8](https://github.com/NeoTamia/NTConfig/commit/b51a7c89dc7ec3ae9db7f68d0248222896d4d277))
+* Upload test coverage to Codecov ([1d5a5c1](https://github.com/NeoTamia/NTConfig/commit/1d5a5c162f50782ddef6f98c694c00c89194a0e0))
+
 ## [0.1.1](https://github.com/NeoTamia/NTConfig/compare/v0.1.0...v0.1.1) (2026-02-08)
 
 
