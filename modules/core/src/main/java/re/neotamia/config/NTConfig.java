@@ -25,15 +25,16 @@ import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -47,33 +48,50 @@ public class NTConfig {
 
     private final FormatRegistry formatRegistry = new FormatRegistry();
     private final List<TypeAdapter<?, ?>> typeAdapters = new CopyOnWriteArrayList<>();
-    private final SerdeContext serdeContext;
+    private final SerdeContexts serdeContexts;
     private final ConfigTreeMerger configTreeMerger = new ConfigTreeMerger();
     private ConfigMigrationManager migrationManager = new ConfigMigrationManager();
-    private @NotNull NamingStrategy namingStrategy;
+    private volatile @NotNull NamingStrategy namingStrategy = NamingStrategy.KEBAB_CASE;
+    /** The naming strategies set per format type, in the order they were set. */
+    private volatile @NotNull Map<Class<?>, NamingStrategy> formatNamingStrategies = Map.of();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictMode;
 
     /**
      * Constructs an NTConfig instance with standard object serializer and deserializer.
+     * <p>
+     * Each naming strategy in use gets its own serializer and deserializer, so that a naming
+     * strategy can be set per format, see {@link #setNamingStrategy(Class, NamingStrategy)}.
      */
     public NTConfig() {
-        this(SerdeContext.builder().build());
+        this(ObjectSerializer.builder(), ObjectDeserializer.builder());
     }
 
     /**
      * Constructs an NTConfig instance using the provided builders to create
      * the object serializer and deserializer.
+     * <p>
+     * The builders are kept: each naming strategy in use gets its own serializer and deserializer,
+     * built from them with that strategy, so that a naming strategy can be set per format, see
+     * {@link #setNamingStrategy(Class, NamingStrategy)}. The naming strategy set on the builders is
+     * replaced. Do not change the builders once they are given to NTConfig.
      *
      * @param objectSerializerBuilder   the builder for the object serializer; must not be null
      * @param objectDeserializerBuilder the builder for the object deserializer; must not be null
      */
     public NTConfig(@NotNull ObjectSerializerBuilder objectSerializerBuilder, @NotNull ObjectDeserializerBuilder objectDeserializerBuilder) {
-        this(new SerdeContext(objectSerializerBuilder.build(), objectDeserializerBuilder.build()));
+        this(new SerdeContexts.Derived(
+                Objects.requireNonNull(objectSerializerBuilder, "objectSerializerBuilder"),
+                Objects.requireNonNull(objectDeserializerBuilder, "objectDeserializerBuilder")));
     }
 
     /**
      * Constructs an NTConfig instance with the specified object serializer and deserializer.
+     * <p>
+     * They are used as they are for every file, with the default naming strategy, which NTConfig
+     * sets on them (see {@link #setNamingStrategy(NamingStrategy)}): an instance cannot be copied
+     * with another strategy, so a naming strategy per format that differs from the default is
+     * refused. Use {@link #NTConfig(ObjectSerializerBuilder, ObjectDeserializerBuilder)} for that.
      *
      * @param objectSerializer   the object serializer to use; must not be null
      * @param objectDeserializer the object deserializer to use; must not be null
@@ -84,12 +102,35 @@ public class NTConfig {
 
     /**
      * Constructs an NTConfig instance with the specified SerdeContext.
+     * <p>
+     * The context is used as it is for every file, with the default naming strategy, which NTConfig
+     * sets on it (see {@link #setNamingStrategy(NamingStrategy)}): a context cannot be copied with
+     * another strategy, so a naming strategy per format that differs from the default is refused.
+     * Use {@link #NTConfig(ObjectSerializerBuilder, ObjectDeserializerBuilder)} for that.
      *
      * @param serdeContext the serde context to use; must not be null
      */
     public NTConfig(@NotNull SerdeContext serdeContext) {
-        this.serdeContext = serdeContext;
-        setNamingStrategy(NamingStrategy.KEBAB_CASE);
+        this(new SerdeContexts.Fixed(Objects.requireNonNull(serdeContext, "serdeContext")));
+    }
+
+    private NTConfig(@NotNull SerdeContexts serdeContexts) {
+        this.serdeContexts = serdeContexts;
+        serdeContexts.defaultNamingStrategyChanged(this.namingStrategy);
+    }
+
+    /**
+     * The naming strategy and the conversion context of one operation, resolved once from the
+     * format of the file, so that the whole operation converts the same way.
+     *
+     * @param namingStrategy the effective naming strategy
+     * @param serdeContext   the context that converts with it
+     */
+    private record Conversion(@NotNull NamingStrategy namingStrategy, @NotNull SerdeContext serdeContext) {}
+
+    private @NotNull Conversion conversion(@Nullable ConfigFormat<?> format) {
+        final NamingStrategy strategy = getNamingStrategy(format);
+        return new Conversion(strategy, serdeContexts.contextFor(strategy));
     }
 
     /**
@@ -150,7 +191,7 @@ public class NTConfig {
      * @throws RuntimeException  if any other error occurs during the serialization or saving process
      */
     public <T> @NotNull FileConfig save(@NotNull Path path, @NotNull T config, @NotNull Strictness strictness) throws RuntimeException {
-        return save(path, config, null, null, isStrict(strictness)).fileConfig();
+        return save(path, config, null, null, isStrict(strictness), null).fileConfig();
     }
 
     /**
@@ -196,17 +237,19 @@ public class NTConfig {
      */
     public <T> @NotNull FileConfig save(@NotNull FileConfig fileConfig, @NotNull T config, @NotNull Strictness strictness)
             throws RuntimeException {
-        return save(fileConfig, config, null, null, isStrict(strictness)).fileConfig();
+        return save(fileConfig, config, null, null, isStrict(strictness), conversion(fileConfig.configFormat())).fileConfig();
     }
 
     private <T> @NotNull SaveOutcome save(@NotNull Path path, @NotNull T config, @Nullable Config existingTree,
-                                          @Nullable Path existingBackup, boolean strict) throws RuntimeException {
+                                          @Nullable Path existingBackup, boolean strict, @Nullable Conversion conversion)
+            throws RuntimeException {
         final FileConfig fileConfig = FileConfig.builder(path)
                 .sync()
                 .writingMode(WritingMode.REPLACE_ATOMIC)
                 .build();
         try {
-            return save(fileConfig, config, existingTree, existingBackup, strict);
+            final Conversion resolved = conversion != null ? conversion : conversion(fileConfig.configFormat());
+            return save(fileConfig, config, existingTree, existingBackup, strict, resolved);
         } catch (RuntimeException e) {
             // On success the caller owns the configuration and closes it.
             fileConfig.close();
@@ -229,11 +272,13 @@ public class NTConfig {
      *                       exist no comparison happens
      * @param existingBackup a backup that already covers this write, if any
      * @param strict         whether unknown keys and an unreadable file make the save fail
+     * @param conversion     the naming strategy and the context of the format of the file
      * @param <T>            the configuration type
      * @return the written file configuration, the unknown keys and the backup covering them
      */
     private <T> @NotNull SaveOutcome save(@NotNull FileConfig fileConfig, @NotNull T config, @Nullable Config existingTree,
-                                          @Nullable Path existingBackup, boolean strict) throws RuntimeException {
+                                          @Nullable Path existingBackup, boolean strict, @NotNull Conversion conversion)
+            throws RuntimeException {
         Path path = fileConfig.getNioPath();
         FileConfig parsedFile = null;
         Config fileTree = existingTree;
@@ -253,8 +298,8 @@ public class NTConfig {
         }
 
         try {
-            final Config rendered = renderModel(config);
-            final UnknownKeys found = findUnknownKeys(fileTree, fileConfig, rendered, config);
+            final Config rendered = renderModel(config, conversion);
+            final UnknownKeys found = findUnknownKeys(fileTree, fileConfig, rendered, config, conversion.namingStrategy());
             final List<String> unknownKeys = found.all();
             final boolean unreadable = fileTree == null && parseError != null;
             if (strict && !unknownKeys.isEmpty()) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
@@ -277,7 +322,7 @@ public class NTConfig {
             }
             if (fileTree != null) copyUserComments(fileTree, rendered);
 
-            fileConfig.setSerdeContext(this.serdeContext);
+            fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
             try {
                 fileConfig.save();
@@ -299,17 +344,17 @@ public class NTConfig {
      * @param target   the configuration about to be written, with what the caller put in it
      * @param rendered the tree rendered from the model
      * @param config   the configuration object
+     * @param namingStrategy the naming strategy of the file
      * @return the unknown key paths of the file and of the memory only
      */
     private @NotNull UnknownKeys findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
-                                                 @NotNull Object config) {
-        final String versionKey = versionKey(config);
+                                                 @NotNull Object config, @NotNull NamingStrategy namingStrategy) {
         final List<String> inFile = fileTree != null
-                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKey, config, namingStrategy, this::isAdapted)
+                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys(config, namingStrategy, fileTree), config, namingStrategy, this::hasTypeAdapter)
                 : List.of();
         final Set<String> inMemoryOnly = new LinkedHashSet<>();
         if (target != fileTree && !target.isEmpty())
-            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKey, config, namingStrategy, this::isAdapted));
+            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys(config, namingStrategy, target), config, namingStrategy, this::hasTypeAdapter));
         inFile.forEach(inMemoryOnly::remove);
         return new UnknownKeys(List.copyOf(inFile), List.copyOf(inMemoryOnly));
     }
@@ -334,13 +379,14 @@ public class NTConfig {
      * before anything is written. A {@link Saveable} fills that in-memory tree too: it never sees a
      * file configuration, so it cannot write the file behind NTConfig's back.
      *
-     * @param config the configuration object to render
-     * @param <T>    the configuration type
+     * @param config     the configuration object to render
+     * @param conversion the naming strategy and the context of the format of the file
+     * @param <T>        the configuration type
      * @return the rendered tree, in memory
      */
-    private <T> @NotNull Config renderModel(@NotNull T config) {
+    private <T> @NotNull Config renderModel(@NotNull T config, @NotNull Conversion conversion) {
         final CommentedConfig rendered = CommentedConfig.inMemory();
-        writeModel(rendered, config);
+        writeModel(rendered, config, conversion);
 
         final ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
         if (header != null && !header.value().isEmpty()) rendered.setHeaderComment(header.value());
@@ -409,11 +455,13 @@ public class NTConfig {
      *
      * @param destination the in-memory tree to fill
      * @param config      the configuration object to render
+     * @param conversion  the naming strategy and the context of the format of the file
      * @param <T>         the configuration type
      * @throws NTConfigException if the serialization fails
      */
-    private <T> void writeModel(@NotNull CommentedConfig destination, @NotNull T config) throws NTConfigException {
-        destination.setSerdeContext(this.serdeContext);
+    private <T> void writeModel(@NotNull CommentedConfig destination, @NotNull T config, @NotNull Conversion conversion)
+            throws NTConfigException {
+        destination.setSerdeContext(conversion.serdeContext());
         if (config instanceof SaveableCommented saveableCommented) {
             saveableCommented.save(destination);
             return;
@@ -423,7 +471,7 @@ public class NTConfig {
             return;
         }
         try {
-            this.serdeContext.getSerializer().serializeFields(config, destination);
+            conversion.serdeContext().getSerializer().serializeFields(config, destination);
         } catch (SerdeException e) {
             throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("serialize", config.getClass().getName(), e), e);
         }
@@ -491,20 +539,21 @@ public class NTConfig {
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance, @NotNull Strictness strictness) throws RuntimeException {
         final boolean strict = isStrict(strictness);
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
+            final Conversion conversion = conversion(fileConfig.configFormat());
             fileConfig.load();
             if (strict && detectsOnLoad(instance)) {
                 // Checked on a scratch instance first, so that a refused load leaves the instance as
                 // it was. Without a public no-argument constructor the instance itself is checked.
                 final Object scratch = tryNewInstance(instance.getClass());
                 if (scratch != null) {
-                    loadFromConfig(fileConfig, scratch);
-                    reportUnknownKeysOnLoad(path, fileConfig, scratch, true);
-                    loadFromConfig(fileConfig, instance);
+                    loadFromConfig(fileConfig, scratch, conversion);
+                    reportUnknownKeysOnLoad(path, fileConfig, scratch, true, conversion);
+                    loadFromConfig(fileConfig, instance, conversion);
                     return instance;
                 }
             }
-            loadFromConfig(fileConfig, instance);
-            reportUnknownKeysOnLoad(path, fileConfig, instance, strict);
+            loadFromConfig(fileConfig, instance, conversion);
+            reportUnknownKeysOnLoad(path, fileConfig, instance, strict, conversion);
             return instance;
         }
     }
@@ -596,9 +645,10 @@ public class NTConfig {
         } catch (Exception e) {
             throw new RuntimeException("Failed to create instance of class: " + clazz.getName(), e);
         }
+        final Conversion conversion = conversion(fileConfig.configFormat());
         fileConfig.load();
-        loadFromConfig(fileConfig, instance);
-        reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, strict);
+        loadFromConfig(fileConfig, instance, conversion);
+        reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, strict, conversion);
         return instance;
     }
 
@@ -614,14 +664,17 @@ public class NTConfig {
      * @param path   the loaded file
      * @param tree   the loaded tree, after the migrations if any
      * @param model  the instance the tree was loaded into
-     * @param strict whether unknown keys make the load fail
+     * @param strict     whether unknown keys make the load fail
+     * @param conversion the naming strategy and the context of the format of the file
      * @return the unknown key paths, empty if there is none
      * @throws NTConfigException in strict mode, when the tree has unknown keys
      */
-    private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict) {
+    private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict,
+                                                          @NotNull Conversion conversion) {
         if (!detectsOnLoad(model)) return List.of();
-        final List<String> unknownKeys =
-                UnknownKeyDetector.findUnknownPaths(tree, renderModel(model), versionKey(model), model, namingStrategy, this::isAdapted);
+        final NamingStrategy strategy = conversion.namingStrategy();
+        final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion), versionKeys(model, strategy, tree),
+                model, strategy, this::hasTypeAdapter);
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
@@ -634,18 +687,20 @@ public class NTConfig {
      * The method determines the appropriate loading mechanism based on the type of the instance provided.
      *
      * @param fileConfig the configuration file object from which data will be loaded; must not be null
-     * @param instance the instance into which the configuration data will be loaded; must not be null
-     * @param <T> the type of the instance object
+     * @param instance   the instance into which the configuration data will be loaded; must not be null
+     * @param conversion the naming strategy and the context of the format of the file
+     * @param <T>        the type of the instance object
      */
-    private <T> void loadFromConfig(@NotNull FileConfig fileConfig, @NotNull T instance) throws NTConfigException {
-        fileConfig.setSerdeContext(this.serdeContext);
+    private <T> void loadFromConfig(@NotNull FileConfig fileConfig, @NotNull T instance, @NotNull Conversion conversion)
+            throws NTConfigException {
+        fileConfig.setSerdeContext(conversion.serdeContext());
         if (instance instanceof SaveableCommented saveableCommented)
-            saveableCommented.load(commentedView(fileConfig));
+            saveableCommented.load(commentedView(fileConfig, conversion));
         else if (instance instanceof Saveable saveable)
             saveable.load(fileConfig.unmodifiable());
         else {
             try {
-                this.serdeContext.getDeserializer().deserializeFields(fileConfig, instance);
+                conversion.serdeContext().getDeserializer().deserializeFields(fileConfig, instance);
             } catch (SerdeException e) {
                 throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("deserialize", instance.getClass().getName(), e), e);
             }
@@ -656,13 +711,14 @@ public class NTConfig {
      * Returns a read-only commented view of a loaded tree for a {@link SaveableCommented}. A format
      * without comments is copied into a commented tree that carries the serde context.
      *
-     * @param config the loaded tree, with the serde context attached
+     * @param config     the loaded tree, with the serde context attached
+     * @param conversion the naming strategy and the context of the format of the file
      * @return a read-only view of the tree
      */
-    private @NotNull UnmodifiableCommentedConfig commentedView(@NotNull Config config) {
+    private static @NotNull UnmodifiableCommentedConfig commentedView(@NotNull Config config, @NotNull Conversion conversion) {
         if (config instanceof CommentedConfig commentedConfig) return commentedConfig.unmodifiable();
         final CommentedConfig copy = CommentedConfig.copy(config);
-        copy.setSerdeContext(this.serdeContext);
+        copy.setSerdeContext(conversion.serdeContext());
         return copy.unmodifiable();
     }
 
@@ -674,26 +730,29 @@ public class NTConfig {
      * Register the adapters here rather than on the {@link SerdeContext} or the serializer builders:
      * the unknown key detection only knows the adapters registered through this method. For a type
      * that the render omits (a skipped field, an emptied list), it derives the keys from the fields
-     * of the type, unless an adapter registered here writes that type.
+     * of the type, unless an adapter registered here writes that type. The adapter applies to every
+     * format, whatever its naming strategy. Register the adapters before the instance is used.
      *
      * @param <T>     the type of the object to serialize/deserialize
      * @param <R>     the type of the serialized form
      * @param adapter the type adapter to register; must not be null
      */
     public <T, R> void registerTypeAdapter(@NotNull TypeAdapter<T, R> adapter) {
-        this.serdeContext.registerTypeAdapter(adapter);
+        this.serdeContexts.registerTypeAdapter(adapter);
         this.typeAdapters.add(adapter);
     }
 
     /**
      * Returns whether a type adapter registered with {@link #registerTypeAdapter(TypeAdapter)} writes
-     * a type, so that the unknown key detection does not derive the keys of that type from its
-     * fields.
+     * a type: the keys of its value are the ones the adapter writes, not those of its fields. The
+     * unknown key detection does not derive the keys of such a type from its fields, and
+     * {@code ConfigMigrationHelpers.renameKeys} takes this method as predicate to leave its values
+     * untouched.
      *
      * @param type the declared type
      * @return true if an adapter handles the type
      */
-    private boolean isAdapted(@NotNull Type type) {
+    public boolean hasTypeAdapter(@NotNull Type type) {
         for (TypeAdapter<?, ?> adapter : typeAdapters) {
             if (adapter.canHandle(type)) return true;
         }
@@ -701,17 +760,27 @@ public class NTConfig {
     }
 
     /**
-     * Returns the SerdeContext used by this NTConfig.
+     * Returns the SerdeContext of the default naming strategy, see {@link #getNamingStrategy()}.
      * <p>
-     * The SerdeContext is automatically attached to configs during save/load
-     * operations,
-     * enabling typed operations like {@code config.setTyped()} and
+     * The SerdeContext of the format of the file is automatically attached to configs during
+     * save/load operations, enabling typed operations like {@code config.setTyped()} and
      * {@code config.getTyped()}.
      *
      * @return the SerdeContext; never null
      */
     public @NotNull SerdeContext getSerdeContext() {
-        return this.serdeContext;
+        return serdeContexts.contextFor(namingStrategy);
+    }
+
+    /**
+     * Returns the SerdeContext used for the files of a format: the one of its effective naming
+     * strategy, see {@link #getNamingStrategy(ConfigFormat)}.
+     *
+     * @param format the format, or null for the default naming strategy
+     * @return the SerdeContext; never null
+     */
+    public @NotNull SerdeContext getSerdeContext(@Nullable ConfigFormat<?> format) {
+        return conversion(format).serdeContext();
     }
 
     /**
@@ -727,14 +796,123 @@ public class NTConfig {
     }
 
     /**
-     * Sets the naming strategy to be used by both the object serializer and object deserializer.
+     * Sets the default naming strategy, which turns the field names into configuration keys for the
+     * formats without a naming strategy of their own (see
+     * {@link #setNamingStrategy(Class, NamingStrategy)}). It is {@link NamingStrategy#KEBAB_CASE}
+     * by default.
+     * <p>
+     * The key of a field annotated with {@code @SerdeKey} or {@code @SerdeConfig} does not depend on
+     * the naming strategy. Set the naming strategies before the instance is used: an operation
+     * already running keeps the strategy it started with.
      *
      * @param strategy the naming strategy to apply; must not be null
+     * @throws IllegalStateException when this instance uses a single serde context, given to its
+     *                               constructor, and a format has another naming strategy
      */
-    public void setNamingStrategy(@NotNull NamingStrategy strategy) {
-        this.serdeContext.getSerializer().setNamingStrategy(strategy);
-        this.serdeContext.getDeserializer().setNamingStrategy(strategy);
+    public synchronized void setNamingStrategy(@NotNull NamingStrategy strategy) {
+        Objects.requireNonNull(strategy, "strategy");
+        if (!serdeContexts.derivesPerStrategy()) {
+            for (final var entry : formatNamingStrategies.entrySet()) {
+                if (!entry.getValue().equals(strategy)) throw fixedContextRefusal(entry.getKey(), entry.getValue(), strategy);
+            }
+        }
+        serdeContexts.defaultNamingStrategyChanged(strategy);
         this.namingStrategy = strategy;
+    }
+
+    /**
+     * Sets the naming strategy of the files of one format, instead of the default one (see
+     * {@link #setNamingStrategy(NamingStrategy)}): for instance {@link NamingStrategy#IDENTITY}, the
+     * field names as they are, for camelCase JSON while YAML stays in
+     * {@link NamingStrategy#KEBAB_CASE}. Prefer {@code IDENTITY} to {@link NamingStrategy#CAMEL_CASE}
+     * when the field names are already in camelCase: {@code CAMEL_CASE} lowercases acronyms and a
+     * single trailing capital ({@code serverURL} becomes {@code serverurl}, {@code posX} becomes
+     * {@code posx}).
+     * <p>
+     * The format is given by its type, such as {@code JsonFormat.class} or {@code YamlFormat.class},
+     * and applies to every format instance of that type: the JSON fancy and minimal formats, or the
+     * YAML format of any thread. The format of a file is the one registered for its extension (see
+     * {@link #registerFormat(ConfigFormat, String...)}), or the one of the {@link FileConfig} given
+     * to {@link #save(FileConfig, Object)} and {@link #load(FileConfig, Class)}. When several types
+     * set match a format, its most specific class wins, then the interfaces in the order they were
+     * set.
+     * <p>
+     * The strategy is used everywhere the file is converted: save, load, migration (the version key
+     * and {@link ConfigMigrationManager#migrateRaw}), the unknown key detection and the template.
+     * Each naming strategy has its own serializer and deserializer, so files of different formats
+     * can be converted at the same time by several threads.
+     *
+     * @param formatType the type of the format; must not be null
+     * @param strategy   the naming strategy of its files; must not be null
+     * @throws IllegalStateException when this instance uses a single serde context, given to its
+     *                               constructor, and {@code strategy} differs from the default one:
+     *                               that context cannot be copied with another strategy
+     */
+    @SuppressWarnings("rawtypes")
+    public synchronized void setNamingStrategy(@NotNull Class<? extends ConfigFormat> formatType, @NotNull NamingStrategy strategy) {
+        Objects.requireNonNull(formatType, "formatType");
+        Objects.requireNonNull(strategy, "strategy");
+        if (!serdeContexts.derivesPerStrategy() && !strategy.equals(namingStrategy))
+            throw fixedContextRefusal(formatType, strategy, namingStrategy);
+        final Map<Class<?>, NamingStrategy> updated = new LinkedHashMap<>(formatNamingStrategies);
+        updated.put(formatType, strategy);
+        this.formatNamingStrategies = Collections.unmodifiableMap(updated);
+    }
+
+    /**
+     * Removes the naming strategy set for a format type with
+     * {@link #setNamingStrategy(Class, NamingStrategy)}: its files use the default one again.
+     *
+     * @param formatType the type of the format; must not be null
+     * @return true if a naming strategy was set for that type
+     */
+    @SuppressWarnings("rawtypes")
+    public synchronized boolean clearNamingStrategy(@NotNull Class<? extends ConfigFormat> formatType) {
+        Objects.requireNonNull(formatType, "formatType");
+        if (!formatNamingStrategies.containsKey(formatType)) return false;
+        final Map<Class<?>, NamingStrategy> updated = new LinkedHashMap<>(formatNamingStrategies);
+        updated.remove(formatType);
+        this.formatNamingStrategies = Collections.unmodifiableMap(updated);
+        return true;
+    }
+
+    /**
+     * Returns the default naming strategy, used by the formats without a naming strategy of their
+     * own.
+     *
+     * @return the default naming strategy; never null
+     */
+    public @NotNull NamingStrategy getNamingStrategy() {
+        return namingStrategy;
+    }
+
+    /**
+     * Returns the naming strategy the files of a format use: the one set for its type (see
+     * {@link #setNamingStrategy(Class, NamingStrategy)}), else the default one.
+     *
+     * @param format the format, or null for the default naming strategy
+     * @return the effective naming strategy; never null
+     */
+    public @NotNull NamingStrategy getNamingStrategy(@Nullable ConfigFormat<?> format) {
+        final NamingStrategy fallback = namingStrategy;
+        if (format == null) return fallback;
+        final Map<Class<?>, NamingStrategy> strategies = formatNamingStrategies;
+        if (strategies.isEmpty()) return fallback;
+        for (Class<?> type = format.getClass(); type != null; type = type.getSuperclass()) {
+            final NamingStrategy strategy = strategies.get(type);
+            if (strategy != null) return strategy;
+        }
+        for (final var entry : strategies.entrySet()) {
+            if (entry.getKey().isInterface() && entry.getKey().isInstance(format)) return entry.getValue();
+        }
+        return fallback;
+    }
+
+    private static @NotNull IllegalStateException fixedContextRefusal(@NotNull Class<?> formatType, @NotNull NamingStrategy formatStrategy,
+                                                                       @NotNull NamingStrategy defaultStrategy) {
+        return new IllegalStateException("This NTConfig uses the single serde context given to its constructor, which cannot be copied with"
+                + " another naming strategy: " + formatType.getName() + " cannot use " + formatStrategy + " while the default is "
+                + defaultStrategy + ". Build NTConfig from an ObjectSerializerBuilder and an ObjectDeserializerBuilder instead.");
     }
 
     /**
@@ -816,7 +994,7 @@ public class NTConfig {
     private <T> ConfigMigrationManager.MigrationResult<T> migrateAndLoad(@NotNull Path path, @NotNull Class<T> clazz, @NotNull T currentTemplate,
                                                                          @Nullable MergeStrategy strategy, boolean strict, boolean alwaysSave) {
         if (!Files.exists(path)) {
-            try (var fileConfig = save(path, currentTemplate, null, null, strict).fileConfig()) {
+            try (var fileConfig = save(path, currentTemplate, null, null, strict, null).fileConfig()) {
                 return new ConfigMigrationManager.MigrationResult<>(currentTemplate, false, null,
                         VersionUtils.extractVersion(currentTemplate), null, List.of(), true);
             }
@@ -834,15 +1012,17 @@ public class NTConfig {
                 throw new NTConfigException(unparseableOnLoadMessage(path, e), e);
             }
 
-            var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, namingStrategy, this::warn);
+            final Conversion conversion = conversion(fileConfig.configFormat());
+            var rawResult = migrationManager.migrateRaw(path, fileConfig, clazz, currentTemplate, strategy, conversion.namingStrategy(), this::warn);
+            moveLegacyVersion(fileConfig, clazz, conversion.namingStrategy());
 
             Config templateConfig = Config.inMemory();
-            serializeToConfig(templateConfig, currentTemplate);
+            serializeToConfig(templateConfig, currentTemplate, conversion);
 
             Config mergedForLoad = strategy == MergeStrategy.OVERRIDE ? templateConfig : configTreeMerger.mergeWithDefaults(templateConfig, fileConfig);
 
             T instance = newInstance(clazz);
-            loadFromMergedConfig(fileConfig, mergedForLoad, instance);
+            loadFromMergedConfig(fileConfig, mergedForLoad, instance, conversion);
 
             boolean mergedMissing = false;
             if (strategy == MergeStrategy.MERGE_MISSING_ONLY) {
@@ -857,13 +1037,13 @@ public class NTConfig {
                 // The migrated tree is what the file currently holds: unknown keys are detected on it,
                 // after the whole migration chain, so that renamed keys are not reported.
                 var saved = strategy == MergeStrategy.OVERRIDE
-                        ? save(path, currentTemplate, fileConfig, backupPath, strict)
-                        : save(path, instance, fileConfig, backupPath, strict);
+                        ? save(path, currentTemplate, fileConfig, backupPath, strict, conversion)
+                        : save(path, instance, fileConfig, backupPath, strict, conversion);
                 saved.fileConfig().close();
                 unknownKeys = saved.unknownKeys();
                 if (backupPath == null) backupPath = saved.backupPath();
             } else {
-                unknownKeys = reportUnknownKeysOnLoad(path, fileConfig, instance, strict);
+                unknownKeys = reportUnknownKeysOnLoad(path, fileConfig, instance, strict, conversion);
             }
 
             return new ConfigMigrationManager.MigrationResult<>(instance, changed, rawResult.oldVersion(), rawResult.newVersion(),
@@ -1022,23 +1202,38 @@ public class NTConfig {
         }
     }
 
-    private <T> void serializeToConfig(@NotNull Config target, @NotNull T template) throws NTConfigException {
+    /**
+     * Moves a version still held by a variant of its key, when no migration wrote it, to the key of
+     * the serializer, before the merge adds that key from the template: the variant is then neither
+     * reported as unknown nor taken over by the default version.
+     *
+     * @param tree           the migrated tree
+     * @param clazz          the configuration class
+     * @param namingStrategy the naming strategy of the file
+     */
+    private static void moveLegacyVersion(@NotNull Config tree, @NotNull Class<?> clazz, @NotNull NamingStrategy namingStrategy) {
+        if (VersionUtils.legacyVersionKeys(tree, clazz, namingStrategy).isEmpty()) return;
+        VersionUtils.setVersion(tree, clazz, namingStrategy, VersionUtils.extractVersion(tree, clazz, namingStrategy));
+    }
+
+    private <T> void serializeToConfig(@NotNull Config target, @NotNull T template, @NotNull Conversion conversion) throws NTConfigException {
         try {
-            serdeContext.getSerializer().serializeFields(template, target);
+            conversion.serdeContext().getSerializer().serializeFields(template, target);
         } catch (SerdeException e) {
             throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("serialize", template.getClass().getName(), e), e);
         }
     }
 
-    private <T> void loadFromMergedConfig(@NotNull FileConfig fileConfig, @NotNull Config mergedConfig, @NotNull T instance) throws NTConfigException {
-        fileConfig.setSerdeContext(this.serdeContext);
+    private <T> void loadFromMergedConfig(@NotNull FileConfig fileConfig, @NotNull Config mergedConfig, @NotNull T instance,
+                                          @NotNull Conversion conversion) throws NTConfigException {
+        fileConfig.setSerdeContext(conversion.serdeContext());
         if (instance instanceof SaveableCommented saveableCommented) {
-            saveableCommented.load(commentedView(fileConfig));
+            saveableCommented.load(commentedView(fileConfig, conversion));
         } else if (instance instanceof Saveable saveable) {
             saveable.load(fileConfig.unmodifiable());
         } else {
             try {
-                this.serdeContext.getDeserializer().deserializeFields(mergedConfig, instance);
+                conversion.serdeContext().getDeserializer().deserializeFields(mergedConfig, instance);
             } catch (SerdeException e) {
                 throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("deserialize", instance.getClass().getName(), e), e);
             }
@@ -1131,9 +1326,30 @@ public class NTConfig {
         return strictness == Strictness.STRICT;
     }
 
-    private static @Nullable String versionKey(@NotNull Object config) {
-        Field versionField = VersionUtils.findVersionField(config.getClass());
-        return versionField != null ? versionField.getName() : null;
+    /**
+     * Returns the top-level keys of a tree that hold the version of a model and are never reported
+     * as unknown: the key the serializer writes for the version field and, when the tree lacks it,
+     * the variants of the field name the tree actually holds (see
+     * {@link VersionUtils#legacyVersionKeys(Config, Class, NamingStrategy)}), which are read as the
+     * version and moved to the key of the serializer by the next write. Variants holding different
+     * versions are not the version: they are reported.
+     *
+     * @param config         the configuration object
+     * @param namingStrategy the naming strategy of the file
+     * @param tree           the tree whose keys are checked
+     * @return the version keys, empty when the model has no version field
+     */
+    private static @NotNull Set<String> versionKeys(@NotNull Object config, @NotNull NamingStrategy namingStrategy, @NotNull Config tree) {
+        final String key = VersionUtils.versionKey(config.getClass(), namingStrategy);
+        if (key == null) return Set.of();
+        final Set<String> keys = new LinkedHashSet<>();
+        keys.add(key);
+        try {
+            keys.addAll(VersionUtils.legacyVersionKeys(tree, config.getClass(), namingStrategy));
+        } catch (RuntimeException e) {
+            // Conflicting or unreadable variants are not the version.
+        }
+        return keys;
     }
 
     static @NotNull String describeUnknownKeys(@NotNull Path configPath, @NotNull List<String> fileKeys, @NotNull List<String> memoryKeys,

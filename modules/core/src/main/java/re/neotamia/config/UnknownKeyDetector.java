@@ -5,14 +5,10 @@ import org.jetbrains.annotations.Nullable;
 import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
-import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig;
-import re.neotamia.nightconfig.core.serde.annotations.SerdeKey;
-import re.neotamia.nightconfig.core.serde.annotations.SerdeSkip;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
@@ -142,13 +138,14 @@ final class UnknownKeyDetector {
      *
      * @param fileTree       the tree read from the configuration file
      * @param renderedTree   the tree rendered from the model
-     * @param ignoredKey     a top-level key that is never reported (the version key), may be null
+     * @param ignoredKeys    the top-level keys that are never reported (the version key and the
+     *                       variant of it the file holds), may be empty
      * @param model          the configuration object, used to know the keys it declares, may be null
      * @param namingStrategy the naming strategy applied to the field names, may be null
      * @param adapted        tells whether a type adapter writes a declared type
      * @return the unknown paths, empty if there is none
      */
-    static @NotNull List<String> findUnknownPaths(@NotNull Config fileTree, @NotNull Config renderedTree, @Nullable String ignoredKey,
+    static @NotNull List<String> findUnknownPaths(@NotNull Config fileTree, @NotNull Config renderedTree, @NotNull Set<String> ignoredKeys,
                                                    @Nullable Object model, @Nullable NamingStrategy namingStrategy,
                                                    @NotNull Predicate<Type> adapted) {
         final KeyRules rules = new KeyRules(namingStrategy, adapted);
@@ -156,7 +153,7 @@ final class UnknownKeyDetector {
         if (model != null) addDeclaredKeys(shape, model, rules);
 
         List<String> unknownPaths = new ArrayList<>();
-        collect(fileTree, shape, ROOT, ignoredKey, unknownPaths);
+        collect(fileTree, shape, ROOT, ignoredKeys, unknownPaths);
         return unknownPaths;
     }
 
@@ -236,9 +233,9 @@ final class UnknownKeyDetector {
 
         while (type != Object.class) {
             for (Field field : type.getDeclaredFields()) {
-                if (isIgnoredBySerde(field)) continue;
+                if (ConfigKeys.isIgnoredBySerde(field)) continue;
 
-                String key = declaredKey(field, rules.namingStrategy());
+                String key = ConfigKeys.keyOf(field, rules.namingStrategy());
                 Object shapeValue = shape.get(key);
                 if (shapeValue == null) {
                     // Omitted by the render: the declared type tells what the section holds.
@@ -267,21 +264,19 @@ final class UnknownKeyDetector {
      * of its elements, a map a shape with free keys whose entries all have the shape of the declared
      * value type. Anything else, or a type already being walked (a recursive type), is a leaf.
      *
-     * @param type           the declared type
+     * @param declaredType   the declared type; its wildcards and type variables are unwrapped
      * @param rules the naming strategy and the adapted types
      * @param walking        the model classes being walked, to stop on recursive types
      * @return the shape, or {@link #LEAF}
      */
-    private static @NotNull Object declaredShape(@Nullable Type type, @NotNull KeyRules rules,
+    private static @NotNull Object declaredShape(@Nullable Type declaredType, @NotNull KeyRules rules,
                                                  @NotNull Set<Class<?>> walking) {
+        final Type type = resolve(declaredType);
         Class<?> raw = rawClass(type);
         // The keys of an adapted type are the ones its adapter writes, not those of its fields.
         if (raw == null || rules.isAdapted(type)) return LEAF;
-        if (Collection.class.isAssignableFrom(raw) || raw.isArray()) {
-            Object elementShape = declaredShape(elementType(type), rules, walking);
-            // A list of scalars is not explored.
-            return elementShape instanceof Shape ? elementShape : LEAF;
-        }
+        // The same order as the standard serializers of night-config: a map, then any iterable or
+        // array, written as a list.
         if (Map.class.isAssignableFrom(raw)) {
             Shape mapShape = new Shape();
             mapShape.freeKeys = true;
@@ -291,13 +286,18 @@ final class UnknownKeyDetector {
             if (declaredShape(valueType, rules, walking) instanceof Shape entryShape) mapShape.entryShape = entryShape;
             return mapShape;
         }
-        if (!isDeclaredModelClass(raw) || !walking.add(raw)) return LEAF;
+        if (Iterable.class.isAssignableFrom(raw) || raw.isArray()) {
+            Object elementShape = declaredShape(elementType(type), rules, walking);
+            // A list of scalars is not explored.
+            return elementShape instanceof Shape ? elementShape : LEAF;
+        }
+        if (!ConfigKeys.isModelType(raw) || !walking.add(raw)) return LEAF;
 
         Shape shape = new Shape();
         for (Class<?> current = raw; current != null && current != Object.class; current = current.getSuperclass()) {
             for (Field field : current.getDeclaredFields()) {
-                if (isIgnoredBySerde(field)) continue;
-                shape.putIfAbsent(declaredKey(field, rules.namingStrategy()), declaredShape(field.getGenericType(), rules, walking));
+                if (ConfigKeys.isIgnoredBySerde(field)) continue;
+                shape.putIfAbsent(ConfigKeys.keyOf(field, rules.namingStrategy()), declaredShape(field.getGenericType(), rules, walking));
             }
         }
         walking.remove(raw);
@@ -311,11 +311,29 @@ final class UnknownKeyDetector {
      * @return the element type, or null when it is unknown
      */
     private static @Nullable Type elementType(@Nullable Type type) {
-        if (type instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
-        if (type instanceof GenericArrayType arrayType) return arrayType.getGenericComponentType();
-        if (type instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
-            return parameterized.getActualTypeArguments()[0];
+        final Type resolved = resolve(type);
+        if (resolved instanceof Class<?> clazz) return clazz.isArray() ? clazz.getComponentType() : null;
+        if (resolved instanceof GenericArrayType arrayType) return resolve(arrayType.getGenericComponentType());
+        if (resolved instanceof ParameterizedType parameterized && parameterized.getActualTypeArguments().length == 1)
+            return resolve(parameterized.getActualTypeArguments()[0]);
         return null;
+    }
+
+    /**
+     * Unwraps the wildcards and the type variables of a declared type: a wildcard becomes its upper
+     * bound and a type variable its first bound. Kotlin declares {@code List<List<Item>>} as
+     * {@code List<? extends List<Item>>}.
+     *
+     * @param type the declared type
+     * @return the type behind it
+     */
+    private static @Nullable Type resolve(@Nullable Type type) {
+        Type current = type;
+        while (true) {
+            if (current instanceof WildcardType wildcard) current = wildcard.getUpperBounds()[0];
+            else if (current instanceof TypeVariable<?> variable) current = variable.getBounds()[0];
+            else return current;
+        }
     }
 
     /**
@@ -380,63 +398,6 @@ final class UnknownKeyDetector {
         addDeclaredKeys(shape, value, rules);
     }
 
-    /**
-     * Computes the configuration key of a field, exactly like the serializer does: a
-     * {@code @SerdeConfig} wins, and its key falls back to the raw field name when it is blank; then
-     * {@code @SerdeKey}; then the naming strategy applied to the name.
-     *
-     * @param field          the model field
-     * @param namingStrategy the naming strategy, may be null
-     * @return the configuration key of the field
-     */
-    private static @NotNull String declaredKey(@NotNull Field field, @Nullable NamingStrategy namingStrategy) {
-        SerdeConfig serdeConfig = field.getAnnotation(SerdeConfig.class);
-        if (serdeConfig != null) return serdeConfig.key().isBlank() ? field.getName() : serdeConfig.key();
-
-        SerdeKey serdeKey = field.getAnnotation(SerdeKey.class);
-        if (serdeKey != null) return serdeKey.value();
-
-        return namingStrategy != null ? namingStrategy.transformName(field.getName()) : field.getName();
-    }
-
-    /**
-     * Returns whether serde neither reads nor writes a field, which makes its key unknown. The
-     * default serializer always honours the {@code transient} modifier, see
-     * {@code ObjectSerializerBuilder.serializeTransientFields()}.
-     *
-     * @param field the model field
-     * @return true if serde ignores the field in both directions
-     */
-    private static boolean isIgnoredBySerde(@NotNull Field field) {
-        if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) return true;
-        if (Modifier.isTransient(field.getModifiers())) return true;
-
-        SerdeSkip skip = field.getAnnotation(SerdeSkip.class);
-        if (skip != null && alwaysSkips(skip)) return true;
-
-        SerdeConfig serdeConfig = field.getAnnotation(SerdeConfig.class);
-        if (serdeConfig != null) {
-            for (SerdeSkip nested : serdeConfig.skip()) {
-                if (alwaysSkips(nested)) return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Returns whether a skip annotation skips the field in every case. The conditions of a
-     * {@code @SerdeSkip} are combined with a logical or.
-     *
-     * @param skip the skip annotation
-     * @return true if the field is always skipped
-     */
-    private static boolean alwaysSkips(@NotNull SerdeSkip skip) {
-        for (SerdeSkip.SkipIf condition : skip.value()) {
-            if (condition == SerdeSkip.SkipIf.ALWAYS) return true;
-        }
-        return false;
-    }
-
     private static @Nullable Object readField(@NotNull Field field, @NotNull Object model) {
         try {
             field.setAccessible(true);
@@ -459,24 +420,11 @@ final class UnknownKeyDetector {
                 && !UnmodifiableConfig.class.isAssignableFrom(type);
     }
 
-    /**
-     * Returns whether a declared type, with no value to look at, is a model class: a concrete class
-     * that is not part of the JDK or of the Kotlin library. An interface or an abstract class may be
-     * implemented by classes declaring other keys, so its keys are not derived.
-     *
-     * @param type the declared type
-     * @return true if the keys of the type can be derived from its fields
-     */
-    private static boolean isDeclaredModelClass(@NotNull Class<?> type) {
-        return isModelClass(type) && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
-                && !type.getName().startsWith("kotlin.");
-    }
-
     private static void collect(@NotNull Config fileTree, @NotNull Map<String, Object> shape, @NotNull String basePath,
-                                @Nullable String ignoredKey, @NotNull List<String> unknownPaths) {
+                                @NotNull Set<String> ignoredKeys, @NotNull List<String> unknownPaths) {
         for (UnmodifiableConfig.Entry entry : fileTree.entrySet()) {
             String key = entry.getKey();
-            if (ROOT.equals(basePath) && key.equals(ignoredKey)) continue;
+            if (ROOT.equals(basePath) && ignoredKeys.contains(key)) continue;
 
             String path = basePath + segment(key);
             Object expected = shape.get(key);
@@ -501,7 +449,7 @@ final class UnknownKeyDetector {
     private static void collectValue(@Nullable Object fileValue, @NotNull Map<String, Object> shape, @NotNull String path,
                                      @NotNull List<String> unknownPaths) {
         if (fileValue instanceof Config fileConfig) {
-            collect(fileConfig, shape, path, null, unknownPaths);
+            collect(fileConfig, shape, path, Set.of(), unknownPaths);
             return;
         }
         if (fileValue instanceof List<?> fileList) {

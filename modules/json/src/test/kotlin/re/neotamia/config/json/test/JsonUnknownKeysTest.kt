@@ -45,7 +45,8 @@ class JsonUnknownKeysTest {
     fun `version key is never reported as unknown`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("config.json")
-        // The model renders "config-version", the hand written file has the raw field name.
+        // The model renders "config-version", the hand written file has the raw field name, which
+        // older versions read the version under: it is still read as the version, not reported.
         Files.writeString(path, """{"configVersion":1,"name":"custom"}""")
         val reported = mutableListOf<List<String>>()
         ntConfig.setWarningHandler { reported.add(it.unknownKeys()) }
