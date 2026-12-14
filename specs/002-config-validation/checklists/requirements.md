@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Validation de configuration avec chemin et raison, contraintes et politique des clés inconnues
+# Specification Quality Checklist: Configuration validation with path and reason, constraints and unknown key policy
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-01
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Spec C de `docs/roadmap.md`. Réutilise le format de rapport de NTSchema 001 sans le redéfinir.
-- SC-003 suppose un petit test utilisateur (administrateurs de serveur) ; à défaut, le relire comme critère de revue manuelle.
-- Itération 1 : tous les items passent.
+- Spec C of `docs/roadmap.md`. Reuses the report format of NTSchema 001 without redefining it.
+- SC-003 assumes a small user test (server administrators); failing that, read it as a manual review criterion.
+- Iteration 1: all items pass.

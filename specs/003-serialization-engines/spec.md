@@ -1,120 +1,120 @@
-# Feature Specification: Intégration des moteurs de sérialisation Gson et Jackson
+# Feature Specification: Integration of the Gson and Jackson serialization engines
 
-**Feature Branch**: `docs/specs-roadmap` (spec seule ; l'implémentation aura sa propre branche)
+**Feature Branch**: `docs/specs-roadmap` (spec only; the implementation will have its own branch)
 
 **Created**: 2026-12-01
 
-**Updated**: 2026-12-13 (découpage : les moteurs passent dans night-config `003-serde-engines`)
+**Updated**: 2026-12-13 (split: the engines move to night-config `003-serde-engines`)
 
 **Status**: Draft
 
-**Input**: User description: découpage de la feuille de route ([docs/roadmap.md](../../docs/roadmap.md), spec E). NTConfig sert surtout dans l'écosystème Minecraft, où Gson est presque toujours présent : permettre d'utiliser Gson (puis Jackson) comme moteur de conversion entre les classes de configuration et le fichier, avec le vocabulaire que les développeurs connaissent déjà, sans perdre les fonctions de NTConfig. Les moteurs eux-mêmes sont fournis par night-config (spec F) ; cette spec ne couvre que leur intégration dans NTConfig.
+**Input**: User description: split of the roadmap ([docs/roadmap.md](../../docs/roadmap.md), spec E). NTConfig is mostly used in the Minecraft ecosystem, where Gson is almost always present: allow using Gson (then Jackson) as the conversion engine between the configuration classes and the file, with the vocabulary that developers already know, without losing the NTConfig features. The engines themselves are provided by night-config (spec F); this spec only covers their integration in NTConfig.
 
-## Dépendances
+## Dependencies
 
-- **night-config `001-serde-seam-upstream-sync`, User Story 1** (spec D, livrée) : point d'extension du moteur de conversion dans le fork.
-- **night-config `003-serde-engines`** (spec F) : le module de conversion Gson (User Story 1), la couche de métadonnées et le pont de nommage (User Story 2), l'accès aux clés écrites et lues par un moteur (User Story 3), puis le module Jackson (User Story 4). Cette spec en reprend les garanties sans les redéfinir : annotations et adaptateurs du moteur respectés, commentaires, valeurs par défaut et assertions du fork appliqués à l'identique avec tous les moteurs, aucun objet propre au moteur dans une configuration, nuls, nombres et ordre des clés comme avec le moteur par défaut, énumérations aux noms personnalisés, erreur au chemin du champ pour un type que le moteur ne sait pas construire, isolation des dépendances.
-- **NTConfig `001-editor-schema`** et **`002-config-validation`** : le schéma et la validation doivent fonctionner avec tous les moteurs ; si ces specs sont livrées avant, leurs tests servent de non-régression ici.
+- **night-config `001-serde-seam-upstream-sync`, User Story 1** (spec D, delivered): extension point of the conversion engine in the fork.
+- **night-config `003-serde-engines`** (spec F): the Gson conversion module (User Story 1), the metadata layer and the naming bridge (User Story 2), access to the keys written and read by an engine (User Story 3), then the Jackson module (User Story 4). This spec takes over its guarantees without redefining them: annotations and adapters of the engine respected, comments, default values and assertions of the fork applied identically with all the engines, no engine-specific object in a configuration, nulls, numbers and key order as with the default engine, enumerations with custom names, error at the path of the field for a type the engine cannot build, isolation of the dependencies.
+- **NTConfig `001-editor-schema`** and **`002-config-validation`**: the schema and the validation must work with all the engines; if those specs are delivered first, their tests serve as non-regression here.
 
-## Acteurs
+## Actors
 
-- **Développeur de mod/plugin Minecraft** : a Gson à disposition, connaît ses annotations et ses adaptateurs.
-- **Développeur utilisant Jackson** : idem avec Jackson.
+- **Minecraft mod/plugin developer**: has Gson available, knows its annotations and its adapters.
+- **Developer using Jackson**: same with Jackson.
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Utiliser Gson comme moteur (Priority: P1)
+### User Story 1 - Using Gson as the engine (Priority: P1)
 
-Un développeur configure NTConfig pour utiliser Gson. Il charge, migre et sauvegarde ses configurations comme avant, dans tous les formats, avec les mêmes clés qu'avant ; les commentaires, valeurs par défaut, assertions et contraintes NTConfig fonctionnent ; le schéma, le rapport de validation, la détection des clés inconnues et les migrations suivent les clés écrites par Gson. La conversion elle-même (annotations et adaptateurs Gson, métadonnées, accès typé) est celle du module Gson de night-config.
+A developer configures NTConfig to use Gson. They load, migrate and save their configurations as before, in all the formats, with the same keys as before; the NTConfig comments, default values, assertions and constraints work; the schema, the validation report, the unknown-key detection and the migrations follow the keys written by Gson. The conversion itself (Gson annotations and adapters, metadata, typed access) is the one of the Gson module of night-config.
 
-**Why this priority**: Forte valeur d'adoption dans l'écosystème Minecraft : un seul vocabulaire de sérialisation au lieu de deux.
+**Why this priority**: Strong adoption value in the Minecraft ecosystem: a single serialization vocabulary instead of two.
 
-**Independent Test**: Exécuter la même suite de tests de chargement/sauvegarde/migration avec le moteur par défaut puis avec Gson ; comparer les fichiers produits pour les types courants.
+**Independent Test**: Run the same load/save/migration test suite with the default engine then with Gson; compare the produced files for the common types.
 
 **Acceptance Scenarios**:
 
-1. **Given** NTConfig configuré avec Gson, **When** le développeur charge, migre et sauvegarde une configuration, **Then** le résultat est équivalent à celui du moteur par défaut pour les types courants (scalaires, énumérations, sections imbriquées, records, listes, dictionnaires), avec les mêmes appels qu'avant.
-2. **Given** un champ portant un renommage Gson, **When** la configuration est sauvegardée et le schéma généré, **Then** le nom défini par Gson est utilisé dans le fichier et dans le schéma.
-3. **Given** une configuration chargée par NTConfig avec Gson, **When** le développeur lit ou écrit une valeur de façon typée, **Then** la conversion passe par Gson.
-4. **Given** NTConfig configuré avec Gson, **When** le développeur enregistre un adaptateur de type NTConfig, **Then** il reçoit une erreur explicite indiquant l'équivalent Gson ; **When** il change la stratégie de nommage de NTConfig, **Then** elle s'applique à Gson, sans erreur.
-5. **Given** un champ portant un commentaire, une valeur par défaut, une assertion ou une contrainte NTConfig, **When** la configuration est chargée et sauvegardée via Gson, **Then** ils sont appliqués comme avec le moteur par défaut.
-6. **Given** un fichier dont une valeur ne peut pas être convertie par Gson, **When** il est chargé, **Then** l'anomalie apparaît dans le rapport de validation au chemin du champ, comme une erreur de conversion du moteur par défaut.
-7. **Given** un projet qui n'utilise pas Gson, **When** il dépend de NTConfig, **Then** Gson n'apparaît pas dans ses dépendances.
-8. **Given** un fichier écrit par NTConfig avec le moteur par défaut (stratégie de nommage par défaut ou choisie), **When** le même modèle est chargé puis sauvegardé avec Gson sans autre changement, **Then** aucune clé n'est signalée comme inconnue et toutes les valeurs sont conservées.
-9. **Given** un champ dont le type est pris en charge par un adaptateur enregistré sur l'instance Gson, **When** le fichier est chargé, **Then** ses clés internes ne sont pas signalées comme inconnues.
+1. **Given** NTConfig configured with Gson, **When** the developer loads, migrates and saves a configuration, **Then** the result is equivalent to the one of the default engine for the common types (scalars, enumerations, nested sections, records, lists, dictionaries), with the same calls as before.
+2. **Given** a field carrying a Gson rename, **When** the configuration is saved and the schema generated, **Then** the name defined by Gson is used in the file and in the schema.
+3. **Given** a configuration loaded by NTConfig with Gson, **When** the developer reads or writes a value in a typed way, **Then** the conversion goes through Gson.
+4. **Given** NTConfig configured with Gson, **When** the developer registers an NTConfig type adapter, **Then** they get an explicit error indicating the Gson equivalent; **When** they change the NTConfig naming strategy, **Then** it applies to Gson, with no error.
+5. **Given** a field carrying an NTConfig comment, default value, assertion or constraint, **When** the configuration is loaded and saved through Gson, **Then** they are applied as with the default engine.
+6. **Given** a file where a value cannot be converted by Gson, **When** it is loaded, **Then** the anomaly appears in the validation report at the path of the field, like a conversion error of the default engine.
+7. **Given** a project that does not use Gson, **When** it depends on NTConfig, **Then** Gson does not appear in its dependencies.
+8. **Given** a file written by NTConfig with the default engine (default or chosen naming strategy), **When** the same model is loaded then saved with Gson without any other change, **Then** no key is reported as unknown and all the values are kept.
+9. **Given** a field whose type is handled by an adapter registered on the Gson instance, **When** the file is loaded, **Then** its internal keys are not reported as unknown.
 
 ---
 
-### User Story 2 - Utiliser Jackson comme moteur (Priority: P2)
+### User Story 2 - Using Jackson as the engine (Priority: P2)
 
-Même parcours que la User Story 1, avec Jackson et son vocabulaire (annotations, modules).
+Same path as User Story 1, with Jackson and its vocabulary (annotations, modules).
 
-**Why this priority**: Moins courant dans l'écosystème Minecraft ; vient après Gson et réutilise la même intégration. Dépend du module Jackson de night-config, livré après le module Gson.
+**Why this priority**: Less common in the Minecraft ecosystem; comes after Gson and reuses the same integration. Depends on the Jackson module of night-config, delivered after the Gson module.
 
-**Independent Test**: Même suite de tests que la User Story 1, avec Jackson.
+**Independent Test**: Same test suite as User Story 1, with Jackson.
 
 **Acceptance Scenarios**:
 
-1. **Given** NTConfig configuré avec Jackson, **When** le développeur charge, migre et sauvegarde une configuration, **Then** le résultat est équivalent à celui du moteur par défaut pour les types courants.
-2. **Given** un champ portant un renommage Jackson, **When** la configuration est sauvegardée et le schéma généré, **Then** le nom Jackson est utilisé dans le fichier et dans le schéma.
-3. **Given** un projet qui n'utilise pas Jackson, **When** il dépend de NTConfig, **Then** Jackson n'apparaît pas dans ses dépendances.
+1. **Given** NTConfig configured with Jackson, **When** the developer loads, migrates and saves a configuration, **Then** the result is equivalent to the one of the default engine for the common types.
+2. **Given** a field carrying a Jackson rename, **When** the configuration is saved and the schema generated, **Then** the Jackson name is used in the file and in the schema.
+3. **Given** a project that does not use Jackson, **When** it depends on NTConfig, **Then** Jackson does not appear in its dependencies.
 
 ---
 
 ### Edge Cases
 
-- **Mélange** : un développeur qui enregistre à la fois des éléments propres au moteur par défaut (adaptateur de type NTConfig, annotation qui change une clé ou la présence d'un champ comme `@SerdeKey` ou `@SerdeSkip`) et le moteur Gson obtient une erreur explicite qui nomme l'équivalent Gson, ou indique qu'il n'y en a pas, pas un comportement mixte silencieux. L'erreur survient à l'enregistrement, ou au premier chargement si l'élément a été enregistré avant le choix du moteur. La stratégie de nommage n'est pas concernée : elle s'applique au moteur choisi.
-- **Changement de moteur et noms de clés** : NTConfig applique par défaut sa stratégie de nommage (kebab-case) au moteur choisi, par le pont de night-config ; un fichier existant garde donc ses clés, et un renommage explicite du moteur l'emporte. Seul un choix explicite de laisser le moteur nommer les clés lui-même (par exemple avec une politique de nommage intégrée à Gson, qui écrit `max-h-p` là où NTConfig écrit `max-hp`) change les clés : les anciennes clés du fichier deviennent alors inconnues (signalées, backup, retirées) et leurs valeurs reviennent au défaut. La documentation de migration (FR-011) le signale et montre comment écrire une migration de renommage.
-- **Politique de nommage déjà réglée sur l'instance Gson du développeur** : la stratégie de NTConfig la remplace, sauf choix explicite de laisser le moteur nommer les clés (FR-012). La documentation (FR-011) le dit.
-- **Clé absente** : les valeurs par défaut déclarées (`@SerdeDefault`) sont appliquées par night-config de la même façon avec tous les moteurs ; NTConfig complète les clés absentes comme avec le moteur par défaut.
-- **Énumérations avec nom sérialisé personnalisé** : le schéma propose les noms écrits, pas les noms Java (noms fournis par night-config).
-- **Versions de Gson** fournies par l'environnement (Minecraft embarque sa propre version) : NTConfig fonctionne avec la version présente dans l'environnement, dans la plage supportée par le module Gson de night-config.
+- **Mixing**: a developer who registers both elements specific to the default engine (NTConfig type adapter, annotation that changes a key or the presence of a field such as `@SerdeKey` or `@SerdeSkip`) and the Gson engine gets an explicit error that names the Gson equivalent, or indicates that there is none, not a silent mixed behaviour. The error occurs at registration, or at the first load if the element was registered before the engine choice. The naming strategy is not concerned: it applies to the chosen engine.
+- **Engine change and key names**: by default NTConfig applies its naming strategy (kebab-case) to the chosen engine, through the night-config bridge; an existing file therefore keeps its keys, and an explicit rename of the engine wins. Only an explicit choice to let the engine name the keys itself (for example with a naming policy built into Gson, which writes `max-h-p` where NTConfig writes `max-hp`) changes the keys: the old keys of the file then become unknown (reported, backup, removed) and their values fall back to the default. The migration documentation (FR-011) reports it and shows how to write a rename migration.
+- **Naming policy already set on the developer's Gson instance**: the NTConfig strategy replaces it, unless the engine is explicitly chosen to name the keys (FR-012). The documentation (FR-011) says so.
+- **Key absent**: the declared default values (`@SerdeDefault`) are applied by night-config the same way with all the engines; NTConfig fills the absent keys as with the default engine.
+- **Enumerations with a custom serialized name**: the schema offers the written names, not the Java names (names provided by night-config).
+- **Gson versions** provided by the environment (Minecraft ships its own version): NTConfig works with the version present in the environment, within the range supported by the Gson module of night-config.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: NTConfig DOIT permettre de choisir le moteur de conversion (défaut, Gson, Jackson) sans changer l'API de chargement, migration et sauvegarde.
-- **FR-002**: Le branchement de chaque moteur alternatif DOIT être livré dans un module NTConfig optionnel, qui s'appuie sur le module night-config correspondant. Ni Gson ni Jackson NE DOIT devenir une dépendance transitive du cœur de NTConfig, de ses modules de format, ni des projets qui n'utilisent pas ce module. *(Recentré : l'isolation des modules de conversion eux-mêmes est déplacée vers night-config `003-serde-engines`, FR-002 et FR-003.)*
-- **FR-003**: Les configurations chargées par NTConfig DOIVENT porter le contexte de conversion du moteur choisi, de sorte que l'accès typé aux valeurs passe par ce moteur. *(Recentré : la conversion typée elle-même est déplacée vers night-config `003-serde-engines`, FR-005.)*
-- **FR-004**: *Déplacé vers night-config `003-serde-engines`* (FR-010 : annotations et adaptateurs du moteur respectés à la lecture et à l'écriture).
-- **FR-005**: Les commentaires, valeurs par défaut, assertions et contraintes NTConfig DOIVENT s'appliquer de façon identique avec tous les moteurs. Les commentaires, valeurs par défaut et assertions sont appliqués par night-config (couche de métadonnées de `003-serde-engines`, FR-040 et FR-041), que NTConfig utilise sans les réimplémenter ; les contraintes déclaratives sont celles de `002-config-validation`.
-- **FR-006**: La génération de schéma DOIT utiliser les noms de clés effectivement produits par le moteur choisi, pour les champs, les composants de record et les constantes d'énumération, obtenus par l'accès aux clés de night-config (`003-serde-engines`, FR-020 à FR-022) ; voir `001-editor-schema`.
-- **FR-007**: Les erreurs de conversion d'un moteur alternatif DOIVENT apparaître dans le rapport de validation au chemin du champ ; voir `002-config-validation`.
-- **FR-008**: Une opération propre au moteur par défaut (adaptateur de type NTConfig, ou tout autre enregistrement qui ne vaut que pour lui) appelée alors qu'un moteur alternatif est actif DOIT échouer avec un message explicite indiquant l'équivalent à utiliser dans ce moteur. La stratégie de nommage n'en fait pas partie (FR-012).
-- **FR-009**: Les migrations programmées DOIVENT fonctionner de façon identique avec tous les moteurs.
-- **FR-010**: Le branchement Gson DOIT être livré avant le branchement Jackson (même ordre que les modules de night-config).
-- **FR-011**: La documentation DOIT décrire le passage d'une configuration existante au moteur Gson : choix du moteur, équivalence des annotations et adaptateurs, conservation des noms de clés existants, et effet d'un choix explicite de laisser le moteur nommer les clés, y compris quand l'instance Gson fournie a déjà sa propre politique de nommage.
-- **FR-012**: NTConfig DOIT appliquer par défaut sa stratégie de nommage au moteur choisi, par le pont de nommage de night-config (`003-serde-engines`, FR-042), de sorte qu'un fichier écrit avec le moteur par défaut soit relu et réécrit avec Gson ou Jackson sans clé inconnue ni valeur perdue. Laisser le moteur nommer les clés lui-même DOIT être un choix explicite.
-- **FR-013**: La détection des clés inconnues, la lecture et l'écriture de la clé de version, et les migrations DOIVENT obtenir les clés écrites, les champs ignorés et la distinction section / valeur opaque par l'accès aux clés de night-config (`003-serde-engines`, FR-020 à FR-022), au lieu de lire elles-mêmes `@SerdeKey`, `@SerdeSkip`, la stratégie de nommage ou les adaptateurs de type NTConfig.
+- **FR-001**: NTConfig MUST allow choosing the conversion engine (default, Gson, Jackson) without changing the load, migration and save API.
+- **FR-002**: The wiring of each alternative engine MUST be delivered in an optional NTConfig module, which relies on the corresponding night-config module. Neither Gson nor Jackson MUST become a transitive dependency of the NTConfig core, of its format modules, nor of the projects that do not use that module. *(Refocused: the isolation of the conversion modules themselves moves to night-config `003-serde-engines`, FR-002 and FR-003.)*
+- **FR-003**: The configurations loaded by NTConfig MUST carry the conversion context of the chosen engine, so that typed access to the values goes through that engine. *(Refocused: the typed conversion itself moves to night-config `003-serde-engines`, FR-005.)*
+- **FR-004**: *Moved to night-config `003-serde-engines`* (FR-010: annotations and adapters of the engine respected on read and on write).
+- **FR-005**: The NTConfig comments, default values, assertions and constraints MUST apply identically with all the engines. The comments, default values and assertions are applied by night-config (metadata layer of `003-serde-engines`, FR-040 and FR-041), which NTConfig uses without reimplementing them; the declarative constraints are the ones of `002-config-validation`.
+- **FR-006**: Schema generation MUST use the key names actually produced by the chosen engine, for the fields, the record components and the enumeration constants, obtained through the key access of night-config (`003-serde-engines`, FR-020 to FR-022); see `001-editor-schema`.
+- **FR-007**: The conversion errors of an alternative engine MUST appear in the validation report at the path of the field; see `002-config-validation`.
+- **FR-008**: An operation specific to the default engine (NTConfig type adapter, or any other registration that only holds for it) called while an alternative engine is active MUST fail with an explicit message indicating the equivalent to use in that engine. The naming strategy is not part of it (FR-012).
+- **FR-009**: The registered migrations MUST work identically with all the engines.
+- **FR-010**: The Gson wiring MUST be delivered before the Jackson wiring (same order as the night-config modules).
+- **FR-011**: The documentation MUST describe moving an existing configuration to the Gson engine: engine choice, equivalence of the annotations and adapters, keeping the existing key names, and the effect of an explicit choice to let the engine name the keys, including when the provided Gson instance already has its own naming policy.
+- **FR-012**: By default NTConfig MUST apply its naming strategy to the chosen engine, through the naming bridge of night-config (`003-serde-engines`, FR-042), so that a file written with the default engine is read back and rewritten with Gson or Jackson with no unknown key and no lost value. Letting the engine name the keys itself MUST be an explicit choice.
+- **FR-013**: The unknown-key detection, the reading and writing of the version key, and the migrations MUST obtain the written keys, the skipped fields and the section / opaque value distinction through the key access of night-config (`003-serde-engines`, FR-020 to FR-022), instead of reading `@SerdeKey`, `@SerdeSkip`, the naming strategy or the NTConfig type adapters themselves.
 
 ### Key Entities
 
-- **Moteur de conversion** : composant qui convertit entre objets et arbre de configuration (défaut, Gson, Jackson), fourni par night-config et choisi dans NTConfig.
-- **Métadonnées NTConfig** : commentaires, valeurs par défaut, assertions (appliqués par la couche de métadonnées de night-config, quel que soit le moteur) et contraintes (appliquées par la validation NTConfig).
-- **Description des clés** : clés écrites et lues par le moteur choisi pour chaque champ, champs ignorés, types écrits comme valeur opaque, nom écrit de chaque constante d'énumération ; NTConfig l'obtient de night-config pour le schéma, le rapport, la détection des clés inconnues, la clé de version et les migrations.
+- **Conversion engine**: component that converts between objects and the configuration tree (default, Gson, Jackson), provided by night-config and chosen in NTConfig.
+- **NTConfig metadata**: comments, default values, assertions (applied by the metadata layer of night-config, whatever the engine) and constraints (applied by the NTConfig validation).
+- **Key description**: keys written and read by the chosen engine for each field, skipped fields, types written as an opaque value, written name of each enumeration constant; NTConfig gets it from night-config for the schema, the report, the unknown-key detection, the version key and the migrations.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: La suite de tests de chargement/sauvegarde/migration de NTConfig passe à 100 % avec chacun des trois moteurs.
-- **SC-002**: Pour les types courants, les fichiers produits par NTConfig avec le moteur par défaut et avec Gson sont équivalents (mêmes clés, mêmes valeurs, mêmes commentaires) sur 100 % des cas de test.
-- **SC-003**: Un projet n'utilisant ni Gson ni Jackson a exactement les mêmes dépendances qu'avant cette fonctionnalité.
-- **SC-004**: Un développeur Minecraft migre une configuration existante vers le moteur Gson en moins de 15 minutes à partir de la documentation.
-- **SC-005**: Pour 100 % des champs des modèles de test, la clé proposée par le schéma est celle écrite dans le fichier, avec chacun des trois moteurs.
-- **SC-006**: Un fichier écrit avec le moteur par défaut, puis chargé et sauvegardé avec Gson sans autre changement, donne 0 clé inconnue et 100 % des valeurs conservées, sur tous les modèles de test.
+- **SC-001**: The NTConfig load/save/migration test suite passes at 100% with each of the three engines.
+- **SC-002**: For the common types, the files produced by NTConfig with the default engine and with Gson are equivalent (same keys, same values, same comments) on 100% of the test cases.
+- **SC-003**: A project using neither Gson nor Jackson has exactly the same dependencies as before this feature.
+- **SC-004**: A Minecraft developer migrates an existing configuration to the Gson engine in under 15 minutes from the documentation.
+- **SC-005**: For 100% of the fields of the test models, the key offered by the schema is the one written in the file, with each of the three engines.
+- **SC-006**: A file written with the default engine, then loaded and saved with Gson without any other change, gives 0 unknown key and 100% of the values kept, on all the test models.
 
 ## Assumptions
 
-- Les moteurs Gson et Jackson, leurs règles de conversion, la couche de métadonnées, le pont de nommage et l'accès aux clés sont fournis par night-config `003-serde-engines` ; NTConfig ne réimplémente aucune règle de conversion ni aucune annotation de métadonnées.
-- Gson est fourni par l'environnement d'exécution (Minecraft, serveur) ; ni night-config ni NTConfig ne l'embarquent. La plage de versions supportée est celle du module Gson de night-config.
-- NTConfig ne lit pas lui-même `@SerdeComment`, `@SerdeDefault` ni `@SerdeAssert` : aujourd'hui, le moteur par défaut les applique pendant `serializeFields` / `deserializeFields`. Avec Gson ou Jackson, c'est la couche de métadonnées de night-config qui le fait ; c'est ce qui permet leur comportement identique. NTConfig lit aujourd'hui `@SerdeKey`, `@SerdeSkip` et sa stratégie de nommage directement (détection des clés inconnues, clé de version, migrations) : FR-013 remplace ces lectures par l'accès aux clés.
-- Le module JSON actuel reste disponible ; le moteur Gson est un choix de conversion, pas un format.
+- The Gson and Jackson engines, their conversion rules, the metadata layer, the naming bridge and the key access are provided by night-config `003-serde-engines`; NTConfig reimplements no conversion rule and no metadata annotation.
+- Gson is provided by the runtime environment (Minecraft, server); neither night-config nor NTConfig ships it. The supported version range is the one of the Gson module of night-config.
+- NTConfig does not read `@SerdeComment`, `@SerdeDefault` or `@SerdeAssert` itself: today, the default engine applies them during `serializeFields` / `deserializeFields`. With Gson or Jackson, it is the metadata layer of night-config that does it; that is what allows their identical behaviour. Today NTConfig reads `@SerdeKey`, `@SerdeSkip` and its naming strategy directly (unknown-key detection, version key, migrations): FR-013 replaces those reads with the key access.
+- The current JSON module stays available; the Gson engine is a conversion choice, not a format.
 
-### Hors périmètre
+### Out of scope
 
-- Les moteurs eux-mêmes : conversion, annotations et adaptateurs, couche de métadonnées, pont de nommage, accès aux clés, règles sur les nuls, les nombres, l'ordre des clés, les énumérations et les erreurs, isolation des bibliothèques (night-config `003-serde-engines`).
-- Utiliser Gson ou Jackson comme analyseur du format JSON (le format reste géré par night-config).
-- Kotlinx.serialization, Moshi ou d'autres moteurs.
-- Le polymorphisme (types discriminés).
+- The engines themselves: conversion, annotations and adapters, metadata layer, naming bridge, key access, rules on nulls, numbers, key order, enumerations and errors, isolation of the libraries (night-config `003-serde-engines`).
+- Using Gson or Jackson as the parser of the JSON format (the format stays handled by night-config).
+- Kotlinx.serialization, Moshi or other engines.
+- Polymorphism (discriminated types).
