@@ -7,6 +7,7 @@ import org.gradle.api.tasks.testing.logging.TestLogEvent
 plugins {
     idea
     `java-library`
+    jacoco
     id("com.diffplug.spotless")
 }
 
@@ -121,5 +122,18 @@ tasks.withType<Test>().configureEach {
             TestLogEvent.PASSED,
             TestLogEvent.SKIPPED
         )
+    }
+
+    // The shared `jvm-test.yml` workflow only runs `./gradlew test` and then uploads whatever the
+    // JaCoCo report paths hold, so the report has to hang off the test task, not off `check`.
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
     }
 }
