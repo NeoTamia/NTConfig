@@ -4,7 +4,7 @@
 
 [versions]
 kotlin = "2.3.21"
-spotless = "8.2.1"
+spotless = "8.12.0"
 
 nightConfig = "3.11.0"
 
