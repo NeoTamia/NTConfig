@@ -19,16 +19,35 @@ ntConfig.setNamingStrategy(JsonFormat.class, NamingStrategy.IDENTITY);
 The format is named by its type and the strategy applies to every format of that type: the fancy
 and the minimal JSON formats, the YAML format of any thread. The format of a file is the one
 registered for its extension, or the one of the `FileConfig` given to `save(FileConfig, ...)` and
-`load(FileConfig, ...)`. For camelCase keys, prefer `IDENTITY` to `CAMEL_CASE` when the field
-names are already in camelCase: `CAMEL_CASE` lowercases acronyms and a single trailing capital
-(`serverURL` becomes `serverurl`, `useSSL` `usessl`, `posX` `posx`). `clearNamingStrategy(Class)` removes the strategy of a format,
+`load(FileConfig, ...)`. For the field names as they are, `IDENTITY` is the strategy that never
+changes a key; `CAMEL_CASE` keeps a name that is already camelCase (`serverURL`, `useSSL`, `posX`)
+but rewrites a name written with separators or in capitals (`max_players` becomes `maxPlayers`).
+`clearNamingStrategy(Class)` removes the strategy of a format,
 `getNamingStrategy()` returns the default one and `getNamingStrategy(ConfigFormat)` the one a format
 uses.
 
 The strategy of the file is used everywhere the file is converted: save, load, the template of
 `migrateAndLoad`, the version key, `ConfigMigrationManager.migrateRaw` and the unknown key
-detection. A field annotated with `@SerdeKey` or `@SerdeConfig` keeps its key whatever the
-strategy.
+detection. The key of a field is chosen in this order: the non-blank `key` of `@SerdeConfig`, then
+`@SerdeKey`, then the words of `@SerdeWords` joined by the strategy, then the strategy applied to
+the field name. A blank `@SerdeConfig` key does not fix the key: the field takes the key of its
+`@SerdeKey` or of its `@SerdeWords`, and otherwise the strategy applies to its name.
+
+`@SerdeWords` is what a model needs when its words cannot be split automatically: the strategy joins
+the words in the convention of the format, so one model is `max-hp-value` in the kebab-case of YAML
+and `maxHpValue` in the camelCase of JSON.
+
+```java
+class Settings {
+    @SerdeWords({"max", "hp", "value"})
+    int maxHPValue;   // max-hp-value, max_hp_value, maxHpValue, MaxHpValue
+}
+```
+
+The strategy also owns the splitting of a field name: `maxHPValue` is `max-hp-value` in kebab-case
+and `max_hp_value` in snake-case, `HTTPServer` is `http-server`, `userIDs` is `user-ids`, and
+`CAMEL_CASE` keeps a name that is already camelCase as it is. NTConfig applies the strategy of
+night-config and never splits nor joins a key itself.
 
 Each naming strategy gets its own serializer and deserializer, so one `NTConfig` converts YAML and
 JSON files from several threads at the same time without mixing their keys. `new NTConfig()` and
@@ -82,9 +101,11 @@ mainServer:                  main-server:
 - It walks nested sections, lists of sections, and the values of a map whose value type is a model
   class. The keys of a map are data, never renamed.
 - The comments of a renamed key follow it, and the values are untouched.
-- A field with `@SerdeKey` or `@SerdeConfig` keeps its key; a `transient` field or a field skipped
-  by `@SerdeSkip` (always) is ignored, as the serializer does; a field whose declared type is an
-  interface, an abstract class or a JDK type is renamed but its value is not walked.
+- A field whose key an annotation fixes, `@SerdeKey` or a non-blank `@SerdeConfig` key, keeps it; a
+  `transient` field or a field skipped by `@SerdeSkip` (always) is ignored, as the serializer does; a
+  field whose declared type is an interface, an abstract class or a JDK type is renamed but its value
+  is not walked. The key of a field with `@SerdeWords`, or with a blank `@SerdeConfig` key, is
+  renamed as any other: the strategy builds both keys.
 - The value of a type written by a type adapter holds the keys of the adapter: pass
   `ntConfig::hasTypeAdapter` (or any `Predicate<Type>`) so that it is left as it is.
 - A key is never overwritten: when the target key already exists, the target wins and the source
@@ -92,10 +113,11 @@ mainServer:                  main-server:
 - The keys no field names, the unknown keys, are left for that save to report.
 - It uses the current model: register its step last, or rename by hand (`ConfigMigrationHelpers.rename`)
   the fields whose name changed since the file was written.
-- Give the strategy the file was really written with. For camelCase keys that are the field names,
-  use `IDENTITY`, not `CAMEL_CASE`: `CAMEL_CASE` lowercases acronyms and a single trailing capital
-  (`serverURL` becomes `serverurl`, `useSSL` `usessl`, `posX` `posx`), so it only matches a file
-  written with that strategy.
+- Give the strategy the file was really written with. For a file whose keys are the field names, that
+  is `IDENTITY`, the strategy that never changes a key. `CAMEL_CASE` reads such a file too, since it
+  keeps a name that is already camelCase as it is (`serverURL`, `useSSL`, `posX`), but it rewrites a
+  name written with separators or in capitals (`max_players` becomes `maxPlayers`, `MAX_PLAYERS`
+  `maxPlayers` too).
 
 ## Unknown keys
 
@@ -166,9 +188,15 @@ explored, through nested maps and lists, so a typo inside a remaining entry
 
 A key that the model declares is known, even when the render omits it: a field skipped by
 `@SerdeSkipSerializingIf` (`IS_EMPTY`, `IS_NULL`, ...) still names a key of the file. The key of a
-field follows the same rules as the serializer: `@SerdeConfig` wins, and a blank `@SerdeConfig` key
-keeps the raw field name, then `@SerdeKey`, then the naming strategy. The keys of the values of a map
-are known inside each entry of the map.
+field follows the same rules as the serializer: the non-blank `@SerdeConfig` key, then `@SerdeKey`,
+then the words of `@SerdeWords` joined by the naming strategy, then the naming strategy applied to
+the field name. The keys of the values of a map are known inside each entry of the map.
+
+A key left out on save by such a condition is read back as the value the condition implies: `null`
+for `IS_NULL`, an empty string, list, map or array for `IS_EMPTY`, the current value of the instance
+for a custom condition. A missing key whose value the serializer could never have skipped, the key of
+a primitive or of a boxed number for instance, is a genuinely missing key and fails as before. The
+reload reports no unknown key and makes no backup.
 
 Fields that serde ignores both when reading and when writing are not declared keys: a `transient`
 field (the default serializer honours the modifier) or a field skipped by `@SerdeSkip` with `ALWAYS`
