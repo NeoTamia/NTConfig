@@ -51,6 +51,14 @@ class ConfigKeysTest {
         var ipv4Address: String = ""
 
         var serverURL: String = ""
+
+        var useSSL: String = ""
+
+        var posX: String = ""
+
+        var MAX_PLAYERS: String = ""
+
+        var max_players: String = ""
     }
 
     class EmptyWords {
@@ -111,6 +119,10 @@ class ConfigKeysTest {
         assertEquals("maxHPValue", keyOf("maxHPValue", Model::class.java, NamingStrategy.CAMEL_CASE))
         assertEquals("plainName", keyOf("plainName", Model::class.java, NamingStrategy.CAMEL_CASE))
         assertEquals("serverURL", keyOf("serverURL", Acronyms::class.java, NamingStrategy.CAMEL_CASE))
+        assertEquals("useSSL", keyOf("useSSL", Acronyms::class.java, NamingStrategy.CAMEL_CASE))
+        assertEquals("posX", keyOf("posX", Acronyms::class.java, NamingStrategy.CAMEL_CASE))
+        assertEquals("maxPlayers", keyOf("MAX_PLAYERS", Acronyms::class.java, NamingStrategy.CAMEL_CASE))
+        assertEquals("maxPlayers", keyOf("max_players", Acronyms::class.java, NamingStrategy.CAMEL_CASE))
     }
 
     @Test

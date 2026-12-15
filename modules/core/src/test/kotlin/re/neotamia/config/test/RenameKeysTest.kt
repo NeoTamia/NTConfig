@@ -242,7 +242,7 @@ class RenameKeysTest {
         spawn.set<Int>(listOf("posX"), 1)
         config.set<Config>(listOf("spawnPoint"), spawn)
 
-        // IDENTITY, not CAMEL_CASE: CAMEL_CASE turns posX into posx.
+        // IDENTITY, the strategy the file was written with: its keys are the field names as they are.
         ConfigMigrationHelpers.renameKeys(config, Network::class.java, NamingStrategy.IDENTITY, NamingStrategy.KEBAB_CASE)
 
         assertEquals(mapOf("spawn-point" to mapOf("pos-x" to 1)), toMap(config))
