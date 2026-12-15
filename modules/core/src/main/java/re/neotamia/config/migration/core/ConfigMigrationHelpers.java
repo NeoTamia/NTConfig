@@ -86,8 +86,11 @@ public final class ConfigMigrationHelpers {
      *   <li>the keys of a {@link java.util.Map} are data, not field names: they are never renamed,
      *       but the values of a map whose value type is a model class are sections, as the
      *       serializer writes them, and have their keys renamed;</li>
-     *   <li>a field annotated with {@code @SerdeKey} or {@code @SerdeConfig} keeps its key, which no
-     *       naming strategy changes; the section it holds is still walked;</li>
+     *   <li>a field whose key an annotation fixes, {@code @SerdeKey} or a non-blank
+     *       {@code @SerdeConfig} key, keeps it, since no naming strategy changes it; the section it
+     *       holds is still walked. The key of a field with {@code @SerdeWords}, or with a blank
+     *       {@code @SerdeConfig} key, is renamed as any other: the strategy builds both keys, from
+     *       the words or from the field name;</li>
      *   <li>a field the serializer never writes, {@code transient} or {@code @SerdeSkip} (always),
      *       is ignored;</li>
      *   <li>the value of a field whose type is an interface, an abstract class, a JDK or Kotlin type,
@@ -162,8 +165,10 @@ public final class ConfigMigrationHelpers {
                 if (ConfigKeys.hasFixedKey(field)) {
                     key = ConfigKeys.keyOf(field, null);
                 } else {
-                    final String fromKey = from.transformName(field.getName());
-                    key = to.transformName(field.getName());
+                    // The key of the field under each strategy: the name of the field, or the words
+                    // of its `@SerdeWords`, joined by the strategy.
+                    final String fromKey = ConfigKeys.keyOf(field, from);
+                    key = ConfigKeys.keyOf(field, to);
                     if (!fromKey.equals(key) && moveKey(section, fromKey, key)) renamed++;
                 }
                 final Type fieldType = field.getGenericType();
