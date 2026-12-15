@@ -112,11 +112,11 @@ public final class ConfigMigrationHelpers {
      * field; the migration then writes the new version under the key of the current strategy.
      *
      * <p>
-     * Give the strategy the file was really written with. For a camelCase file whose keys are the
-     * field names, that is {@link NamingStrategy#IDENTITY}, not {@link NamingStrategy#CAMEL_CASE}:
-     * {@code CAMEL_CASE} lowercases acronyms and a single trailing capital ({@code serverURL} becomes
-     * {@code serverurl}, {@code useSSL} {@code usessl}, {@code posX} {@code posx}), so it only matches
-     * a file written with that strategy.
+     * Give the strategy the file was really written with. For a file whose keys are the field names,
+     * that is {@link NamingStrategy#IDENTITY}, the strategy that never changes a key.
+     * {@link NamingStrategy#CAMEL_CASE} reads such a file too, since it keeps a name that is already
+     * camelCase as it is ({@code serverURL}, {@code useSSL}, {@code posX}), but it rewrites a name
+     * written with separators or in capitals ({@code max_players} becomes {@code maxPlayers}).
      *
      * @param config the configuration to mutate, the root of the file
      * @param model  the model class the root of the file maps to

@@ -824,10 +824,10 @@ public class NTConfig {
      * Sets the naming strategy of the files of one format, instead of the default one (see
      * {@link #setNamingStrategy(NamingStrategy)}): for instance {@link NamingStrategy#IDENTITY}, the
      * field names as they are, for camelCase JSON while YAML stays in
-     * {@link NamingStrategy#KEBAB_CASE}. Prefer {@code IDENTITY} to {@link NamingStrategy#CAMEL_CASE}
-     * when the field names are already in camelCase: {@code CAMEL_CASE} lowercases acronyms and a
-     * single trailing capital ({@code serverURL} becomes {@code serverurl}, {@code posX} becomes
-     * {@code posx}).
+     * {@link NamingStrategy#KEBAB_CASE}. {@code IDENTITY} is the strategy that never changes a key;
+     * {@link NamingStrategy#CAMEL_CASE} keeps a name that is already camelCase ({@code serverURL},
+     * {@code useSSL}), but it rewrites a name written with separators or in capitals
+     * ({@code max_players} becomes {@code maxPlayers}).
      * <p>
      * The format is given by its type, such as {@code JsonFormat.class} or {@code YamlFormat.class},
      * and applies to every format instance of that type: the JSON fancy and minimal formats, or the
