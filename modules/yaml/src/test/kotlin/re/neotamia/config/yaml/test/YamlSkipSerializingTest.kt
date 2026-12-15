@@ -3,6 +3,7 @@ package re.neotamia.config.yaml.test
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigException
 import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationManager
 import re.neotamia.config.yaml.registerYaml
@@ -14,7 +15,9 @@ import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class YamlSkipSerializingTest {
@@ -36,6 +39,14 @@ class YamlSkipSerializingTest {
 
         @SerdeSkipSerializingIf(SkipSerIf.IS_EMPTY)
         var tags: List<String> = emptyList()
+    }
+
+    /** A primitive is never `null`, so the serializer never skips it: its missing key fails. */
+    class SkippedPrimitive {
+        var name: String = "n"
+
+        @SerdeSkipSerializingIf(SkipSerIf.IS_NULL)
+        var port: Int = 25565
     }
 
     class TaggedRoot {
@@ -147,6 +158,37 @@ class YamlSkipSerializingTest {
 
         ntConfig.save(path, OptionalSections()).close()
 
+        assertTrue(reports.isEmpty(), reports.toString())
+        assertEquals(0, backups())
+    }
+
+    @Test
+    fun `a key skipped on save is read back as the value its condition implies`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("reload.yml")
+
+        ntConfig.save(path, Skippy()).close()
+
+        assertFalse(path.readText().contains("nick"), path.readText())
+        assertFalse(path.readText().contains("tags"), path.readText())
+
+        val loaded = ntConfig.load(path, Skippy::class.java)
+
+        assertNull(loaded.nick)
+        assertEquals(emptyList(), loaded.tags)
+        assertEquals("n", loaded.name)
+        assertTrue(reports.isEmpty(), reports.toString())
+        assertEquals(0, backups())
+    }
+
+    @Test
+    fun `the missing key of a value the serializer never skips still fails`() {
+        val ntConfig = newNtConfig()
+        val path = tempDir.resolve("primitive.yml")
+        Files.writeString(path, "name: x\n")
+
+        // A pending condition is never met on a primitive: its missing key is a genuinely missing one.
+        assertFailsWith<NTConfigException> { ntConfig.load(path, SkippedPrimitive::class.java) }
         assertTrue(reports.isEmpty(), reports.toString())
         assertEquals(0, backups())
     }
