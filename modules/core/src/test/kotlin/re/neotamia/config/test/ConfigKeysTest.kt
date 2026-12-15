@@ -73,6 +73,17 @@ class ConfigKeysTest {
 
         @SerdeWords("max-hp")
         var dashedWord: String = ""
+
+        @SerdeWords("")
+        var emptyWord: String = ""
+    }
+
+    /** A letter outside the basic multilingual plane: one letter, two chars. */
+    class SupplementaryWord {
+        var name: String = ""
+
+        @SerdeWords("𝔸", "server")
+        var letterWord: String = ""
     }
 
     private fun keyOf(name: String, type: Class<*>, strategy: NamingStrategy?): String =
@@ -138,5 +149,14 @@ class ConfigKeysTest {
     fun `invalid words fail like the serializer does`() {
         assertFailsWith<SerdeException> { keyOf("noWord", EmptyWords::class.java, NamingStrategy.KEBAB_CASE) }
         assertFailsWith<SerdeException> { keyOf("dashedWord", InvalidWord::class.java, NamingStrategy.KEBAB_CASE) }
+        assertFailsWith<SerdeException> { keyOf("emptyWord", InvalidWord::class.java, NamingStrategy.KEBAB_CASE) }
+    }
+
+    @Test
+    fun `a letter outside the basic multilingual plane is a letter`() {
+        // U+1D538 MATHEMATICAL DOUBLE-STRUCK CAPITAL A: `Character.isLetterOrDigit` accepts the code
+        // point but not either of its two chars, so this word is valid only because the check reads
+        // code points. It has no lower case, so it reaches the key unchanged.
+        assertEquals("𝔸-server", keyOf("letterWord", SupplementaryWord::class.java, NamingStrategy.KEBAB_CASE))
     }
 }
