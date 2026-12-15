@@ -17,8 +17,11 @@ import re.neotamia.nightconfig.core.serde.DeserializerContext
 import re.neotamia.nightconfig.core.serde.NamingStrategy
 import re.neotamia.nightconfig.core.serde.SerializerContext
 import re.neotamia.nightconfig.core.serde.TypeAdapter
+import re.neotamia.nightconfig.core.serde.annotations.SerdeComment
+import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig
 import re.neotamia.nightconfig.core.serde.annotations.SerdeKey
 import re.neotamia.nightconfig.core.serde.annotations.SerdeSkip
+import re.neotamia.nightconfig.core.serde.annotations.SerdeWords
 import re.neotamia.nightconfig.yaml.YamlFormat
 import java.lang.reflect.Type
 import java.nio.file.Files
@@ -194,6 +197,31 @@ class RenameKeysTest {
 
         @SerdeSkip
         var skippedField: String = "c"
+    }
+
+    class Worded {
+        @SerdeWords("max", "hp", "value")
+        var maxHPValue: Int = 5
+
+        @SerdeConfig(comments = [SerdeComment("a blank key follows the strategy")])
+        var serverName: String = "main"
+
+        @SerdeKey("legacyId")
+        var legacyIdentifier: String = "none"
+    }
+
+    @Test
+    fun `the words of SerdeWords and a blank SerdeConfig key are renamed`() {
+        val config = Config.inMemory()
+        config.set<Int>(listOf("maxHpValue"), 5)
+        config.set<String>(listOf("serverName"), "main")
+        config.set<String>(listOf("legacyId"), "abc")
+
+        val renamed = ConfigMigrationHelpers.renameKeys(config, Worded::class.java, NamingStrategy.CAMEL_CASE, NamingStrategy.KEBAB_CASE)
+
+        // `@SerdeWords` and a blank `@SerdeConfig` key follow the strategy; `@SerdeKey` does not.
+        assertEquals(2, renamed)
+        assertEquals(mapOf("max-hp-value" to 5, "server-name" to "main", "legacyId" to "abc"), toMap(config))
     }
 
     @Test
