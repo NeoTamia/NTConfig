@@ -86,8 +86,11 @@ public final class ConfigMigrationHelpers {
      *   <li>the keys of a {@link java.util.Map} are data, not field names: they are never renamed,
      *       but the values of a map whose value type is a model class are sections, as the
      *       serializer writes them, and have their keys renamed;</li>
-     *   <li>a field annotated with {@code @SerdeKey} or {@code @SerdeConfig} keeps its key, which no
-     *       naming strategy changes; the section it holds is still walked;</li>
+     *   <li>a field whose key an annotation fixes, {@code @SerdeKey} or a non-blank
+     *       {@code @SerdeConfig} key, keeps it, since no naming strategy changes it; the section it
+     *       holds is still walked. The key of a field with {@code @SerdeWords}, or with a blank
+     *       {@code @SerdeConfig} key, is renamed as any other: the strategy builds both keys, from
+     *       the words or from the field name;</li>
      *   <li>a field the serializer never writes, {@code transient} or {@code @SerdeSkip} (always),
      *       is ignored;</li>
      *   <li>the value of a field whose type is an interface, an abstract class, a JDK or Kotlin type,
@@ -109,11 +112,11 @@ public final class ConfigMigrationHelpers {
      * field; the migration then writes the new version under the key of the current strategy.
      *
      * <p>
-     * Give the strategy the file was really written with. For a camelCase file whose keys are the
-     * field names, that is {@link NamingStrategy#IDENTITY}, not {@link NamingStrategy#CAMEL_CASE}:
-     * {@code CAMEL_CASE} lowercases acronyms and a single trailing capital ({@code serverURL} becomes
-     * {@code serverurl}, {@code useSSL} {@code usessl}, {@code posX} {@code posx}), so it only matches
-     * a file written with that strategy.
+     * Give the strategy the file was really written with. For a file whose keys are the field names,
+     * that is {@link NamingStrategy#IDENTITY}, the strategy that never changes a key.
+     * {@link NamingStrategy#CAMEL_CASE} reads such a file too, since it keeps a name that is already
+     * camelCase as it is ({@code serverURL}, {@code useSSL}, {@code posX}), but it rewrites a name
+     * written with separators or in capitals ({@code max_players} becomes {@code maxPlayers}).
      *
      * @param config the configuration to mutate, the root of the file
      * @param model  the model class the root of the file maps to
@@ -162,8 +165,10 @@ public final class ConfigMigrationHelpers {
                 if (ConfigKeys.hasFixedKey(field)) {
                     key = ConfigKeys.keyOf(field, null);
                 } else {
-                    final String fromKey = from.transformName(field.getName());
-                    key = to.transformName(field.getName());
+                    // The key of the field under each strategy: the name of the field, or the words
+                    // of its `@SerdeWords`, joined by the strategy.
+                    final String fromKey = ConfigKeys.keyOf(field, from);
+                    key = ConfigKeys.keyOf(field, to);
                     if (!fromKey.equals(key) && moveKey(section, fromKey, key)) renamed++;
                 }
                 final Type fieldType = field.getGenericType();

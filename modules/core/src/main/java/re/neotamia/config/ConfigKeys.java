@@ -4,12 +4,15 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
+import re.neotamia.nightconfig.core.serde.SerdeException;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeKey;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeSkip;
+import re.neotamia.nightconfig.core.serde.annotations.SerdeWords;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.List;
 
 /**
  * Tells which configuration key the serializer uses for a model field. It is the single source of
@@ -21,33 +24,55 @@ public final class ConfigKeys {
     private ConfigKeys() {}
 
     /**
-     * Computes the configuration key of a field, exactly like the serializer does: a
-     * {@code @SerdeConfig} wins, and its key falls back to the raw field name when it is blank; then
-     * {@code @SerdeKey}; then the naming strategy applied to the name.
+     * Computes the configuration key of a field, exactly like the serializer does: a non-blank
+     * {@code @SerdeConfig} key wins; then {@code @SerdeKey}; then the words of {@code @SerdeWords},
+     * joined by the naming strategy; then the naming strategy applied to the field name. A blank
+     * {@code @SerdeConfig} key does not stop the lookup: the naming strategy applies to the field
+     * name, as it does for a field without any annotation.
+     * <p>
+     * The conventions belong to the strategy, so this class never splits nor joins a key itself:
+     * {@link NamingStrategy#transformName(String)} splits the acronyms of a field name
+     * ({@code maxHPValue} becomes {@code max-hp-value} in kebab-case) and
+     * {@link NamingStrategy#transformWords(List)} joins the words of {@code @SerdeWords} the way the
+     * strategy writes a key. A null strategy is {@link NamingStrategy#IDENTITY}.
      *
      * @param field          the model field
-     * @param namingStrategy the naming strategy, or null to use the field name as it is
+     * @param namingStrategy the naming strategy, or null for {@link NamingStrategy#IDENTITY}
      * @return the configuration key of the field
+     * @throws SerdeException if {@code @SerdeWords} has no word, or a word that is empty or not made
+     *                        of letters and digits, as the serializer does
      */
     public static @NotNull String keyOf(@NotNull Field field, @Nullable NamingStrategy namingStrategy) {
+        final NamingStrategy strategy = namingStrategy != null ? namingStrategy : NamingStrategy.IDENTITY;
+
         final SerdeConfig serdeConfig = field.getAnnotation(SerdeConfig.class);
-        if (serdeConfig != null) return serdeConfig.key().isBlank() ? field.getName() : serdeConfig.key();
+        if (serdeConfig != null && !serdeConfig.key().isBlank()) return serdeConfig.key();
 
         final SerdeKey serdeKey = field.getAnnotation(SerdeKey.class);
         if (serdeKey != null) return serdeKey.value();
 
-        return namingStrategy != null ? namingStrategy.transformName(field.getName()) : field.getName();
+        final SerdeWords serdeWords = field.getAnnotation(SerdeWords.class);
+        if (serdeWords != null) return strategy.transformWords(words(serdeWords, field));
+
+        return strategy.transformName(field.getName());
     }
 
     /**
-     * Returns whether the key of a field is fixed by an annotation, {@code @SerdeKey} or
-     * {@code @SerdeConfig}, and so does not depend on the naming strategy.
+     * Returns whether an annotation fixes the key of a field, so that the naming strategy does not
+     * apply to it: a non-blank {@code @SerdeConfig} key, or {@code @SerdeKey}.
+     * <p>
+     * {@code @SerdeWords} does not fix the key: the naming strategy joins its words, so the key it
+     * gives changes with the strategy, like the key of a field without any annotation. A blank
+     * {@code @SerdeConfig} key does not fix it either: such a field takes the key of its
+     * {@code @SerdeKey}, of its {@code @SerdeWords}, or of the strategy applied to its name.
      *
      * @param field the model field
      * @return true if the naming strategy does not apply to the field
      */
     public static boolean hasFixedKey(@NotNull Field field) {
-        return field.isAnnotationPresent(SerdeConfig.class) || field.isAnnotationPresent(SerdeKey.class);
+        final SerdeConfig serdeConfig = field.getAnnotation(SerdeConfig.class);
+        if (serdeConfig != null && !serdeConfig.key().isBlank()) return true;
+        return field.isAnnotationPresent(SerdeKey.class);
     }
 
     /**
@@ -104,5 +129,46 @@ public final class ConfigKeys {
             if (condition == SerdeSkip.SkipIf.ALWAYS) return true;
         }
         return false;
+    }
+
+    /**
+     * Reads and validates the words of a {@code @SerdeWords} as the serializer does: at least one
+     * word, every word non-empty and made of letters or digits. The messages are the ones of
+     * night-config, so a model that fails here fails the same way at save and at load.
+     *
+     * @param annotation the annotation of the field
+     * @param field      the annotated field, for the message
+     * @return the words of the key, in order
+     */
+    private static @NotNull List<String> words(@NotNull SerdeWords annotation, @NotNull Field field) {
+        final String[] words = annotation.value();
+        if (words.length == 0) {
+            throw new SerdeException("@SerdeWords on " + field.getDeclaringClass().getName() + "."
+                    + field.getName() + " must have at least one word");
+        }
+        for (final String word : words) {
+            if (!isLetterOrDigit(word)) {
+                throw new SerdeException("@SerdeWords on " + field.getDeclaringClass().getName() + "."
+                        + field.getName() + " has the invalid word \"" + word
+                        + "\": a word must be non-empty and contain only letters or digits");
+            }
+        }
+        return List.of(words);
+    }
+
+    /**
+     * Returns whether a word of a key is made of letters and digits only.
+     *
+     * @param word the word to check
+     * @return true if the word is not empty and every code point is a letter or a digit
+     */
+    private static boolean isLetterOrDigit(@NotNull String word) {
+        if (word.isEmpty()) return false;
+        for (int i = 0; i < word.length(); ) {
+            final int codePoint = word.codePointAt(i);
+            if (!Character.isLetterOrDigit(codePoint)) return false;
+            i += Character.charCount(codePoint);
+        }
+        return true;
     }
 }

@@ -25,8 +25,8 @@ class YamlDeclaredKeysTest {
     lateinit var tempDir: Path
 
     /**
-     * Serde keeps the raw field name for these fields: a blank `@SerdeConfig` key never falls back on
-     * `@SerdeKey` nor on the naming strategy.
+     * A blank `@SerdeConfig` key does not stop the key lookup: the naming strategy applies, so these
+     * fields are `allowed-ips` and `banned-ips` in the kebab-case of YAML.
      */
     class BlankSerdeConfigKey {
         var name: String = "n"
@@ -80,22 +80,22 @@ class YamlDeclaredKeysTest {
         if (tempDir.resolve("backups").exists()) tempDir.resolve("backups").listDirectoryEntries().size else 0
 
     @Test
-    fun `a blank key in SerdeConfig does not resolve through the naming strategy`() {
+    fun `a blank key in SerdeConfig resolves through the naming strategy`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("blank-key.yml")
-        Files.writeString(path, "name: x\nallowedIps: [a]\nbannedIps: []\nallowed-ips: [typo]\n")
+        Files.writeString(path, "name: x\nallowed-ips: [a]\nbanned-ips: []\nallowedIps: [typo]\n")
 
         ntConfig.save(path, ntConfig.load(path, BlankSerdeConfigKey::class.java)).close()
 
-        assertEquals(listOf(listOf("$.allowed-ips")), reports)
-        assertFalse(path.readText().contains("allowed-ips"), path.readText())
+        assertEquals(listOf(listOf("$.allowedIps")), reports)
+        assertFalse(path.readText().contains("allowedIps"), path.readText())
     }
 
     @Test
     fun `a blank key in SerdeConfig is known even when a skip predicate omits it`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("blank-key-skipped.yml")
-        Files.writeString(path, "name: x\nallowedIps: [a]\nbannedIps: []\n")
+        Files.writeString(path, "name: x\nallowed-ips: [a]\nbanned-ips: []\n")
 
         ntConfig.save(path, ntConfig.load(path, BlankSerdeConfigKey::class.java)).close()
 
@@ -108,7 +108,7 @@ class YamlDeclaredKeysTest {
         val ntConfig = newNtConfig()
         ntConfig.setStrictMode(true)
         val path = tempDir.resolve("blank-key-strict.yml")
-        Files.writeString(path, "name: x\nallowedIps: [a]\nbannedIps: []\n")
+        Files.writeString(path, "name: x\nallowed-ips: [a]\nbanned-ips: []\n")
 
         ntConfig.save(path, ntConfig.load(path, BlankSerdeConfigKey::class.java)).close()
 
