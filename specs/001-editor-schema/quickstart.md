@@ -8,7 +8,7 @@ is in [contracts/java-api.md](contracts/java-api.md), the files written in
 
 - JDK 21 (Gradle toolchains download it).
 - NTSchema 0.1.0 published (research R1), or a sibling checkout used through
-  `-Pntschema.local=../NTSchema`.
+  `-Pntschema.local=/absolute/path/to/NTSchema` (publication is refused while it is set).
 - For the manual check: VS Code with the YAML extension (Red Hat, yaml-language-server).
 
 ## 1. Automated suites

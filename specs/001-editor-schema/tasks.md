@@ -62,7 +62,7 @@ branch and one PR, mergeable on its own: it ends on a green gate.
 
 - [ ] T001 Create branch `feat/001-editor-schema-1` from `dev` and record the baseline: `./gradlew build`
   exits with code 0 on the untouched tree, and
-  `curl -sfI https://repo.neotamia.re/releases/re/neotamia/schema/core/NTSchema-core/0.1.0/NTSchema-core-0.1.0.pom`
+  `curl -sfI https://repo.neotamia.re/releases/re/neotamia/schema/ntschema-core/0.1.0/ntschema-core-0.1.0.pom`
   (or the Maven Central equivalent) answers 200. **Done when**: both are observed; otherwise stop, the
   phase is blocked.
 - [ ] T002 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/NtSchemaDependencyTest.kt`: build a
@@ -70,23 +70,38 @@ branch and one PR, mergeable on its own: it ends on a green gate.
   `SchemaWriter.draft07().toJson(...)`, assert the text contains `"additionalProperties": false`.
   **Expected red**: does not compile (no NTSchema on the classpath).
 - [ ] T003 Add `ntschema = "0.1.0"` to `[versions]` and
-  `ntschemaCore = { module = "re.neotamia.schema.core:NTSchema-core", version.ref = "ntschema" }` to
+  `ntschemaCore = { module = "re.neotamia.schema:ntschema-core", version.ref = "ntschema" }` to
   `[libraries]` of `gradle/libs.versions.toml`, and `api(libs.ntschemaCore)` to
   `modules/core/build.gradle.kts`, with a comment pointing at research R2. **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.schema.NtSchemaDependencyTest' :modules:core:checkNoKotlinRuntime`.
   **Commit (T002, T003)**: `build(deps): depend on NTSchema core`.
-- [ ] T004 Add the opt-in composite build to `settings.gradle.kts`: when the Gradle property
-  `ntschema.local` is set, `includeBuild(<that path>)` with a dependency substitution of
-  `re.neotamia.schema.core:NTSchema-core` by the project `:modules:core` of the included build; nothing
-  otherwise (R1). **Done when**: `./gradlew :modules:core:dependencies --configuration runtimeClasspath`
-  lists `re.neotamia.schema.core:NTSchema-core:0.1.0`, and with
-  `-Pntschema.local=../NTSchema` (a sibling checkout) lists it substituted by a project, and
-  `./gradlew -Pntschema.local=../NTSchema :modules:core:test --tests 're.neotamia.config.schema.NtSchemaDependencyTest'`
-  passes. **Commit**: `build: allow a local NTSchema checkout through -Pntschema.local`.
+- [ ] TA01 Observe the red of the publication guard (R1). Build logic has no test source set (`buildSrc` has
+  none, and the existing guards `checkNoKotlinRuntime` and the root publish guard are checked by commands),
+  so the check is a command, and its output goes in the PR description. With
+  `NTSCHEMA=/absolute/path/to/NTSchema` (a checkout of NTSchema `main`, not a path relative to the
+  worktree): `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:publishToMavenLocal --dry-run` exits with
+  code 0. **Expected red**: it exits 0 (nothing refuses the publication; the property is not read yet).
+- [ ] T004 Add the opt-in composite build to `settings.gradle.kts`: when `ntschema.local` is set,
+  `includeBuild(<that path>)` with
+  `dependencySubstitution { substitute(module("re.neotamia.schema:ntschema-core")).using(project(":modules:core")) }`;
+  nothing otherwise. In the root `build.gradle.kts`, beside the existing publish guard, a
+  `gradle.taskGraph.whenReady` check fails the build, with a message naming `ntschema.local`, when the
+  property is set and the graph holds an `AbstractPublishToMaven` task. **Done when**, with `$NTSCHEMA` as
+  in TA01: `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:publishToMavenLocal --dry-run` exits non-zero
+  with that message; `./gradlew :modules:core:publishToMavenLocal --dry-run` exits 0;
+  `./gradlew :modules:core:dependencies --configuration runtimeClasspath` lists
+  `re.neotamia.schema:ntschema-core:0.1.0`, and with `-Pntschema.local=$NTSCHEMA` lists it substituted by a
+  project of the included build;
+  `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:test --tests 're.neotamia.config.schema.NtSchemaDependencyTest'`
+  passes. **Commit (TA01, T004)**: `build: allow a local NTSchema checkout through -Pntschema.local, never published`.
 - [ ] T005 [P] Document the dependency: `AGENTS.md` (Technical Context: NTSchema core is an `api`
-  dependency of `core`, pinned in the catalog; `-Pntschema.local` for co-development, never in CI) and
-  `CONTRIBUTING.md` (how to work on NTConfig and NTSchema together). **Done when**:
-  `grep -n "ntschema.local" AGENTS.md CONTRIBUTING.md` shows both. **Commit**:
+  dependency of `core`, pinned in the catalog; `-Pntschema.local=<absolute path>` for co-development,
+  never in CI, publication refused while it is set), `CONTRIBUTING.md` (how to work on NTConfig and
+  NTSchema together), and `docs/roadmap.md` (the sentence "NTConfig does not depend on NTSchema yet" of
+  "Contract changes announced to NTConfig" becomes "NTConfig depends on NTSchema 0.1.0 since phase 1 of
+  B", the rest of the paragraph unchanged). **Done when**:
+  `grep -n "ntschema.local" AGENTS.md CONTRIBUTING.md` shows both and
+  `grep -c "does not depend on NTSchema yet" docs/roadmap.md` prints `0`. **Commit**:
   `docs: explain the NTSchema dependency and its local override`.
 - [ ] T006 Gate of phase 1 (see Conventions).
 

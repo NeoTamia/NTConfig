@@ -4,7 +4,8 @@ Public API added to `ntconfig-core` (and the registration overload the format mo
 signatures are normative (names, types, nullability); the bodies and every package-private class are
 not. Conventions of NTConfig hold: `@NotNull` unless `@Nullable`, unmodifiable returned collections,
 Javadoc on every public member. The NTSchema types (`SchemaDocument`, `Dialect`, `Path`) are the ones of
-[NTSchema 001 java-api](../../../../NTSchema/specs/001-schema-model-validation/contracts/java-api.md);
+[NTSchema 001 java-api](https://github.com/NeoTamia/NTSchema/blob/main/specs/001-schema-model-validation/contracts/java-api.md)
+(a relative link would only work with NTSchema checked out next to NTConfig);
 nothing of them is redefined. Decisions: [research.md](../research.md).
 
 ## `re.neotamia.config.NTConfig` (additions)

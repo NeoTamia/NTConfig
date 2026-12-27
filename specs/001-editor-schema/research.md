@@ -13,10 +13,14 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
 
 - **Decision**: NTConfig depends on a **published NTSchema 0.x release**, pinned in
   `gradle/libs.versions.toml` (`ntschema = "0.1.0"`, library `ntschemaCore` =
-  `re.neotamia.schema.core:NTSchema-core`). For co-development, `settings.gradle.kts` adds an **opt-in
-  composite build**: only when the Gradle property `ntschema.local` is set (for example
-  `-Pntschema.local=../NTSchema`), the build includes that directory and substitutes the module by its
-  `:modules:core` project. CI never sets the property.
+  `re.neotamia.schema:ntschema-core`: the `group` is overridden in `NTSchema/modules/core/build.gradle.kts`
+  and the artifact id is the lowercased `mavenArtifactId`, as the NTSchema README states). For
+  co-development, `settings.gradle.kts` adds an **opt-in composite build**: only when the Gradle property
+  `ntschema.local` is set to the absolute path of an NTSchema checkout, the build includes that directory
+  and substitutes `module("re.neotamia.schema:ntschema-core")` by its `:modules:core` project. CI never
+  sets the property. While it is set, **every `publish*` task fails**: the POM would name
+  `ntschema-core:0.1.0` while the classes were compiled against another NTSchema (its working tree), so
+  nothing built that way may leave the machine.
 - **Rationale**:
   - CI of NTConfig resolves `repo.neotamia.re` and Maven Central already; a pinned release needs no
     workflow change, and the build stays reproducible.
@@ -33,9 +37,12 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
   (the gitflow of NTConfig and of the fork) or change the trigger, then release 0.1.0. Phase 1 of
   [tasks.md](tasks.md) starts once that release is published.
 - **Snapshots**: NTConfig passes `publish: tag || workflow_dispatch` to the shared workflow, so a push to
-  its `dev` publishes nothing. NTSchema passes no `publish` input; whether it publishes a snapshot on
-  every push to `main` depends on the default of `jvm-build-and-publish.yml` in `NeoTamia/actions`, not
-  checked here. A snapshot may serve during development only; the catalog always pins a release.
+  its `dev` publishes nothing. NTSchema passes no `publish` input, only `release:` (false outside a tag,
+  which means a snapshot when the shared workflow publishes); whether it publishes on every push to
+  `main` depends on the default of `jvm-build-and-publish.yml` in `NeoTamia/actions`, not checked here.
+  On 2026-12-28, `repo.neotamia.re` answers 404 for `re/neotamia/schema/ntschema-core/maven-metadata.xml`
+  in both `releases` and `snapshots`: nothing of NTSchema is published yet. A snapshot may serve during
+  development only; the catalog always pins a release.
 - **Alternatives considered**: composite build only (CI cannot see a sibling checkout, NTConfig cannot
   be published); snapshot only (not reproducible, a release cannot depend on it); JitPack pinned on a
   commit (other coordinates to migrate later, one more repository for consumers, toolchain builds on

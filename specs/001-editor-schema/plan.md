@@ -23,7 +23,7 @@ NTConfig gets NTSchema as a pinned 0.x release, with an opt-in composite build f
 suites.
 
 **Primary Dependencies**: night-config fork `re.neotamia.night-config` 3.12.0 (existing); **NTSchema core**
-`re.neotamia.schema.core:NTSchema-core` 0.1.0, new, `api` of `modules/core`, no runtime dependency of its
+`re.neotamia.schema:ntschema-core` 0.1.0, new, `api` of `modules/core`, no runtime dependency of its
 own (R1, R2). Test only: nothing new (JUnit Platform, Kotlin test, already there).
 
 **Storage**: files. The configuration files (existing atomic write) and the schema files written on demand
@@ -90,7 +90,7 @@ specs/001-editor-schema/
 
 ```text
 gradle/libs.versions.toml                     # + ntschema version, ntschemaCore library
-settings.gradle.kts                           # + opt-in includeBuild when -Pntschema.local is set
+settings.gradle.kts                           # + opt-in includeBuild when -Pntschema.local is set (publish* then fails)
 modules/core/build.gradle.kts                 # + api(libs.ntschemaCore)
 modules/core/src/main/java/re/neotamia/config/
 ├── NTConfig.java                             # + generateSchema, setSchemaReference, registerFormat(style)
