@@ -1,0 +1,330 @@
+# Research: Configuration schema for the editor, per version
+
+Decisions taken while planning [spec.md](spec.md). Each entry gives the decision, why, and the
+alternatives rejected. R1 is the decision of the user; the others are settled here.
+
+Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-editor-schema` and
+`002-config-validation`, NTSchema `main` (`specs/001-schema-model-validation`,
+`specs/002-json-schema-coverage`, `modules/core`), the NTConfig code of `dev` and the night-config fork
+`dev` (`ObjectSerializerBuilder`, `StandardSerializers`, `StandardDeserializers`, `TypeAdapter`,
+`ConfigWriter`, `TomlWriter`, `YamlWriter`, the parsers).
+
+## R1. How NTConfig gets NTSchema (decision of the user)
+
+- **Decision**: NTConfig depends on a **published NTSchema 0.x release**, pinned in
+  `gradle/libs.versions.toml` (`ntschema = "0.1.0"`, library `ntschemaCore` =
+  `re.neotamia.schema.core:NTSchema-core`). For co-development, `settings.gradle.kts` adds an **opt-in
+  composite build**: only when the Gradle property `ntschema.local` is set (for example
+  `-Pntschema.local=../NTSchema`), the build includes that directory and substitutes the module by its
+  `:modules:core` project. CI never sets the property.
+- **Rationale**:
+  - CI of NTConfig resolves `repo.neotamia.re` and Maven Central already; a pinned release needs no
+    workflow change, and the build stays reproducible.
+  - NTConfig is published itself: its POM must name an artifact a consumer can resolve. A composite
+    build or a local path cannot be published.
+  - Minecraft consumers: NTSchema core has no runtime dependency (checked by its
+    `verifyNoRuntimeDependencies`), its packages (`re.neotamia.schema.*`) share nothing with NTConfig
+    (`re.neotamia.config.*`), and its JAR carries `Automatic-Module-Name: re.neotamia.schema`. It is one
+    more plain JAR to shade or to declare, with no Kotlin and nothing transitive.
+  - The opt-in override keeps the NTSchema contract changes (`UnionSchema`, `VerdictSchema`) testable
+    before they are released.
+- **Prerequisite outside NTConfig**: NTSchema has no tag and its `release-please.yml` runs on a push to
+  `dev`, a branch NTSchema does not have, so release-please never ran. NTSchema must either create `dev`
+  (the gitflow of NTConfig and of the fork) or change the trigger, then release 0.1.0. Phase 1 of
+  [tasks.md](tasks.md) starts once that release is published.
+- **Snapshots**: NTConfig passes `publish: tag || workflow_dispatch` to the shared workflow, so a push to
+  its `dev` publishes nothing. NTSchema passes no `publish` input; whether it publishes a snapshot on
+  every push to `main` depends on the default of `jvm-build-and-publish.yml` in `NeoTamia/actions`, not
+  checked here. A snapshot may serve during development only; the catalog always pins a release.
+- **Alternatives considered**: composite build only (CI cannot see a sibling checkout, NTConfig cannot
+  be published); snapshot only (not reproducible, a release cannot depend on it); JitPack pinned on a
+  commit (other coordinates to migrate later, one more repository for consumers, toolchain builds on
+  JitPack are fragile); copying the NTSchema sources (forbidden: the constitution says NTConfig MUST NOT
+  redefine the model, and two JARs would hold the same packages).
+
+## R2. Where the NTSchema dependency goes
+
+- **Decision**: `api(libs.ntschemaCore)` in `modules/core`. The format modules get it through `core`.
+- **Rationale**: the public API of B returns NTSchema types (`SchemaDocument`, `Dialect`, `Path`), so it
+  is `api`, not `implementation`. Spec C makes validation always active on every load, with the report in
+  the NTSchema format: `core` needs NTSchema anyway, and a separate module now would be split again by C.
+  The constitution (IV) asks for optional modules for optional integrations (Gson, Jackson, Kotlin);
+  the schema model is not optional once C lands.
+- **Alternatives considered**: a `modules/schema` module (rejected above); `compileOnly` (the schema is
+  produced at runtime by the consumer, the classes must be there).
+
+## R3. Inputs of the generation: model, default instance, format
+
+- **Decision**: a schema is generated from a model class, its default instance and a **format**. The
+  format gives the naming strategy (`NTConfig.getNamingStrategy(format)`) and the serde context
+  (`getSerdeContext(format)`) the save uses. Without a default instance, NTConfig builds one through the
+  public no-argument constructor, with the rule `load(Path, Class)` already applies.
+- **Rationale**: NTConfig has one naming strategy per format (`setNamingStrategy(Class, NamingStrategy)`)
+  and the serializer picks the written form per format (`format.supportsType`). The keys and the values
+  written depend on the format, so the schema does too.
+- **Alternatives considered**: a format-agnostic schema with the default naming strategy (wrong keys as
+  soon as a format has its own strategy).
+
+## R4. Two sources: the declared types and the rendered default instance
+
+- **Decision**: the shape of each key comes from the declared Java type (reflection on the fields, with
+  the generic arguments resolved through the owner type). The **key names, the default values and the
+  comments come from the tree NTConfig renders for the default instance** (the same `renderModel` as the
+  save, header included). Where an occurrence has no rendered value (items of an empty list, values of a
+  map, a field skipped at serialization by a condition, a null default), the keys come from
+  `ConfigKeys.keyOf`, the comments from `@SerdeComment` / `@SerdeConfig(comments)`, and the defaults from
+  a rendered fresh instance of the class when it has a public no-argument constructor, none otherwise.
+  Every generation ends with an **invariant check**: every key path of the rendered default tree is
+  described by the schema (FR-008). A violation is a bug of NTConfig: generation throws
+  `NTConfigException` with the path, instead of writing a schema that disagrees with the file.
+- **Rationale**: constitution I requires the key names and the default values to be obtained by
+  serializing the default instance, never recomputed. `ConfigKeys` is already the documented single
+  source for the keys of fields (version key, unknown-key detection, renames), so the fallback agrees
+  with the serializer; the invariant proves it on every model, not only on the test models.
+- **Alternatives considered**: reflection only (recomputes defaults, forbidden); rendered tree only
+  (loses the types, the enumerations and the bounds, and knows nothing about empty lists).
+
+## R5. Nested sections: inlined per occurrence, definitions for recursive classes only
+
+- **Decision**: a model class reached through a field is **inlined** at each occurrence, with the
+  defaults of that occurrence. A class that reaches itself (directly or through other classes) becomes a
+  definition, named after its simple name (collisions get a numeric suffix in discovery order), and every
+  occurrence is a `RefSchema` carrying the description and the default of that occurrence.
+- **Rationale**: FR-007 asks for the defaults actually written. With one definition per class, the keys
+  inside the definition could only carry the defaults of one instance, while two fields of the same class
+  may have different defaults. NTSchema writes the metadata of a reference correctly in both dialects
+  (`allOf: [{"$ref": ...}]` plus neighbours in draft-07). Recursion still terminates (edge case), since a
+  class on the descent stack is referenced.
+- **Alternatives considered**: a definition per class (smaller file, wrong nested defaults); inlining
+  everything with a depth limit (never terminates exactly, arbitrary cut).
+
+## R6. Mapping of the Java types
+
+The full table is in [data-model.md](data-model.md#type-mapping). Choices that needed research:
+
+- **Arbitrary-precision numbers**: the fork writes `BigInteger` and `BigDecimal` with `toString()` (text)
+  and reads either a number or a text (`new BigInteger(value.toString())`). The schema accepts both:
+  `any().anyOf(integer, string with pattern)` (resp. number / decimal pattern), default as written (a
+  text). When `UnionSchema` is released (planned), the same rule can be written as a union; see R12.
+- **Dates and times**: the fork writes every `Temporal` with `toString()` and reads `LocalDate`,
+  `LocalTime`, `LocalDateTime` and `Instant` from text. `LocalDate` is `DATE`, `LocalTime` is
+  `LOCAL_TIME`, `LocalDateTime` is `LOCAL_DATE_TIME`, `Instant` is `DATE_TIME` (`Instant.toString()`
+  always writes the seconds). The NTSchema local patterns accept the missing seconds of `toString()`
+  (NTSchema 001-R7). `OffsetDateTime`, `OffsetTime`, `ZonedDateTime` and the other temporals are plain
+  texts with no format: their `toString()` omits zero seconds (refused by RFC 3339) or adds a zone id.
+- **Paths and addresses**: `Path` and `File` are texts with no format (no JSON Schema format matches a
+  file path); `URI` and `URL` are texts with the `URI` format; `UUID` uses the `UUID` format.
+- **`char`**: described by its written form (the fork turns it into an integer when the format does not
+  support it): a one-character text, or an integer in `[0, 65535]`.
+- **Sets** are `set(...)` (`uniqueItems`), lists, arrays and other iterables are `list(...)`.
+- **Dictionaries**: `Map` with `String` keys is `map(values)`; other key types are permissive (R11): the
+  serializer refuses them at save.
+
+## R7. Bounds of the numeric types, and the seam for spec C
+
+- **Decision**: `byte`, `short`, `int`, `long` and their wrappers get `minimum`/`maximum` of their Java
+  type; `float` gets `[-Float.MAX_VALUE, Float.MAX_VALUE]`; `double`, `BigInteger` and `BigDecimal` are
+  unbounded. The generation runs per field through an internal, ordered list of **field contributors**
+  that refine the builder of the field; B ships one, the type capacity. Spec C adds the declared
+  constraints as a second contributor that **intersects** with what is there (C FR-031, FR-033), from the
+  same declaration that it checks at load.
+- **Rationale**: FR-011 and the settled roadmap choice ("each numeric field is bounded by the capacity of
+  its Java type, in the schema as at validation"). The contributor seam keeps C from editing the type
+  mapping.
+- **Alternatives considered**: C post-processing the finished `SchemaDocument` (the model is immutable:
+  it would rebuild every shape, and would need to walk it, see R12).
+
+## R8. Which fields accept the absence of a value
+
+- **Decision**: a primitive field never accepts `null`. A field of a reference type accepts it when its
+  default value is `null`, or when the field or its type use carries a runtime-retained annotation whose
+  simple name is `Nullable` (JSpecify, Jakarta, `javax.annotation`...). Every other field is not
+  nullable. The rule lives in one place, so that spec C reports `missing-value` for exactly the fields the
+  schema refuses `null` for.
+- **Rationale**: FR-004 and US1 scenario 5. The `@Nullable` of `org.jetbrains.annotations` (used by the
+  Java sources of NTConfig, and emitted by the Kotlin compiler) has class retention and is invisible at
+  runtime; reading the Kotlin metadata would need `kotlinx-metadata-jvm`, a runtime dependency
+  (constitution III and IV). The documentation tells Kotlin and Java developers to use JSpecify
+  `@Nullable` (runtime retention) or a null default.
+- **Alternatives considered**: every reference field nullable (an empty `port:` on an `Integer` would not
+  be underlined); a dedicated NTConfig annotation (duplicates the standard ones).
+
+## R9. Comments to descriptions
+
+- **Decision**: the comment of a key is the one of the rendered tree (it includes `@SerdeComment` and
+  `@SerdeConfig(comments)`, one line per annotation), or the annotations when there is no rendered value
+  (R4). It is written as `description` (the text, line breaks kept) and as `markdownDescription` (the
+  CommonMark punctuation escaped, each line break turned into a hard line break `\` + LF).
+- **Rationale**: FR-006 and US1 scenario 6: yaml-language-server and VS Code show `markdownDescription`
+  on hover, where a plain line break folds into a space and a `*` would start an emphasis.
+- **Alternatives considered**: `description` only (the lines fold on hover).
+
+## R10. Fields converted by a type adapter
+
+- **Decision**: when `NTConfig.hasTypeAdapter(type)` is true, the field is described by the **written
+  form of its rendered default**: a text, an integer, a number, a boolean, a list of any value, or an open
+  object. With no rendered value, or another form, it is permissive (`any`) and a warning is produced
+  (R11). An adapter never gets the bounds of the Java type.
+- **Rationale**: US1 scenario 8 ("the form written in the file, or permissively, never the Java form").
+  `TypeAdapter<J, C>` erases `C` at runtime, so the written value is the only reliable source.
+- **Alternatives considered**: reading the generic `C` of the adapter class (lost with lambdas and
+  generic adapters).
+
+## R11. Permissive descriptions and the warnings of the generation
+
+- **Decision**: an unresolved type variable or wildcard, `Object`, an interface or abstract class, a map
+  with non-text keys, an adapter of unknown form, and a `Saveable` root (R21) are described permissively
+  (`any`, or the written form). Each one produces a `SchemaWarning` (JSONPath of the key, Java type,
+  reason code, message) in the result of the generation. `GeneratedSchema.writeTo` also logs them once,
+  at warning level, through `System.Logger` (`re.neotamia.config.schema`).
+- **Rationale**: FR-009 ("warn the developer at generation time, with the path"). The generation is an
+  explicit developer action with no configuration file, while `NTConfigWarning` describes an operation on
+  a file (`file` is mandatory). A test can assert that `warnings()` is empty.
+- **Alternatives considered**: a new `NTConfigWarning.Kind` (no file to give); throwing (a permissive
+  field is legitimate, the spec asks for a warning).
+
+## R12. The sealed `Schema` hierarchy: a contained change
+
+- **Decision**:
+  - The generator only **builds** shapes through `Schemas` and the builders; it never inspects a finished
+    shape.
+  - The only code that reads a finished shape is one internal walker, `SchemaShapes`, with **one
+    exhaustive `switch`** over `Schema` (no `default` branch, so the compiler names this file and no
+    other when a permit is added). It descends into `logic()` of every shape (an `any()` with `anyOf` is
+    not "any value", R6). The key-superset invariant (R4) and the tests use it.
+  - NTConfig never reads the text of `format()` (no report is produced by B; C reads `anomalies()`,
+    `alternatives()`, `selection()`, `keyword()`).
+- **Impact of the planned shapes**: `UnionSchema` and `VerdictSchema` add two branches to
+  `SchemaShapes` (a union walks its members, a verdict has no keys). The generator keeps compiling; it may
+  later write the arbitrary-precision numbers as a union (R6), a change limited to one mapping entry.
+- **Alternatives considered**: a `default` branch (hides a new shape, so the invariant would silently
+  skip its keys); a visitor in NTConfig (still one exhaustive dispatch, more code).
+
+## R13. Dialect
+
+- **Decision**: the model is dialect-independent; the dialect is chosen when the schema is written
+  (`GeneratedSchema.toJson(Dialect)`, `writeTo(..., Dialect)`), draft-07 by default
+  (`Dialect.defaultDialect()`). The generated models use no construct a dialect refuses, so
+  `DialectException` is not expected; a test writes every test model in both dialects.
+- **Rationale**: FR-010 and the settled roadmap choice (VS Code's JSON service and 2020-12).
+
+## R14. The schema reference: one style per format, declared by the format modules
+
+- **Decision**: `core` keeps, per format class, a `SchemaReferenceStyle`: a header comment line with a
+  prefix (YAML), a root key (JSON), or none (TOML, HOCON, any format registered without a style). The
+  format modules declare it when they register their format (`YamlModule.register`, `JsonModule.register`,
+  `TomlModule.register`), through a new `NTConfig.registerFormat(ConfigFormat, SchemaReferenceStyle,
+  String...)` overload. The schema of a root-key format allows that key at the root (FR-026).
+- **Rationale**: `core` has no dependency on the format modules (constitution: plain Java core, formats in
+  their own modules), and the style is a property of the format.
+- **Alternatives considered**: `instanceof` checks on the format classes in `core` (needs the format
+  libraries at compile time); a style chosen by the developer (one more setting that can only be wrong).
+
+## R15. YAML: the first comment line
+
+- **Decision**: the reference is the header line `yaml-language-server: $schema=<reference>`, which the
+  YAML writer prints as `# yaml-language-server: $schema=<reference>` on the first line, above the
+  declared header and the blank line that ends the header (`ConfigWriter.processHeaderComment`). On save,
+  NTConfig removes every reference line from the header it is about to write (the header of the file wins
+  over `@ConfigHeader`, `UserComments.copyTopLevel`) and from the comment of the first top-level key (a
+  file whose blank line after the header was removed by hand reads the reference as that comment), then
+  puts the current one first. When the model has no reference, the header of the file is left as it is
+  (a reference written by hand survives).
+- **Rationale**: FR-022, FR-027, US2 scenario 2, SC-004 (one reference line after 10 cycles).
+
+## R16. JSON: the root `$schema` key
+
+- **Decision**: the reference is the root key `$schema`, written first. In a root-key format, the root
+  `$schema` key is reserved: on load it is neither passed to the model (nor to a `Saveable`) nor reported
+  as unknown; on save it is replaced when the model has a reference, and kept as the file has it when the
+  model has none. A model whose root key would be `$schema` is refused when a reference or a schema is
+  set up for it.
+- **Rationale**: FR-026, US3 scenarios 1 and 2. The key is the only reference channel JSON has (no
+  comments), and a hand-written one must not be dropped silently (constitution II).
+
+## R17. TOML: no directive written in this delivery
+
+- **Decision**: nothing is written for TOML. The documentation explains the association in the editor
+  settings (Even Better TOML / Taplo `schema.associations`, or a `.taplo.toml` rule).
+- **Rationale**: the directive exists (`#:schema <reference>` on the first line, recognized by Taplo and
+  Tombi), but the TOML writer of the fork always writes `# ` before a header line (`TomlWriter.writeComment`),
+  which gives `# :schema`; only the YAML writer prints a line that starts with `#` verbatim. The reader
+  also strips the space after `#`, so a `#:schema` written by hand comes back as `# :schema` after a save.
+  Writing the directive needs a change of the fork, which goes through a spec of the night-config
+  repository (constitution). US3 scenario 3 allows writing nothing; the gap is an open point of
+  [plan.md](plan.md).
+- **Alternatives considered**: rewriting the bytes after the atomic save (a second write, breaks
+  `REPLACE_ATOMIC`); wrapping the TOML format (the per-format naming strategy is keyed by the format
+  class `TomlFormat`).
+
+## R18. Enabling the reference: per model, at runtime
+
+- **Decision**: `NTConfig.setSchemaReference(Class<?>, SchemaReference)` (null to disable),
+  `getSchemaReference(Class<?>)`. A `SchemaReference` holds a **location** (a relative path with `/`
+  separators, resolved by the editor against the file, or an absolute URI) and a **base name**. The schema
+  file name is `<base>-v<version>.schema.json`, or `<base>.schema.json` for a model with no version; the
+  reference is the location and the file name joined by exactly one `/`. When the location is an absolute
+  URI, the generated document gets that reference as its `$id`.
+- **Rationale**: FR-021, FR-024, US2 scenarios 4 and 5. Registration follows `registerMigrationSteps`
+  (per model class, on the instance); the location often depends on where the plugin is deployed, which
+  an annotation would freeze in the model.
+- **Alternatives considered**: an annotation on the model class (location hard-coded at compile time);
+  one global location (several models in one project need several base names).
+- **Limitation**: one reference per model class. A model saved in two formats whose naming strategies
+  differ needs two schemas; the developer then uses two NTConfig instances or two base names. Documented.
+
+## R19. Version of the reference
+
+- **Decision**: the version is read from the object being saved (`VersionUtils.extractVersion`), so a file
+  loaded without migration and saved keeps the reference of its version, and a migrated one gets the new
+  version (FR-023). A model with no version field (a `Saveable` among others) gets the unversioned name.
+- **Rationale**: the spec assumption "NTConfig does not read the schema reference back: the version is
+  taken from the content". A version absent from the file is handled as today, and the reference follows
+  the value the object holds.
+
+## R20. Schemas of earlier versions
+
+- **Decision**: NTConfig only writes the schema of the model it is given. The developer writes it at each
+  release (`generateSchema(...).writeTo(directory, reference, dialect)`, from a test or a `JavaExec`
+  task) and publishes the files; earlier files are kept, never rebuilt from the migrations (FR-025).
+- **Rationale**: the shared out of scope of the roadmap (no rebuilding from the migrations, no Gradle
+  plugin).
+
+## R21. `Saveable` models
+
+- **Decision**: a `Saveable` or `SaveableCommented` root has no fields to read: its schema is inferred
+  from the rendered default tree (texts, integers with no bound, numbers, booleans, lists described by
+  their first item, closed sections), with one `SchemaWarning` at the root.
+- **Rationale**: the save of a `Saveable` already removes the keys it does not render (unknown keys), so
+  closed sections match the runtime.
+
+## R22. How the editor behaviour is verified
+
+- **Decision**: three levels. (1) Golden files of the schema of the example model in draft-07 and 2020-12.
+  (2) The NTSchema `Validator` run on YAML fixtures read by night-config, as a proxy of the editor: a key
+  typo is `unknown-key`, `3000000000` in an `int` is out of bounds, an empty primitive is
+  `missing-value`, an enumeration accepts only its values, a saved default file is valid (NTSchema checks
+  its validator against the JSON-Schema-Test-Suite, so its verdict is the one of a conforming editor).
+  (3) A manual check in VS Code, in [quickstart.md](quickstart.md), for SC-001 (hover, completion).
+- **Rationale**: SC-001 needs an editor; the automated part covers what can be.
+
+## R23. Code layout
+
+- **Decision**: the public types are in a new package `re.neotamia.config.schema` (`GeneratedSchema`,
+  `SchemaReference`, `SchemaReferenceStyle`, `SchemaWarning`). The implementation is package-private in
+  `re.neotamia.config`, next to `UnknownKeyDetector` and `UserComments`, because it needs the private
+  conversion of `NTConfig` (naming strategy and serde context of the format). Tests in Kotlin
+  (`src/test/kotlin`), the generation in `modules/core`, the reference per format in the format modules.
+- **Rationale**: the existing convention of the module (helpers package-private beside `NTConfig`);
+  no package shared between JARs.
+
+## R24. What spec C finds ready, and a contradiction to settle there
+
+- **Ready**: the `SchemaDocument` B generates is the one C validates against (same keys, closed sections,
+  type capacity, nullability rule R8, root `$schema` allowed in JSON); the contributor seam (R7) for the
+  declared constraints; the walker (R12); the generation is a pure function of (model, defaults, format),
+  so C can cache it per model and format for its 50 ms budget (C SC-005).
+- **Contradiction**: C FR-013 reports "number expected, text found" (`ntconfig:text-as-number`) for a text
+  converted to an arbitrary-precision number, but NTConfig itself writes `BigInteger` and `BigDecimal` as
+  text (R6), so every saved file would warn. C must settle it (accept the written form, or change what is
+  written); B accepts both forms. Recorded as an open point of [plan.md](plan.md).

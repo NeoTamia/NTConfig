@@ -1,0 +1,173 @@
+# Implementation Plan: Configuration schema for the editor, per version
+
+**Branch**: `plan/001-editor-schema` (plan only; each phase of [tasks.md](tasks.md) is one branch and one
+PR from `dev`) | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md)
+
+**Input**: Feature specification from `specs/001-editor-schema/spec.md`
+
+## Summary
+
+From a configuration model, its default instance and a format, NTConfig builds an NTSchema
+`SchemaDocument`: the shapes come from the declared Java types, the key names, defaults and comments from
+the tree the save renders for the default instance, and an invariant checks on every generation that the
+schema describes every saved key. The document is written in draft-07 (default) or 2020-12 by the NTSchema
+writer, under a file name that carries the version of the model. On save, a model with a
+`SchemaReference` gets a reference to the schema of the version of its content: the first header line in
+YAML, the root `$schema` key in JSON, nothing in TOML for now (the fork cannot write the directive).
+NTConfig gets NTSchema as a pinned 0.x release, with an opt-in composite build for co-development
+(decision of the user, [research.md](research.md) R1).
+
+## Technical Context
+
+**Language/Version**: Java 21 (Gradle toolchains); tests in Kotlin (`src/test/kotlin`), as the existing
+suites.
+
+**Primary Dependencies**: night-config fork `re.neotamia.night-config` 3.12.0 (existing); **NTSchema core**
+`re.neotamia.schema.core:NTSchema-core` 0.1.0, new, `api` of `modules/core`, no runtime dependency of its
+own (R1, R2). Test only: nothing new (JUnit Platform, Kotlin test, already there).
+
+**Storage**: files. The configuration files (existing atomic write) and the schema files written on demand
+(`GeneratedSchema.writeTo`).
+
+**Testing**: JUnit Platform. Unit tests of the mapping in `modules/core`; reference tests in
+`modules/yaml` and `modules/json` (the styles are registered there); golden files for the example model;
+the NTSchema `Validator` as a proxy of the editor (R22); a manual VS Code check
+([quickstart.md](quickstart.md)).
+
+**Target Platform**: any JVM 21: Minecraft servers (Paper, NeoForge, Fabric) and plain Java applications.
+No Kotlin at runtime.
+
+**Project Type**: library (multi-module Gradle: `core`, `json`, `toml`, `yaml`, plus the unpublished root
+demo).
+
+**Performance Goals**: no budget in spec B (generation is a developer action and does not run on save).
+Spec C will generate on every load: the generation is a pure function of (model, defaults, format) so C
+can cache it (R24).
+
+**Constraints**: no Kotlin stdlib in a POM (`checkNoKotlinRuntime`); no package shared between JARs; no
+exhaustive `switch` over the NTSchema `Schema` outside one walker (R12); never read the text of
+`format()`; the save keeps its existing order (render, unknown keys, strict check, backup, report, write).
+
+**Scale/Scope**: about 12 production classes in `modules/core`, 1 line each in the YAML and JSON modules,
+the root demo, the user documentation (`docs/configuration.md`, `README.md`).
+
+## Constitution Check
+
+*GATE: checked before Phase 0, checked again after Phase 1 (below).*
+
+| Principle | Check | Status |
+|---|---|---|
+| I. The model is the only source of truth | Shapes from the declared types; keys, defaults and comments from the rendered default instance; reflection fallback only through `ConfigKeys` and the serde annotations; invariant on every generation (R4) | pass |
+| II. No data loss, no silent behaviour | The reference never removes a key or a comment: only reference lines are replaced; a `$schema` written by hand is kept when the model has no reference (R15, R16); permissive keys produce warnings (R11); the save order and the unknown-key reporting are unchanged | pass |
+| III. Java first, Kotlin optional | All API in Java in `core`; no Kotlin extension needed; NTSchema core is Java; packages `re.neotamia.config.schema` and `re.neotamia.schema` are distinct | pass |
+| IV. Minimal and optional dependencies | One dependency, in the catalog, justified (R1, R2): the schema model and the report format of the roadmap contract; no transitive dependency; no fat JAR | pass |
+| V. Tests first | Every task of [tasks.md](tasks.md) starts with a failing test and ends with a "Done when" command; `./gradlew build` closes each phase | pass |
+| Technical constraints | Spotless, LF, `final`, Javadoc on the public API, typed project accessors, night-config consumed through the fork with no change (the TOML directive needs one: deferred, R17) | pass |
+| Development flow | Branches from `dev`, conventional commits, documents in English, NTSchema owns the model and the report format | pass |
+
+No violation: Complexity Tracking stays empty.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/001-editor-schema/
+├── spec.md
+├── plan.md              # this file
+├── research.md          # R1 to R24
+├── data-model.md        # entities, type mapping, rules
+├── quickstart.md        # validation guide
+├── contracts/
+│   ├── java-api.md          # public Java API
+│   └── schema-reference.md  # file names and references written per format
+├── checklists/requirements.md
+└── tasks.md             # /speckit-tasks
+```
+
+### Source Code (repository root)
+
+```text
+gradle/libs.versions.toml                     # + ntschema version, ntschemaCore library
+settings.gradle.kts                           # + opt-in includeBuild when -Pntschema.local is set
+modules/core/build.gradle.kts                 # + api(libs.ntschemaCore)
+modules/core/src/main/java/re/neotamia/config/
+├── NTConfig.java                             # + generateSchema, setSchemaReference, registerFormat(style)
+├── SchemaGenerator.java                      # descent over the model, occurrences, invariant
+├── SchemaTypeShapes.java                     # Java type -> builder (data-model, type mapping)
+├── SchemaFieldContributors.java              # ordered contributors; B: type capacity (R7)
+├── SchemaNullability.java                    # rule R8
+├── SchemaComments.java                       # description / markdownDescription (R9)
+├── SchemaJsonValues.java                     # rendered night-config value -> JSON value
+├── SchemaShapes.java                         # the single exhaustive walker over Schema (R12)
+├── SchemaInference.java                      # Saveable roots (R21)
+├── SchemaReferences.java                     # header-line and root-key splice on save (R15, R16)
+└── schema/
+    ├── GeneratedSchema.java
+    ├── SchemaReference.java
+    ├── SchemaReferenceStyle.java
+    ├── SchemaWarning.java
+    └── package-info.java
+modules/core/src/test/kotlin/re/neotamia/config/schema/   # generation tests, golden test
+modules/core/src/test/resources/schema/                   # golden files
+modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java   # + header-line style
+modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/           # reference and editor-proxy tests
+modules/json/src/main/java/re/neotamia/config/json/JsonModule.java   # + root-key style
+modules/json/src/test/kotlin/re/neotamia/config/json/test/           # reference tests
+modules/toml/src/test/kotlin/re/neotamia/config/toml/test/           # "nothing written" test
+src/main/kotlin/Main.kt                        # demo: reference and schema file
+docs/configuration.md, README.md               # user documentation
+```
+
+**Structure Decision**: the generation lives in `modules/core` (the format modules only declare their
+reference style), the implementation package-private beside `NTConfig` as the existing helpers, the
+public types in `re.neotamia.config.schema` (R23).
+
+## Phases of delivery
+
+Each phase is one PR from `dev`; [tasks.md](tasks.md) gives the tasks and their "Done when" commands.
+
+| Phase | PR content | Needs |
+|---|---|---|
+| 1. Setup | NTSchema dependency, opt-in composite build, smoke test | NTSchema 0.1.0 published |
+| 2. Foundations | JSON value bridge, comments, nullability, capacity contributor, walker, public value types | 1 |
+| 3. US1 generation | model descent, type mapping, adapters, recursion, warnings, invariant, golden file | 2 |
+| 4. US1 YAML reference | reference styles, `setSchemaReference`, YAML header splice, editor-proxy test | 3 |
+| 5. US2 versions | versioned names, reference after migration, `writeTo`, `$id` | 4 |
+| 6. US3 JSON and TOML | root `$schema` key on save and load, TOML documented | 5 |
+| 7. Polish | `Saveable` inference, demo, documentation, roadmap | 6 |
+
+## Post-design Constitution Check
+
+Re-checked against [data-model.md](data-model.md) and [contracts/](contracts/): unchanged, all pass. The
+design adds no module, publishes nothing new, keeps `core` free of production Kotlin, and refers to the
+NTSchema model and writer without redefining them.
+
+## Open points
+
+1. **NTSchema release** (blocks phase 1): NTSchema must fix its release trigger (`release-please.yml` runs
+   on `dev`, which NTSchema does not have) and publish 0.1.0. Whether its build already publishes a
+   snapshot on every push to `main` depends on the default of the shared workflow in `NeoTamia/actions`
+   (not checked).
+2. **TOML directive** (US3 scenario 3, R17): `#:schema` exists (Taplo, Tombi), but the TOML writer of the
+   fork always writes `# ` before a header line, and its reader turns a hand-written `#:schema` into
+   `# :schema` on the next save. Needs a spec in night-config (write a header line that starts with `#`
+   verbatim, as the YAML writer does); then the TOML module switches to a header-line style, a one-line
+   change plus its test.
+3. **Spec C, arbitrary-precision numbers** (R24): C FR-013 reports a text converted to a number as a
+   warning, while NTConfig writes `BigInteger`/`BigDecimal` as text. To settle in C.
+4. **Spec C, explicit null on a non-nullable wrapper** (R8): the schema refuses it, and C reports
+   `missing-value` for it; files that loaded before with such a null would then fail, which C SC-004
+   (every file that loaded still loads) must account for.
+5. **One reference per model class** (R18): a model saved in two formats with different naming
+   strategies needs two NTConfig instances or two base names. Documented; revisit if it is asked for.
+6. **Nullability in Kotlin** (R8): Kotlin nullable types are invisible at runtime without a metadata
+   library; the developer uses a null default or JSpecify `@Nullable`. Documented.
+
+## Complexity Tracking
+
+> No constitution violation to justify.
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|-----------|------------|-------------------------------------|
+| none | | |

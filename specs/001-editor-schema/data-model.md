@@ -1,0 +1,149 @@
+# Data model: Configuration schema for the editor, per version
+
+The schema model itself (shapes, metadata, document, dialects) is defined by NTSchema and is not
+redefined here (constitution). This file describes what NTConfig adds: the entities of the generation and
+of the reference, the mapping of the Java types to NTSchema shapes, and the rules every generated schema
+obeys. Decisions: [research.md](research.md).
+
+## Entities
+
+### Generation input
+
+| Field | Type | Rule |
+|---|---|---|
+| model class | `Class<T>` | a class or a record; a `Saveable` root is inferred (R21) |
+| default instance | `T` | given, or built through the public no-argument constructor; otherwise an `NTConfigException` naming the class |
+| format | `ConfigFormat<?>` | gives the naming strategy, the serde context and the reference style of the format (R3, R14) |
+
+### Field occurrence (internal)
+
+One per key the generation describes, built during the descent.
+
+| Field | Source |
+|---|---|
+| path | NTSchema `Path` from the root (`$.nested.count`); an item of a list and a value of a map have no key of their own and use the path of the list or of the map |
+| key | the rendered tree when the occurrence has a rendered value, else `ConfigKeys.keyOf(field, strategy)` (R4) |
+| declared type | `Field.getGenericType()`, type variables resolved through the owner type |
+| rendered value | the value at that key in the rendered default tree, or none |
+| comment | the rendered comment, else `@SerdeComment` / `@SerdeConfig(comments)` |
+| nullable | rule R8 |
+| adapter | `NTConfig.hasTypeAdapter(declared type)` |
+
+### GeneratedSchema (public)
+
+| Field | Type | Rule |
+|---|---|---|
+| document | NTSchema `SchemaDocument` | root is a closed `ObjectSchema`; `$id` set when the reference location is absolute (R18) |
+| version | `Optional<MigrationVersion>` | the version field of the default instance; empty when the model has none |
+| warnings | `List<SchemaWarning>` | in descent order; empty when every key is precise |
+
+Immutable; writing it is pure apart from the file `writeTo` creates.
+
+### SchemaWarning (public)
+
+| Field | Type | Rule |
+|---|---|---|
+| path | NTSchema `Path` | JSONPath of the key described permissively (`$.resource`, `$.servers` for a list) |
+| javaType | `String` | the declared type as `Type.getTypeName()` |
+| reason | `SchemaWarning.Reason` | `UNRESOLVED_TYPE`, `ABSTRACT_TYPE`, `NON_TEXT_MAP_KEY`, `ADAPTER_FORM_UNKNOWN`, `INFERRED_FROM_SAVEABLE` |
+| message | `String` | one English sentence with the path and the type; not contractual |
+
+### SchemaReference (public)
+
+| Field | Type | Rule |
+|---|---|---|
+| location | `String` | a relative path (`schemas`, `../schemas`, `/` separators, no scheme, no `\`) or an absolute URI (`https://example.org/schemas/`); trailing `/` optional |
+| baseName | `String` | non-blank, no `/`, no `\`; used as the start of the file name |
+
+Derived: `fileName(version)` = `<baseName>-v<version>.schema.json`, or `<baseName>.schema.json` with no
+version; `resolve(version)` = location and file name joined by exactly one `/`. The version text is
+`MigrationVersion.getVersion()` (`3`, `1.2.0`).
+
+### SchemaReferenceStyle (public)
+
+| Variant | Written as | Formats |
+|---|---|---|
+| header line with a prefix | first header comment line `<prefix><reference>` | YAML: prefix `yaml-language-server: $schema=` |
+| root key | first root key `<key>: <reference>` | JSON: key `$schema` |
+| none | nothing | TOML (R17), HOCON, formats registered without a style |
+
+Registered per format class by the format modules (R14).
+
+## Type mapping
+
+Applied to the declared type of an occurrence, after the adapter check (an adapter wins, R10). "Bounds"
+are the type capacity of FR-011 (R7). Every shape gets the metadata of the occurrence (see the next
+section).
+
+| Java type | NTSchema shape | Notes |
+|---|---|---|
+| `boolean`, `Boolean` | `bool()` | |
+| `byte`, `short`, `int`, `long` and wrappers | `integer()` + bounds of the type | `int`: `[-2147483648, 2147483647]` |
+| `float`, `Float` | `number()` + `[-Float.MAX_VALUE, Float.MAX_VALUE]` | default converted through `Float.toString` (no binary noise) |
+| `double`, `Double` | `number()` | |
+| `BigInteger` | `any().anyOf(integer(), string().pattern("^-?[0-9]+$"))` | written as text by the fork (R6) |
+| `BigDecimal` | `any().anyOf(number(), string().pattern(<decimal>))` | idem |
+| `char`, `Character` | written form: `string().minLength(1).maxLength(1)` or `integer().range(0, 65535)` | R6 |
+| `String`, `CharSequence` | `string()` | |
+| enum | `enumOf(<constant names>)` | `Enum.name()`, as the fork writes it |
+| `LocalDate` | `string().format(DATE)` | |
+| `LocalTime` | `string().format(LOCAL_TIME)` | |
+| `LocalDateTime` | `string().format(LOCAL_DATE_TIME)` | |
+| `Instant` | `string().format(DATE_TIME)` | |
+| other `Temporal` | `string()` | R6 |
+| `UUID` | `string().format(UUID)` | |
+| `URI`, `URL` | `string().format(URI)` | |
+| `Path`, `File` | `string()` | |
+| `Set<E>` | `set(<E>)` | |
+| `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |
+| `Map<String, V>` | `map(<V>)` | free keys |
+| `Map<K, V>`, `K` not `String` | `any()` | warning `NON_TEXT_MAP_KEY` |
+| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per declared field not ignored by serde (`ConfigKeys.isIgnoredBySerde`) | inlined; a recursive class is a definition plus `ref` (R5) |
+| interface, abstract class, `Object` | `any()` | warning `ABSTRACT_TYPE` |
+| type variable or wildcard left unresolved | `any()` | warning `UNRESOLVED_TYPE` |
+| type with an adapter | written form of the rendered default (R10) | warning `ADAPTER_FORM_UNKNOWN` when unknown |
+
+## Metadata of an occurrence
+
+| Metadata | Value |
+|---|---|
+| `description` | the comment, line breaks kept (R9) |
+| `markdownDescription` | the comment, CommonMark punctuation escaped, hard line breaks (R9) |
+| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Float` through `Float.toString`, `Character` to a one-character text; absent when the occurrence has no rendered value and no fresh instance (R4) |
+| `nullable` | rule R8 |
+
+No `required` anywhere (FR-004), no `const` and no `enum` on the version field (FR-005), no
+`deprecated` (not in this spec).
+
+## Rules every generated schema obeys
+
+1. **Closed sections** (FR-003): every object built from a model class is closed. The root also allows
+   the root key of the reference style of the format, if any (FR-026).
+2. **Key superset** (FR-008): every key path of the rendered default tree is a property path of the
+   schema, a map value, or a list item path. Checked at the end of every generation through
+   `SchemaShapes`; a violation throws `NTConfigException` with the path (R4).
+3. **No skipped field** (edge case): a field `ConfigKeys.isIgnoredBySerde` reports is absent; a field
+   skipped by a condition (`@SerdeSkipSerializingIf`) is present, without a default.
+4. **Termination** (FR-009): a class already on the descent stack is referenced, never descended again.
+5. **Determinism**: the same input gives the same document: properties in the rendered order, then the
+   declared order for keys not rendered; definitions in discovery order.
+6. **Bounds** (FR-011): the type capacity is applied by the first field contributor; later contributors
+   (spec C) may only narrow it.
+
+## Reference on save: state of the file
+
+```text
+save(model, file)
+  render model                       -> rendered tree (header = @ConfigHeader)
+  copy the comments of the file      -> header and comments of the file win (existing behaviour)
+  style of the format?
+    header line:  drop every line starting with the prefix from the header and from the comment of the
+                  first top-level key; if the model has a reference, prepend "<prefix><resolve(version)>"
+    root key:     if the model has a reference, set "$schema" = resolve(version) as the first root key;
+                  else keep the "$schema" value of the file, if any
+    none:         nothing
+  write (existing atomic write)
+```
+
+`version` is the version field of the object being saved (R19). The file never holds more than one
+reference (FR-027, SC-004).
