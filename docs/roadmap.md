@@ -26,7 +26,7 @@ The relative links assume the three repositories side by side in the same parent
   files `ntconfig-migration/v1`), kept locally as a reference; no spec depends on it.
 - night-config: everything starts from `dev` (10 commits ahead of `main`, including new types in the
   conversion).
-- NTSchema: `main` (no `dev` branch).
+- NTSchema: everything starts from `dev` (created from `main` on 2026-12-28, for release-please).
 
 ## Order
 
