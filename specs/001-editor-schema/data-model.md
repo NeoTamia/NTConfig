@@ -39,6 +39,17 @@ One per key the generation describes, built during the descent.
 
 Immutable; writing it is pure apart from the file `writeTo` creates.
 
+### NumericBounds (internal)
+
+| Field | Type | Rule |
+|---|---|---|
+| minimum | optional `BigDecimal` | inclusive; absent means unbounded below |
+| maximum | optional `BigDecimal` | inclusive; absent means unbounded above |
+
+`intersect(other)` keeps the larger minimum and the smaller maximum; an empty result (minimum above
+maximum) is an error naming the field. Applied to `IntegerSchema.Builder` (values exact integers) or
+`NumberSchema.Builder` once, after the last contributor (R7).
+
 ### SchemaWarning (public)
 
 | Field | Type | Rule |
@@ -127,8 +138,9 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
 4. **Termination** (FR-009): a class already on the descent stack is referenced, never descended again.
 5. **Determinism**: the same input gives the same document: properties in the rendered order, then the
    declared order for keys not rendered; definitions in discovery order.
-6. **Bounds** (FR-011): the type capacity is applied by the first field contributor; later contributors
-   (spec C) may only narrow it.
+6. **Bounds** (FR-011): the bounds of a numeric key are a `NumericBounds` value (below) that the field
+   contributors narrow in order, starting from the type capacity; later contributors (spec C) may only
+   narrow it; the generator writes the final value to the builder once.
 
 ## Reference on save: state of the file
 

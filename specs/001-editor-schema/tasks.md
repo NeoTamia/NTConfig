@@ -33,6 +33,11 @@ branch and one PR, mergeable on its own: it ends on a green gate.
   `re.neotamia.config` are tested from `modules/core/src/test/kotlin/re/neotamia/config/` (same package,
   as `JsonPathSegmentTest.kt`); the public API from `modules/core/src/test/kotlin/re/neotamia/config/schema/`.
   The test models live in `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaModels.kt` (T022).
+  A test outside `re.neotamia.config` that must validate a file (read it back with night-config, convert it
+  to a JSON value) goes through `modules/core/src/test/kotlin/re/neotamia/config/SchemaTestAccess.kt`
+  (T022), a test-only file of the same package that exposes `SchemaJsonValues.toJson` and
+  `SchemaShapes.describes` as public top-level functions; no test calls a package-private class from
+  another package.
   Files are written under a JUnit `@TempDir`.
 - **Style**: Java 21, `final` wherever possible, Javadoc on every public member (types of
   `re.neotamia.config.schema` and the new `NTConfig` methods), no production Kotlin in `core`. Run
@@ -144,14 +149,21 @@ the public value types.
   saying spec C reuses it). **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaNullabilityTest'`.
   **Commit (T011, T012)**: `feat(core): decide which fields accept a missing value`.
-- [ ] T013 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaFieldContributorsTest.kt` (R7, FR-011):
-  the capacity contributor gives `byte` `[-128, 127]`, `short`, `int`, `long` and their wrappers their
-  bounds, `float` `[-Float.MAX_VALUE, Float.MAX_VALUE]`, nothing for `double`, `BigInteger`, `BigDecimal`;
-  the narrowing helper keeps the intersection (a declared `[1, 65535]` on an `int` stays `[1, 65535]`; a
-  declared `[0, 5000000000]` on an `int` becomes `[0, 2147483647]`); contributors run in their list order.
-  **Expected red**: does not compile.
-- [ ] T014 Create `modules/core/src/main/java/re/neotamia/config/SchemaFieldContributors.java` (internal
-  contributor interface, ordered list with the capacity contributor, narrowing helper shared with spec C).
+- [ ] T013 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaFieldContributorsTest.kt` (R7, FR-011;
+  data-model.md `NumericBounds.minimum`, `NumericBounds.maximum`), on the `NumericBounds` value only,
+  never on a built shape: the capacity contributor gives `byte` `[-128, 127]`, `short`, `int`, `long` and
+  their wrappers their bounds, `float` `[-Float.MAX_VALUE, Float.MAX_VALUE]`, unbounded for `double`,
+  `BigInteger`, `BigDecimal`; `intersect` keeps the intersection (a declared `[1, 65535]` on an `int` stays
+  `[1, 65535]`; a declared `[0, 5000000000]` on an `int` becomes `[0, 2147483647]`; an unbounded side keeps
+  the other); contributors run in list order, each receiving the bounds the previous one produced; an
+  empty intersection (`[10, 5]`) throws `IllegalStateException` naming the field. **Expected red**: does
+  not compile.
+- [ ] T014 Create `modules/core/src/main/java/re/neotamia/config/NumericBounds.java` (package-private
+  value: optional `BigDecimal` minimum and maximum, `intersect`, `applyTo(IntegerSchema.Builder)` and
+  `applyTo(NumberSchema.Builder)`, which only set what is bounded) and
+  `modules/core/src/main/java/re/neotamia/config/SchemaFieldContributors.java` (internal contributor
+  interface taking the field and the current `NumericBounds`, returning the narrowed ones; ordered list with
+  the capacity contributor; the generator applies the final bounds to the builder once).
   **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaFieldContributorsTest'`.
   **Commit (T013, T014)**: `feat(core): bound numeric keys by the capacity of their type`.
 - [ ] T015 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaShapesTest.kt` (R12): on documents
@@ -211,7 +223,7 @@ the key-superset test passes for every test model.
   mutually recursive pair, two recursive classes with the same simple name in two objects, adapter fields
   of every written form, a model with `@ConfigVersion`, fields renamed by `@SerdeKey` and
   `@SerdeConfig(key)`, a `transient` and an `@SerdeSkip(ALWAYS)` field, a `@SerdeSkipSerializingIf(IS_EMPTY)`
-  list), and `ExampleModel.kt` beside it, a copy of the `Config` model of `src/main/kotlin/Main.kt` with its
+  list), `SchemaTestAccess.kt` (see Conventions), and `ExampleModel.kt` beside the models, a copy of the `Config` model of `src/main/kotlin/Main.kt` with its
   `ResourceLocation` adapter, plus one field with a null default (`motd: String? = null`), which T063 adds to
   the demo too so that the two stay identical. **Done when**: `./gradlew :modules:core:compileTestKotlin`.
 - [ ] T023 [P] [US1] Write by hand the golden files
@@ -286,7 +298,8 @@ the key-superset test passes for every test model.
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationPermissiveTest'`.
   **Commit (T034, T035)**: `feat(core): describe adapters and unknown types permissively, with warnings`.
-- [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaKeySupersetTest.kt`
+- [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaKeySupersetTest.kt` (package
+  `re.neotamia.config`: it calls `SchemaShapes` and the invariant check of `SchemaGenerator`)
   (FR-008, SC-002, rule 2): for every model of `SchemaModels.kt` and `ExampleModel`, in YAML, JSON and TOML
   and with the kebab, snake and identity naming strategies, every key path of the file `save` writes for
   the default instance (read back with night-config) is described (`SchemaShapes.describes`); and the
@@ -294,7 +307,7 @@ the key-superset test passes for every test model.
   throws `NTConfigException` whose message holds that JSONPath. **Expected red**: the invariant check does
   not exist (does not compile).
 - [ ] T037 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
-  **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaKeySupersetTest'`.
+  **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaKeySupersetTest'`.
   **Commit (T036, T037)**: `feat(core): check that the schema covers every saved key`.
 - [ ] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
   (FR-010, R13): the schema of `ExampleModel` for YAML, written in draft-07 and in 2020-12, equals the
@@ -352,7 +365,8 @@ fixtures with the NTSchema validator against the generated schema.
   `./gradlew :modules:core:test --tests 're.neotamia.config.schema.YamlSchemaReferenceTest'` and the whole
   `:modules:core:test` and `:modules:yaml:test` suites. **Commit (T045, T046)**:
   `feat(core): write the schema reference on the first line of YAML files`.
-- [ ] T047 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/EditorProxyTest.kt` (R22, US1
+- [ ] T047 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
+  `re.neotamia.config`: it calls `SchemaJsonValues`; R22, US1
   scenarios 2, 4, 5, 7, 9; SC-001 automated part): the YAML file saved for `ExampleModel`, read back with
   night-config and converted with `SchemaJsonValues`, validates against the generated document with no
   anomaly; fixtures derived from it give exactly: `nmae` instead of `name` `unknown-key` at `$.nmae`; a typo

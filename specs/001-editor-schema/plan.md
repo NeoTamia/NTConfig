@@ -96,6 +96,7 @@ modules/core/src/main/java/re/neotamia/config/
 ├── NTConfig.java                             # + generateSchema, setSchemaReference, registerFormat(style)
 ├── SchemaGenerator.java                      # descent over the model, occurrences, invariant
 ├── SchemaTypeShapes.java                     # Java type -> builder (data-model, type mapping)
+├── NumericBounds.java                        # bounds value the contributors narrow (R7)
 ├── SchemaFieldContributors.java              # ordered contributors; B: type capacity (R7)
 ├── SchemaNullability.java                    # rule R8
 ├── SchemaComments.java                       # description / markdownDescription (R9)

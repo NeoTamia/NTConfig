@@ -131,10 +131,14 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 
 - **Decision**: `byte`, `short`, `int`, `long` and their wrappers get `minimum`/`maximum` of their Java
   type; `float` gets `[-Float.MAX_VALUE, Float.MAX_VALUE]`; `double`, `BigInteger` and `BigDecimal` are
-  unbounded. The generation runs per field through an internal, ordered list of **field contributors**
-  that refine the builder of the field; B ships one, the type capacity. Spec C adds the declared
-  constraints as a second contributor that **intersects** with what is there (C FR-031, FR-033), from the
-  same declaration that it checks at load.
+  unbounded. The generation runs per numeric field through an internal, ordered list of **field
+  contributors** that refine a package-private value `NumericBounds(minimum, maximum)`, never a builder:
+  NTSchema's `IntegerSchema.Builder` and `NumberSchema.Builder` have setters only, so reading back "what is
+  there" would mean building the shape and inspecting it, which R12 forbids outside `SchemaShapes`. Each
+  contributor receives the bounds of the previous one and returns them intersected with its own; the
+  generator applies the final value to the builder once. B ships one contributor, the type capacity.
+  Spec C adds the declared constraints as a second one (C FR-031, FR-033), from the same declaration that
+  it checks at load; other constraints of C (pattern, lengths, sizes) get their own values the same way.
 - **Rationale**: FR-011 and the settled roadmap choice ("each numeric field is bounded by the capacity of
   its Java type, in the schema as at validation"). The contributor seam keeps C from editing the type
   mapping.
