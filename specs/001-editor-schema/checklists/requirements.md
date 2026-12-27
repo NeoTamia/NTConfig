@@ -34,3 +34,4 @@
 - Spec B of `docs/roadmap.md`. Depends on NTSchema 001 and on the unknown-keys fix.
 - YAML, JSON, TOML, VS Code and yaml-language-server are the subject of the feature, not implementation choices.
 - Iteration 1: all items pass.
+- Iteration 2 (planning, `/speckit-analyze`): three clarifications that the plan needed, with no new requirement: the TOML directive depends on what the night-config writer can produce (US3 scenario 3, assumptions), the fields skipped on a condition stay in the schema (edge cases), and paths have no JSON Schema format (FR-002). All items still pass.

@@ -237,8 +237,8 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 - **Decision**: the reference is the root key `$schema`, written first. In a root-key format, the root
   `$schema` key is reserved: on load it is neither passed to the model (nor to a `Saveable`) nor reported
   as unknown; on save it is replaced when the model has a reference, and kept as the file has it when the
-  model has none. A model whose root key would be `$schema` is refused when a reference or a schema is
-  set up for it.
+  model has none. A model whose root key would be `$schema` is refused for a root-key format: `generateSchema`
+  throws, and a save with a reference fails with nothing written (contract java-api, "Errors").
 - **Rationale**: FR-026, US3 scenarios 1 and 2. The key is the only reference channel JSON has (no
   comments), and a hand-written one must not be dropped silently (constitution II).
 

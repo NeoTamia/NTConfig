@@ -148,7 +148,8 @@ the public value types.
 - [ ] T016 Create `modules/core/src/main/java/re/neotamia/config/SchemaShapes.java`: the one exhaustive
   `switch` over `Schema`, no `default` branch, descending into `logic()` of every shape. **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaShapesTest'` and
-  `grep -rln "case .*Schema " modules/core/src/main/java` prints only `SchemaShapes.java`.
+  `grep -rlnE "case [A-Za-z]*Schema |instanceof [A-Za-z]*Schema\b" modules/core/src/main/java` prints only
+  `SchemaShapes.java`.
   **Commit (T015, T016)**: `feat(core): walk generated schemas in one place`.
 - [ ] T017 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaValueTypesTest.kt`:
   `SchemaReference.of` refuses a blank base name or one holding `/` or `\`, and a blank location or one
@@ -196,7 +197,8 @@ the key-superset test passes for every test model.
   of every written form, a model with `@ConfigVersion`, fields renamed by `@SerdeKey` and
   `@SerdeConfig(key)`, a `transient` and an `@SerdeSkip(ALWAYS)` field, a `@SerdeSkipSerializingIf(IS_EMPTY)`
   list), and `ExampleModel.kt` beside it, a copy of the `Config` model of `src/main/kotlin/Main.kt` with its
-  `ResourceLocation` adapter. **Done when**: `./gradlew :modules:core:compileTestKotlin`.
+  `ResourceLocation` adapter, plus one field with a null default (`motd: String? = null`), which T063 adds to
+  the demo too so that the two stay identical. **Done when**: `./gradlew :modules:core:compileTestKotlin`.
 - [ ] T023 [P] [US1] Write by hand the golden files
   `modules/core/src/test/resources/schema/example-model.draft-07.json` and
   `example-model.2020-12.json`: the schema of `ExampleModel` for YAML with the default naming strategy,
@@ -209,12 +211,15 @@ the key-superset test passes for every test model.
   scalar gets its shape and bounds; a `char` follows its written form; defaults are the rendered values;
   comments give both descriptions; the root and the sections are closed; no `required` anywhere; the
   version field has no `const` nor `enum`; the `transient` and `ALWAYS`-skipped fields are absent; the
-  conditionally skipped field is present without a default; `generateSchema(Class, format)` on a class
-  without a public no-argument constructor throws `NTConfigException` naming the class. **Expected red**:
+  conditionally skipped field is present without a default (data-model rule 3); `generateSchema(Class, format)`
+  on a class without a public no-argument constructor throws `NTConfigException` naming the class
+  (data-model.md `Generation input.default instance`); the format decides the keys (data-model.md
+  `Generation input.format`). **Expected red**:
   does not compile (`generateSchema` absent).
 - [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaGenerator.java` (descent of
   the root class, occurrences of data-model "Field occurrence", rendering through the same path as `save`'s
-  `renderModel`, keys from the rendered tree else `ConfigKeys.keyOf`, contributors of T014, nullability of
+  `renderModel`, keys from the rendered tree else `ConfigKeys.keyOf` (data-model.md `Field occurrence.key`),
+  comments per data-model.md `Field occurrence.comment`, contributors of T014, nullability of
   T012, comments of T010, defaults of T008) and
   `modules/core/src/main/java/re/neotamia/config/SchemaTypeShapes.java` (scalar rows), and add both
   `generateSchema` overloads to `NTConfig.java` (contract java-api). **Done when**:
@@ -337,7 +342,8 @@ fixtures with the NTSchema validator against the generated schema.
   night-config and converted with `SchemaJsonValues`, validates against the generated document with no
   anomaly; fixtures derived from it give exactly: `nmae` instead of `name` `unknown-key` at `$.nmae`; a typo
   in a nested section `unknown-key` at its path; `toto: 3000000000` `out-of-range` at `$.toto`; an empty
-  `toto:` `missing-value`; `test: UWUX` `not-in-enum`; a removed key no anomaly. Assertions on
+  `toto:` `missing-value`; an empty value for a field that accepts it (a field of `ExampleModel` with a
+  null default) no anomaly; `test: UWUX` `not-in-enum`; a removed key no anomaly. Assertions on
   `anomalies()` only. **Expected red**: none expected: this test adds no behaviour, it checks the US1
   acceptance end to end (accepted exception to principle V, see Notes); it must pass on first run, and a
   failure is a bug of phases 3 or 4.
@@ -433,7 +439,8 @@ schema allows it, a load neither passes it to the model nor reports it.
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaInferenceTest'`.
   **Commit (T061, T062)**: `feat(core): infer the schema of Saveable models`.
-- [ ] T063 [P] Update the demo `src/main/kotlin/Main.kt`: `setSchemaReference` for `Config` (location
+- [ ] T063 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd: String? = null` field of
+  `ExampleModel` (T022) to `Config`, `setSchemaReference` for `Config` (location
   `schemas`, base `config`) and `ServerConfig` (base `server`), and write both schemas to `schemas/` with
   `writeTo`. **Done when**: `./gradlew :compileKotlin`, and the run of `MainKt` of quickstart section 2
   gives the first line it states. **Commit**: `docs(demo): write the editor schema and its reference`.

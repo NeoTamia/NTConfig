@@ -72,7 +72,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 
 1. **Given** a JSON configuration with the reference enabled, **When** it is saved, **Then** the file contains the schema reference key, and that key is not reported as unknown by the schema.
 2. **Given** a JSON configuration read back by NTConfig, **When** it is loaded, **Then** the reference key is neither passed to the model nor reported as an unknown key.
-3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the directive of the common TOML editor tooling is written if one reliably exists; otherwise nothing is written and the documentation explains the manual association in the editor settings.
+3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the directive of the common TOML editor tooling is written if one reliably exists and the TOML writer of night-config can produce it; otherwise nothing is written and the documentation explains the manual association in the editor settings. (Planning found that `#:schema` exists but that the writer cannot produce it yet: see plan, open point 2.)
 
 ---
 
@@ -84,7 +84,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **Decimal value for an integer** (`25565.0`): the editor underlines it while the runtime accepts it; documented, and reported at runtime by the spec `002-config-validation`.
 - **Schema reference already present** (old version, edited by hand): replaced, never duplicated; the declared header is not altered.
 - **Version field absent from the file** while the model declares one: handled as the default version, as today; the reference follows.
-- **Fields skipped at serialization**: absent from the schema.
+- **Fields skipped at serialization**: a field never serialized (`transient`, `@SerdeSkip` with the `ALWAYS` condition) is absent from the schema; a field skipped only on a condition (`@SerdeSkipSerializingIf`) can be written by another instance, so it stays described, without a default.
 - **The schema of an earlier version has not been published**: the reference is written anyway; the editor reports a schema not found, with no impact on the runtime.
 
 ## Requirements *(mandatory)*
@@ -94,7 +94,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 **Generation**
 
 - **FR-001**: NTConfig MUST produce, from a configuration model and its default instance, an NTSchema schema model describing each key with its name as written in the file, its type, its default value and its description taken from the comments.
-- **FR-002**: Generation MUST cover: texts, integers, decimals, arbitrary-precision numbers, booleans, enumerations, dates and instants (NTSchema standard formats), date-times and times without a time-zone offset (NTSchema "local date-time" and "local time" formats), paths and addresses (described as texts with their format), nested sections (classes and records), lists, sets, arrays, dictionaries with textual keys, and types converted by an adapter.
+- **FR-002**: Generation MUST cover: texts, integers, decimals, arbitrary-precision numbers, booleans, enumerations, dates and instants (NTSchema standard formats), date-times and times without a time-zone offset (NTSchema "local date-time" and "local time" formats), paths and addresses (described as texts, with their format where JSON Schema defines one: addresses as `uri`, paths with none), nested sections (classes and records), lists, sets, arrays, dictionaries with textual keys, and types converted by an adapter.
 - **FR-003**: Sections matching model objects MUST be closed (unknown keys reported by the editor).
 - **FR-004**: The absence of a value MUST be accepted only for the fields that accept it; a field MUST NOT be marked required.
 - **FR-005**: The version field MUST NOT be constrained to a fixed value.
@@ -135,7 +135,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 
 ## Assumptions
 
-- The priority target is VS Code with the YAML extension (yaml-language-server). JSON is supported through the reference key; TOML only if a reliable directive exists in the common editor tooling.
+- The priority target is VS Code with the YAML extension (yaml-language-server). JSON is supported through the reference key; TOML only if a reliable directive exists in the common editor tooling and the TOML writer of night-config can produce it.
 - draft-07 is the default dialect because the JSON service built into VS Code does not handle 2020-12 correctly.
 - The default merge strategy (filling missing keys with the default values) is kept; that is why no field is required.
 - NTConfig does not read the schema reference back: the version is taken from the content, not from the header.

@@ -168,7 +168,9 @@ NTSchema model and writer without redefining them.
 
 ## Complexity Tracking
 
-> No constitution violation to justify.
+> No constitution violation to justify. Two tests of [tasks.md](tasks.md) have no red state (T047, the editor
+> proxy; T058, the TOML guard): they add no behaviour, so principle V ("a new behaviour starts with a failing
+> test") does not apply to them; every behaviour of the plan has its failing test.
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
