@@ -33,7 +33,7 @@ One per key the generation describes, built during the descent.
 
 | Field | Type | Rule |
 |---|---|---|
-| document | NTSchema `SchemaDocument` | root is a closed `ObjectSchema`; `$id` set when the reference location is absolute (R18) |
+| document | NTSchema `SchemaDocument` | root is a closed `ObjectSchema`, no `$id`: `writeTo` adds it when the reference is absolute (R18) |
 | version | `Optional<MigrationVersion>` | the version field of the default instance; empty when the model has none |
 | warnings | `List<SchemaWarning>` | in descent order; empty when every key is precise |
 

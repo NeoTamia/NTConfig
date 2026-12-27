@@ -264,7 +264,8 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   separators, resolved by the editor against the file, or an absolute URI) and a **base name**. The schema
   file name is `<base>-v<version>.schema.json`, or `<base>.schema.json` for a model with no version; the
   reference is the location and the file name joined by exactly one `/`. When the location is an absolute
-  URI, the generated document gets that reference as its `$id`.
+  URI, the file written by `GeneratedSchema.writeTo` gets that reference as its `$id` (the generated
+  document itself has none, so one generation can be written under several references).
 - **Rationale**: FR-021, FR-024, US2 scenarios 4 and 5. Registration follows `registerMigrationSteps`
   (per model class, on the instance); the location often depends on where the plugin is deployed, which
   an annotation would freeze in the model.
@@ -314,7 +315,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   `SchemaReference`, `SchemaReferenceStyle`, `SchemaWarning`). The implementation is package-private in
   `re.neotamia.config`, next to `UnknownKeyDetector` and `UserComments`, because it needs the private
   conversion of `NTConfig` (naming strategy and serde context of the format). Tests in Kotlin
-  (`src/test/kotlin`), the generation in `modules/core`, the reference per format in the format modules.
+  (`src/test/kotlin`). The generation, the reference splice and the editor proxy are tested in
+  `modules/core`, which already reads YAML, JSON and TOML in its tests (night-config test dependencies) and
+  registers the formats with an explicit style; the format modules only test that they register their
+  style.
 - **Rationale**: the existing convention of the module (helpers package-private beside `NTConfig`);
   no package shared between JARs.
 

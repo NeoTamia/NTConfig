@@ -29,8 +29,9 @@ own (R1, R2). Test only: nothing new (JUnit Platform, Kotlin test, already there
 **Storage**: files. The configuration files (existing atomic write) and the schema files written on demand
 (`GeneratedSchema.writeTo`).
 
-**Testing**: JUnit Platform. Unit tests of the mapping in `modules/core`; reference tests in
-`modules/yaml` and `modules/json` (the styles are registered there); golden files for the example model;
+**Testing**: JUnit Platform. Generation, reference and editor-proxy tests in `modules/core` (it reads
+YAML, JSON and TOML in its tests); style registration tests in `modules/yaml` and `modules/json`; golden
+files for the example model;
 the NTSchema `Validator` as a proxy of the editor (R22); a manual VS Code check
 ([quickstart.md](quickstart.md)).
 
@@ -108,13 +109,14 @@ modules/core/src/main/java/re/neotamia/config/
     ├── SchemaReferenceStyle.java
     ├── SchemaWarning.java
     └── package-info.java
-modules/core/src/test/kotlin/re/neotamia/config/schema/   # generation tests, golden test
+modules/core/src/test/kotlin/re/neotamia/config/          # unit tests of the package-private classes
+modules/core/src/test/kotlin/re/neotamia/config/schema/   # generation, reference, editor-proxy, golden tests
 modules/core/src/test/resources/schema/                   # golden files
 modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java   # + header-line style
-modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/           # reference and editor-proxy tests
+modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/           # style registration test
 modules/json/src/main/java/re/neotamia/config/json/JsonModule.java   # + root-key style
-modules/json/src/test/kotlin/re/neotamia/config/json/test/           # reference tests
-modules/toml/src/test/kotlin/re/neotamia/config/toml/test/           # "nothing written" test
+modules/json/src/test/kotlin/re/neotamia/config/json/test/           # style registration test
+modules/toml/src/test/kotlin/re/neotamia/config/toml/test/           # "nothing written" guard test
 src/main/kotlin/Main.kt                        # demo: reference and schema file
 docs/configuration.md, README.md               # user documentation
 ```

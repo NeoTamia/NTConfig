@@ -25,9 +25,10 @@ Expected: every test passes, among them:
 | `modules/core` `SchemaGeneration*Test` | type mapping, bounds, defaults, comments, closed sections, recursion, warnings (US1, FR-001 to FR-011) |
 | `modules/core` `SchemaKeySupersetTest` | the schema keys cover every saved key of every test model (FR-008, SC-002) |
 | `modules/core` `ExampleModelSchemaGoldenTest` | the schema of the example model, draft-07 and 2020-12, byte for byte |
-| `modules/yaml` `YamlSchemaReference*Test` | first line, header kept, one line after 10 cycles, versions and migration (US1-3, US2, SC-004) |
-| `modules/yaml` `YamlEditorProxyTest` | the NTSchema validator, as a proxy of the editor, flags a key typo, `3000000000`, an empty primitive, a value outside the enumeration, and accepts the saved default file (US1, SC-003) |
-| `modules/json` `JsonSchemaReference*Test` | `$schema` first, allowed by the schema, ignored on load, kept when disabled (US3) |
+| `modules/core` `YamlSchemaReference*Test` | first line, header kept, one line after 10 cycles, versions and migration (US1-3, US2, SC-004) |
+| `modules/core` `EditorProxyTest` | the NTSchema validator, as a proxy of the editor, flags a key typo, `3000000000`, an empty primitive, a value outside the enumeration, and accepts the saved default file (US1, SC-003) |
+| `modules/core` `JsonSchemaReferenceTest` | `$schema` first, allowed by the schema, ignored on load, kept when disabled (US3) |
+| `modules/yaml`, `modules/json` `*ModuleSchemaStyleTest` | each module registers its reference style |
 
 To regenerate a golden file after an intended change: `./gradlew :modules:core:test -Dntconfig.golden.update=true`,
 then review the diff (the run fails on purpose).

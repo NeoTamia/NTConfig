@@ -33,6 +33,9 @@ public class NTConfig {
     public void registerFormat(@NotNull ConfigFormat<?> format, @NotNull SchemaReferenceStyle style,
                                @NotNull String... extensions);
 
+    /** The reference style registered for the class of {@code format}; none() when there is none. */
+    public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format);
+
     // Existing: registerFormat(ConfigFormat, String...) registers with SchemaReferenceStyle.none().
 }
 ```
@@ -63,8 +66,10 @@ public final class GeneratedSchema {
 
     /**
      * Writes the schema to {@code directory}, under {@code reference.fileName(version())}, and returns
-     * the file. Creates the directory if needed; replaces an existing file. Logs the warnings once
-     * through System.Logger "re.neotamia.config.schema" at WARNING.
+     * the file. When the reference is absolute, the written document gets
+     * {@code reference.resolve(version())} as its {@code $id}. Creates the directory if needed; replaces
+     * an existing file. Logs the warnings once through System.Logger "re.neotamia.config.schema" at
+     * WARNING.
      */
     public @NotNull java.nio.file.Path writeTo(@NotNull java.nio.file.Path directory,
                                                @NotNull SchemaReference reference,
