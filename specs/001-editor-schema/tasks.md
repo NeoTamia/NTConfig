@@ -63,13 +63,13 @@ branch and one PR, mergeable on its own: it ends on a green gate.
 
 **Purpose**: NTConfig resolves NTSchema core as a pinned release, with an opt-in composite build (R1, R2).
 
-**Prerequisite**: NTSchema 0.1.0 is published on `repo.neotamia.re` or Maven Central (plan, open point 1).
+**Prerequisite**: NTSchema 0.1.0, published on `repo.neotamia.re/releases` only (not Maven Central; plan,
+open point 1, resolved).
 
 - [ ] T001 Create branch `feat/001-editor-schema-1` from `dev` and record the baseline: `./gradlew build`
   exits with code 0 on the untouched tree, and
   `curl -sfI https://repo.neotamia.re/releases/re/neotamia/schema/ntschema-core/0.1.0/ntschema-core-0.1.0.pom`
-  (or the Maven Central equivalent) answers 200. **Done when**: both are observed; otherwise stop, the
-  phase is blocked.
+  answers 200. **Done when**: both are observed.
 - [ ] T002 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/NtSchemaDependencyTest.kt`: build a
   `SchemaDocument` with one closed object holding an integer property, write it with
   `SchemaWriter.draft07().toJson(...)`, assert the text contains `"additionalProperties": false`.
@@ -83,7 +83,7 @@ branch and one PR, mergeable on its own: it ends on a green gate.
 - [ ] T004 Observe the red of the publication guard (R1). Build logic has no test source set (`buildSrc` has
   none, and the existing guards `checkNoKotlinRuntime` and the root publish guard are checked by commands),
   so the check is a command, and its output goes in the PR description. With
-  `NTSCHEMA=/absolute/path/to/NTSchema` (a checkout of NTSchema `main`, not a path relative to the
+  `NTSCHEMA=/absolute/path/to/NTSchema` (a checkout of NTSchema `dev`, not a path relative to the
   worktree): `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:publishToMavenLocal --dry-run` exits with
   code 0. **Expected red**: it exits 0 (nothing refuses the publication; the property is not read yet).
 - [ ] T005 Add the opt-in composite build to `settings.gradle.kts`: when `ntschema.local` is set,
@@ -167,7 +167,7 @@ the public value types.
   **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaFieldContributorsTest'`.
   **Commit (T014, T015)**: `feat(core): bound numeric keys by the capacity of their type`.
 - [ ] T016 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaShapesTest.kt` (R12): on documents
-  built by hand with every shape of the NTSchema release, `SchemaShapes.describes(document, keyPath)` is
+  built by hand with every shape of NTSchema 0.1.0 (the 13 permits of `Schema`, `ConstSchema` included), `SchemaShapes.describes(document, keyPath)` is
   true for a property path, any key under a map, an item path of a list or of a tuple, a path through a
   `ref` (definitions, recursion terminates), a path that only a member of `anyOf` of an `any()` describes;
   false for a key a closed object does not declare; true for any path under an open object or an `any()`
@@ -581,7 +581,7 @@ One linear stack from `dev`, merged in this order.
 
 | Phase (PR) | Tasks | Based on | Uses from below in the stack |
 |---|---|---|---|
-| 1 Setup | T001 to T007 | `dev` | NTSchema 0.1.0 published |
+| 1 Setup | T001 to T007 | `dev` | NTSchema 0.1.0 (published) |
 | 2 Foundations | T008 to T022 | `feat/001-editor-schema-1` | the dependency |
 | 3 US1 generation | T023 to T044 | `feat/001-editor-schema-2` | every foundation |
 | 4 US1 YAML reference | T045 to T052 | `feat/001-editor-schema-3` | `generateSchema`, `SchemaReference` |

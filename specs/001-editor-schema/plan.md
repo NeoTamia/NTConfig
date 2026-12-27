@@ -137,7 +137,7 @@ gives the tasks and their "Done when" commands.
 
 | Phase | PR content | Needs |
 |---|---|---|
-| 1. Setup | NTSchema dependency, opt-in composite build refusing publication, smoke test | NTSchema 0.1.0 published |
+| 1. Setup | NTSchema dependency, opt-in composite build refusing publication, smoke test | NTSchema 0.1.0 (published) |
 | 2. Foundations | JSON value bridge, comments, nullability, capacity contributor, walker, public value types | 1 |
 | 3. US1 generation | skeleton with an `any()` fallback, type mapping, metadata and skip rules, adapters, recursion, warnings, invariant, generated golden files | 2 |
 | 4. US1 YAML reference | reference styles, `setSchemaReference`, YAML header splice, editor-proxy test | 3 |
@@ -153,10 +153,10 @@ NTSchema model and writer without redefining them.
 
 ## Open points
 
-1. **NTSchema release** (blocks phase 1): NTSchema must fix its release trigger (`release-please.yml` runs
-   on `dev`, which NTSchema does not have) and publish 0.1.0. Whether its build already publishes a
-   snapshot on every push to `main` depends on the default of the shared workflow in `NeoTamia/actions`
-   (not checked).
+1. **NTSchema release**: resolved. NTSchema has a `dev` branch and published
+   `re.neotamia.schema:ntschema-core:0.1.0` on `repo.neotamia.re/releases` (not on Maven Central): spec 001
+   and phases 1 and 2 of spec 002. Phase 1 can start; the later NTSchema phases (`UnionSchema`,
+   `VerdictSchema`) arrive in later 0.x releases, each bump its own PR (R12).
 2. **TOML directive** (US3 scenario 4, R17, decision of the user): the root `$schema` key ships in phase
    6, read by Taplo; `#:schema` (Taplo and Tombi, relative locations included) needs a spec in night-config:
    the TOML writer always writes `# ` before a header line, and its reader turns a hand-written `#:schema`

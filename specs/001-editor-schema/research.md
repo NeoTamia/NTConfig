@@ -4,7 +4,7 @@ Decisions taken while planning [spec.md](spec.md). Each entry gives the decision
 alternatives rejected. R1, R17 and R19 are decisions of the user; the others are settled here.
 
 Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-editor-schema` and
-`002-config-validation`, NTSchema `main` (`specs/001-schema-model-validation`,
+`002-config-validation`, NTSchema (`specs/001-schema-model-validation`,
 `specs/002-json-schema-coverage`, `modules/core`), the NTConfig code of `dev` and the night-config fork
 `dev` (`ObjectSerializerBuilder`, `StandardSerializers`, `StandardDeserializers`, `TypeAdapter`,
 `ConfigWriter`, `TomlWriter`, `YamlWriter`, the parsers).
@@ -32,17 +32,21 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
     more plain JAR to shade or to declare, with no Kotlin and nothing transitive.
   - The opt-in override keeps the NTSchema contract changes (`UnionSchema`, `VerdictSchema`) testable
     before they are released.
-- **Prerequisite outside NTConfig**: NTSchema has no tag and its `release-please.yml` runs on a push to
-  `dev`, a branch NTSchema does not have, so release-please never ran. NTSchema must either create `dev`
-  (the gitflow of NTConfig and of the fork) or change the trigger, then release 0.1.0. Phase 1 of
-  [tasks.md](tasks.md) starts once that release is published.
+- **Release available**: NTSchema now has a `dev` branch (every NTSchema PR targets it, NTSchema
+  constitution 1.3.0), and **0.1.0 is published** on `https://repo.neotamia.re/releases/` as
+  `re.neotamia.schema:ntschema-core:0.1.0` (and `ntschema-kotlin:0.1.0`, which NTConfig does not use); the
+  POM answers 200. It is not on Maven Central: the `neotamiaReleases` repository that `ntconfig-build`
+  already declares resolves it, and a consumer of NTConfig already needs that repository for NTConfig
+  itself. 0.1.0 holds spec 001 and phases 1 and 2 of spec 002 (logic, `ConstSchema`, required keys): the
+  sealed `Schema` has 13 permits; `UnionSchema`, `VerdictSchema` and the later phases come with later 0.x
+  releases (R12).
+- **Composite build**: the opt-in `-Pntschema.local` override is for working against NTSchema `dev`
+  before a release; the catalog pins the release otherwise.
 - **Snapshots**: NTConfig passes `publish: tag || workflow_dispatch` to the shared workflow, so a push to
   its `dev` publishes nothing. NTSchema passes no `publish` input, only `release:` (false outside a tag,
-  which means a snapshot when the shared workflow publishes); whether it publishes on every push to
-  `main` depends on the default of `jvm-build-and-publish.yml` in `NeoTamia/actions`, not checked here.
-  On 2026-12-28, `repo.neotamia.re` answers 404 for `re/neotamia/schema/ntschema-core/maven-metadata.xml`
-  in both `releases` and `snapshots`: nothing of NTSchema is published yet. A snapshot may serve during
-  development only; the catalog always pins a release.
+  which means a snapshot when the shared workflow publishes); whether it publishes one on every push
+  depends on the default of `jvm-build-and-publish.yml` in `NeoTamia/actions`, not checked here. A
+  snapshot may serve during development only; the catalog always pins a release.
 - **Alternatives considered**: composite build only (CI cannot see a sibling checkout, NTConfig cannot
   be published); snapshot only (not reproducible, a release cannot depend on it); JitPack pinned on a
   commit (other coordinates to migrate later, one more repository for consumers, toolchain builds on
