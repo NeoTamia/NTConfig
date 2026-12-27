@@ -33,7 +33,7 @@ The relative links assume the three repositories side by side in the same parent
 1. **Unknown-keys fix**: delivered (#45, then #48 for the deviations from this roadmap).
 2. **D**: delivered (in `dev` of night-config).
 3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
-   **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21).
+   **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21, then #22).
 4. **B**, then **C** (C exports its constraints into the schema of B).
 5. **E**, after F, and ideally after B and C.
 
@@ -61,7 +61,7 @@ C are not implemented). B and C read the report through the structured API (`ano
   `no-alternative-matches`, `several-alternatives-match` and `forbidden-shape`; an anomaly may hold the
   anomalies of each alternative (`Anomaly.alternatives()`) and the key that selected one
   (`Anomaly.selection()`), and `format()` writes them under the composition anomaly.
-- **G, follow-up of phase 2** (NTSchema #22, open): **break**, `format()` starts the headers and the
+- **G, follow-up of phase 2** (NTSchema #22): **break**, `format()` starts the headers and the
   `(same as ...)` references of the held anomalies with the keyword of the composition
   (`anyOf alternative 0:`, `oneOf key "type":`) when the anomaly has one. `Anomaly.keyword()` gives it,
   `Anomaly.Builder.keyword(String)` sets it, and it is part of the identity used to report identical
