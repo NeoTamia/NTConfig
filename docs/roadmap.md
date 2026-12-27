@@ -8,11 +8,13 @@ it links the specs, sets the order and the shared scope.
 
 | Id | Spec | Repository | Content | Depends on |
 |---|---|---|---|---|
-| — | Unknown keys reported, backup, comments kept | NTConfig | Fix, outside spec-kit (see below); **delivered** (#45, #48) | — |
-| A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Schema model, draft-07 / 2020-12 writing, generic validator, **report format**, Kotlin API | — |
+| fix | Unknown keys reported, backup, comments kept | NTConfig | Fix, outside spec-kit (see below); **delivered** (#45, #48) | none |
+| A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Schema model, draft-07 / 2020-12 writing, generic validator, **report format**, Kotlin API | none |
+| G | [`002-json-schema-coverage`](../../NTSchema/specs/002-json-schema-coverage/spec.md) | NTSchema | Full JSON Schema coverage: required keys, dependencies, logic (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`), constants, the remaining keywords, every format, the full pattern syntax, dynamic references and unevaluated keywords, the report of the alternatives; in phases | A |
+| H | [`003-schema-reading-registry`](../../NTSchema/specs/003-schema-reading-registry/spec.md) | NTSchema | Reading a JSON Schema, registry of documents (supplied, cache, HTTPS), versions and diff, time budget of the patterns | G |
 | B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schema for the editor (YAML first), schema reference on save, schemas per version | A, fix |
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, declarative constraints, strict mode, warning receiver | A, B, fix |
-| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | — |
+| D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | none |
 | F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Gson then Jackson engines in separate modules, metadata layer and naming bridge common to all the engines, access to the keys written and read by an engine | D (US1) |
 | E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Integration of the Gson then Jackson engines: engine choice, NTConfig naming strategy applied to the engine, schema, report, unknown keys and migrations with the keys of the engine | F (US1 to US3 for Gson, US4 for Jackson), ideally B and C |
 
@@ -31,14 +33,41 @@ The relative links assume the three repositories side by side in the same parent
 1. **Unknown-keys fix**: delivered (#45, then #48 for the deviations from this roadmap).
 2. **D**: delivered (in `dev` of night-config).
 3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
+   **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21).
 4. **B**, then **C** (C exports its constraints into the schema of B).
 5. **E**, after F, and ideally after B and C.
 
 ## Shared contract
 
 The schema model and the validation report format (anomaly: path, category, severity,
-expected, found, message) are defined **only** in spec A. B and C refer to it. Any
-change to the contract goes through a modification of spec A.
+expected, found, message) are defined in spec A, and extended by G and H (NTSchema is standalone: it
+covers JSON Schema fully, not only what NTConfig needs). B and C refer to them. Any change to the
+contract goes through a modification of one of these specs.
+
+### Contract changes announced to NTConfig
+
+The constitution of NTSchema allows a break of the contract in 0.x if it is marked `!` and announced
+here. None of them needs a change of NTConfig code today: NTConfig does not depend on NTSchema yet (B and
+C are not implemented). B and C read the report through the structured API (`anomalies()`,
+`alternatives()`, `selection()`, `keyword()`), never the text of `format()`.
+
+- **G phase 1** (NTSchema #19, additive): category `missing-key` (required keys and dependencies), sizes
+  of objects (`min/maxProperties`); `SchemaWriter` may throw `DialectException` (unchecked) for a construct
+  a dialect cannot write, with no rule yet: later phases add the refusals of draft-07.
+- **G phase 2** (NTSchema #21): **break**, `ConstSchema` and `ConstSchema.Builder` join the sealed `Schema`
+  and `SchemaBuilder` hierarchies, so an exhaustive `switch` over either needs a new branch. Additive:
+  every shape carries `logic()` (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`), so a walker of the
+  model that ignores it misreads the shape (an `AnySchema` is no longer always any value); categories
+  `no-alternative-matches`, `several-alternatives-match` and `forbidden-shape`; an anomaly may hold the
+  anomalies of each alternative (`Anomaly.alternatives()`) and the key that selected one
+  (`Anomaly.selection()`), and `format()` writes them under the composition anomaly.
+- **G, follow-up of phase 2** (NTSchema #22, open): **break**, `format()` starts the headers and the
+  `(same as ...)` references of the held anomalies with the keyword of the composition
+  (`anyOf alternative 0:`, `oneOf key "type":`) when the anomaly has one. `Anomaly.keyword()` gives it,
+  `Anomaly.Builder.keyword(String)` sets it, and it is part of the identity used to report identical
+  anomalies once; an anomaly an integrator builds without one formats as before.
+- **Planned**: later phases of G add two more shapes to the sealed hierarchy, `UnionSchema` and
+  `VerdictSchema`, which break an exhaustive `switch` again; B is designed with that in mind.
 
 ## Fix outside spec-kit: unknown keys and comments lost on save
 
@@ -100,9 +129,11 @@ too. It is a bug with a clear test criterion, it does not justify a spec.
 ## Shared out of scope
 
 - Improving or exposing the `ConfigSpec` of night-config (duplicate model, upstream code).
-- Reading or interpreting a third-party JSON Schema; dedicated schema description language.
+- Reading or interpreting a third-party JSON Schema in NTConfig (NTSchema reads them, spec H); dedicated
+  schema description language.
 - Rebuilding the historical schemas from the migrations.
-- Polymorphism (discriminated types).
+- Polymorphism (discriminated types) in the models of NTConfig (NTSchema validates alternatives selected by a
+  key, spec G).
 - Gradle plugin or annotation processor to generate the schemas.
 - Line numbers in the reports (night-config exposes no positions).
 - HOCON.
