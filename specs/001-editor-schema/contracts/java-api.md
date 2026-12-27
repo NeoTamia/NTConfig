@@ -23,8 +23,15 @@ public class NTConfig {
 
     // Reference on save (FR-021 to FR-027)
 
-    /** Enables ({@code reference} not null) or disables (null) the schema reference of a model. */
-    public void setSchemaReference(@NotNull Class<?> type, @Nullable SchemaReference reference);
+    /**
+     * Enables ({@code reference} not null) or disables (null) the schema reference of a model. The version
+     * the reference names is the current version of the model, read once here from a default instance
+     * built through the public no-argument constructor of {@code type} (research R19).
+     */
+    public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference);
+
+    /** Same, with the default instance given, for a model without a public no-argument constructor. */
+    public <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference);
 
     public @NotNull Optional<SchemaReference> getSchemaReference(@NotNull Class<?> type);
 
@@ -46,8 +53,12 @@ Errors:
 - `generateSchema` throws `NTConfigException` when no default instance can be built, when the rendering
   fails (the message of the serializer, as `save` gives it), when a root key is the reserved key of the
   style of the format, and when the key-superset invariant fails (a bug of NTConfig, with the path).
+- `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
+  the class has no public no-argument constructor (the message names the other overload).
 - `setSchemaReference` on a model whose root key is reserved by a format is refused when that format is
   used: at the save, with `NTConfigException`, nothing written.
+- A generated schema describes the files of the format it was generated for (research R18): publish, under
+  a base name, the schema generated for the format of the files that reference that base name.
 
 ## Package `re.neotamia.config.schema`
 
@@ -127,7 +138,8 @@ spec C.
 config.registerFormat(format, SchemaReferenceStyle.headerLine("yaml-language-server: $schema="), extensions);
 // JsonModule.register(NTConfig, JsonFormat<?>, String...)
 config.registerFormat(format, SchemaReferenceStyle.rootKey("$schema"), extensions);
-// TomlModule.register: unchanged, SchemaReferenceStyle.none() (research R17)
+// TomlModule.register(NTConfig, TomlFormat, String...)
+config.registerFormat(format, SchemaReferenceStyle.rootKey("$schema"), extensions);   // research R17
 ```
 
 The Kotlin extensions (`registerYaml()`, `registerJson()`, `registerToml()`) call these methods and need

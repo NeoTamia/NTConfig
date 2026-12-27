@@ -1,7 +1,7 @@
 # Research: Configuration schema for the editor, per version
 
 Decisions taken while planning [spec.md](spec.md). Each entry gives the decision, why, and the
-alternatives rejected. R1 is the decision of the user; the others are settled here.
+alternatives rejected. R1, R17 and R19 are decisions of the user; the others are settled here.
 
 Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-editor-schema` and
 `002-config-validation`, NTSchema `main` (`specs/001-schema-model-validation`,
@@ -222,7 +222,7 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 ## R14. The schema reference: one style per format, declared by the format modules
 
 - **Decision**: `core` keeps, per format class, a `SchemaReferenceStyle`: a header comment line with a
-  prefix (YAML), a root key (JSON), or none (TOML, HOCON, any format registered without a style). The
+  prefix (YAML), a root key (JSON and TOML), or none (HOCON, any format registered without a style). The
   format modules declare it when they register their format (`YamlModule.register`, `JsonModule.register`,
   `TomlModule.register`), through a new `NTConfig.registerFormat(ConfigFormat, SchemaReferenceStyle,
   String...)` overload. The schema of a root-key format allows that key at the root (FR-026).
@@ -239,60 +239,106 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   NTConfig removes every reference line from the header it is about to write (the header of the file wins
   over `@ConfigHeader`, `UserComments.copyTopLevel`) and from the comment of the first top-level key (a
   file whose blank line after the header was removed by hand reads the reference as that comment), then
-  puts the current one first. When the model has no reference, the header of the file is left as it is
-  (a reference written by hand survives).
+  puts the current one first. A line is a reference line when, **trimmed**, it starts with the prefix
+  (the parsers may keep or drop the space after `#`). When the model has no reference, the header of the
+  file is left as it is (a reference written by hand survives).
 - **Rationale**: FR-022, FR-027, US2 scenario 2, SC-004 (one reference line after 10 cycles).
 
-## R16. JSON: the root `$schema` key
+## R16. JSON and TOML: the root `$schema` key
 
-- **Decision**: the reference is the root key `$schema`, written first. In a root-key format, the root
-  `$schema` key is reserved: on load it is neither passed to the model (nor to a `Saveable`) nor reported
-  as unknown; on save it is replaced when the model has a reference, and kept as the file has it when the
-  model has none. A model whose root key would be `$schema` is refused for a root-key format: `generateSchema`
-  throws, and a save with a reference fails with nothing written (contract java-api, "Errors").
-- **Rationale**: FR-026, US3 scenarios 1 and 2. The key is the only reference channel JSON has (no
-  comments), and a hand-written one must not be dropped silently (constitution II).
+- **Decision**: in a root-key format (JSON, TOML), the reference is the root key `$schema`, written
+  first (the TOML writer quotes it, `"$schema" = "..."`, since `$` is not allowed in a bare key, and writes
+  the simple values of a table before its sub-tables). The root `$schema` key is reserved:
+  - **On load**, it is neither passed to the model (nor to a `Saveable`) nor reported as unknown.
+  - **On save**, the unknown-key detection runs before the comment copy and the reference splice
+    (`NTConfig.save`: render, `findUnknownKeys`, strict check, backup, report, then `copyUserComments` and
+    `writeTree`). So the key goes through the existing `ignoredKeys` of
+    `UnknownKeyDetector.findUnknownPaths`, beside the version keys, for both the file tree and the
+    in-memory target: a `$schema` in the file gives no `UNKNOWN_KEYS` warning, no backup, and does not
+    fail a strict save. Then the key is put into the **rendered** tree, as its first entry, before
+    `writeTree` (which removes the target keys the rendered tree lacks): the reference when the model has
+    one, the value of the file when it has none (kept as written by hand), nothing otherwise. `writeTree`
+    keeps it first also when `save(FileConfig)` writes into a loaded target, whose existing keys keep their
+    position in its map: when the key is new or not first, the target entries are re-set in the rendered
+    order.
+  - A model whose root key would be `$schema` is refused for a root-key format: `generateSchema` throws,
+    and a save with a reference fails with nothing written (contract java-api, "Errors").
+- **Rationale**: FR-026, US3 scenarios 1 to 3. The key is the only reference channel JSON has (no
+  comments), and the one Taplo reads in TOML (R17); a hand-written one must not be dropped silently
+  (constitution II).
 
-## R17. TOML: no directive written in this delivery
+## R17. TOML: a root `$schema` key now, the `#:schema` directive later (decision of the user)
 
-- **Decision**: nothing is written for TOML. The documentation explains the association in the editor
-  settings (Even Better TOML / Taplo `schema.associations`, or a `.taplo.toml` rule).
-- **Rationale**: the directive exists (`#:schema <reference>` on the first line, recognized by Taplo and
-  Tombi), but the TOML writer of the fork always writes `# ` before a header line (`TomlWriter.writeComment`),
-  which gives `# :schema`; only the YAML writer prints a line that starts with `#` verbatim. The reader
-  also strips the space after `#`, so a `#:schema` written by hand comes back as `# :schema` after a save.
-  Writing the directive needs a change of the fork, which goes through a spec of the night-config
-  repository (constitution). US3 scenario 3 allows writing nothing; the gap is an open point of
-  [plan.md](plan.md).
-- **Alternatives considered**: rewriting the bytes after the atomic save (a second write, breaks
-  `REPLACE_ATOMIC`); wrapping the TOML format (the per-format naming strategy is keyed by the format
-  class `TomlFormat`).
+- **Decision** (user, 2026-12-28, option "both"): the TOML module registers `rootKey("$schema")` in this
+  delivery (R16). A spec in the night-config repository makes the TOML writer able to write a header line
+  that starts with `#` verbatim, as the YAML writer does, and its reader keep `#:schema`; then the TOML
+  module also writes `#:schema <reference>` on the first line (US3 scenario 4). Until then, the
+  documentation explains the association in the editor settings for the tools that do not read `$schema`.
+- **Rationale**:
+  - Taplo (Even Better TOML, the usual VS Code extension) assigns a schema, in priority order, from the
+    environment (IDE setting), the `#:schema` directive, then "as an URL under the `$schema` key in the root
+    of the document", then its configuration
+    ([Taplo, Using Schemas](https://taplo.tamasfe.dev/configuration/using-schemas.html)); Netlify relies on
+    that key for `netlify.toml`
+    ([changelog](https://www.netlify.com/changelog/2026-11-04-json-schema-for-netlify-toml/)). Taplo says
+    "URL": a relative location is not guaranteed to work through the key.
+  - Tombi documents only `#:schema`, its configuration file and the JSON Schema Store
+    ([Tombi, JSON Schema](https://tombi-toml.github.io/tombi/docs/json-schema)).
+  - Both read `#:schema`, with the pattern `#:<name> <content>` and no space after `#`
+    ([Taplo, directives](https://taplo.tamasfe.dev/configuration/directives.html);
+    [Tombi, schema directive](https://tombi-toml.github.io/tombi/docs/comment-directive/schema-document-directive)).
+    The TOML writer of the fork always writes `# ` before a header line (`TomlWriter.writeComment`), which
+    gives `# :schema`, and its reader strips the space after `#`, so a `#:schema` written by hand comes back
+    as `# :schema` after a save. That needs a change of the fork, which goes through a spec of the
+    night-config repository (constitution).
+- **Alternatives considered**: the key only (leaves Tombi and relative locations out for good); the
+  directive only (no TOML reference until the fork changes); rewriting the bytes after the atomic save (a
+  second write, breaks `REPLACE_ATOMIC`); wrapping the TOML format (the per-format naming strategy is keyed
+  by the format class `TomlFormat`).
 
-## R18. Enabling the reference: per model, at runtime
+## R18. Enabling the reference: per model, at runtime; one published schema per format
 
-- **Decision**: `NTConfig.setSchemaReference(Class<?>, SchemaReference)` (null to disable),
-  `getSchemaReference(Class<?>)`. A `SchemaReference` holds a **location** (a relative path with `/`
-  separators, resolved by the editor against the file, or an absolute URI) and a **base name**. The schema
-  file name is `<base>-v<version>.schema.json`, or `<base>.schema.json` for a model with no version; the
-  reference is the location and the file name joined by exactly one `/`. When the location is an absolute
-  URI, the file written by `GeneratedSchema.writeTo` gets that reference as its `$id` (the generated
-  document itself has none, so one generation can be written under several references).
+- **Decision**: `NTConfig.setSchemaReference(Class<T>, SchemaReference)` (null to disable; the default
+  instance comes from the public no-argument constructor), `setSchemaReference(Class<T>, T defaults,
+  SchemaReference)` for a model without one, and `getSchemaReference(Class<?>)`. A `SchemaReference` holds
+  a **location** (a relative path with `/` separators, resolved by the editor against the file, or an
+  absolute URI) and a **base name**. The schema file name is `<base>-v<version>.schema.json`, or
+  `<base>.schema.json` for a model with no version; the reference is the location and the file name joined
+  by exactly one `/`. When the location is an absolute URI, the file written by `GeneratedSchema.writeTo`
+  gets that reference as its `$id` (the generated document itself has none, so one generation can be
+  written under several references).
+- **One schema per format**: a schema depends on the format of its files (R3): the naming strategy of
+  the format, the written form of a `char`, and the root `$schema` key allowed only in a root-key format.
+  The file name does not carry the format, so **a published schema is generated for the format of the
+  files that reference it**, and the contract says so. A model whose files use two formats needs two
+  schemas, hence two base names: with one reference per model class, the developer uses two NTConfig
+  instances, or one format per model (the demo saves `Config` as YAML and `ServerConfig` as JSON, each
+  schema generated for its format). Documented.
 - **Rationale**: FR-021, FR-024, US2 scenarios 4 and 5. Registration follows `registerMigrationSteps`
   (per model class, on the instance); the location often depends on where the plugin is deployed, which
   an annotation would freeze in the model.
 - **Alternatives considered**: an annotation on the model class (location hard-coded at compile time);
-  one global location (several models in one project need several base names).
-- **Limitation**: one reference per model class. A model saved in two formats whose naming strategies
-  differ needs two schemas; the developer then uses two NTConfig instances or two base names. Documented.
+  one global location (several models in one project need several base names); the format in the file
+  name (every published name changes for the common single-format case).
 
-## R19. Version of the reference
+## R19. Version of the reference (decision of the user)
 
-- **Decision**: the version is read from the object being saved (`VersionUtils.extractVersion`), so a file
-  loaded without migration and saved keeps the reference of its version, and a migrated one gets the new
-  version (FR-023). A model with no version field (a `Saveable` among others) gets the unversioned name.
-- **Rationale**: the spec assumption "NTConfig does not read the schema reference back: the version is
-  taken from the content". A version absent from the file is handled as today, and the reference follows
-  the value the object holds.
+- **Decision** (user, 2026-12-28): the reference names the **current version of the model that writes
+  the file**: the version of its default instance, read once by `setSchemaReference` (the same as
+  `generateSchema(...).version()`, so it names the file the release publishes). A model with no version
+  field (a `Saveable` among others) gets the unversioned name. A file never rewritten keeps the reference
+  an earlier release wrote.
+- **Rationale**: a save renders the current model: a file at version 2 loaded without migration and saved
+  holds every key of version 3, and only its version field says 2. Pointing it at the closed v2 schema
+  would underline every key added in v3, against SC-003; the v3 schema describes every written key, and the
+  version field has no `const` (FR-005), so `version: 2` is not underlined either. After a migration the
+  content is the current version anyway (FR-023).
+- **Alternatives considered**: the version held by the saved object (the spec before this decision; it
+  breaks SC-003 for files rewritten without migration, see above).
+- **Note, outside spec B**: a `load` then `save` without migration already writes the keys of the
+  current model with the old version number, so the next `migrateAndLoad` runs the migration steps on a
+  tree that already has the current shape. Existing behaviour, recorded as an open point of
+  [plan.md](plan.md).
 
 ## R20. Schemas of earlier versions
 
@@ -336,9 +382,11 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 ## R24. What spec C finds ready, and a contradiction to settle there
 
 - **Ready**: the `SchemaDocument` B generates is the one C validates against (same keys, closed sections,
-  type capacity, nullability rule R8, root `$schema` allowed in JSON); the contributor seam (R7) for the
-  declared constraints; the walker (R12); the generation is a pure function of (model, defaults, format),
-  so C can cache it per model and format for its 50 ms budget (C SC-005).
+  type capacity, nullability rule R8, root `$schema` allowed in JSON and TOML); the contributor seam (R7)
+  for the declared constraints; the walker (R12). The generation is deterministic, but it is not a function
+  of (model, defaults, format) alone: it also reads the state of the `NTConfig` instance (the naming
+  strategy of the format, the registered type adapters, the reference style of the format). A cache of C
+  for its 50 ms budget (C SC-005) must key on that state too, or be dropped when it changes.
 - **Contradiction**: C FR-013 reports "number expected, text found" (`ntconfig:text-as-number`) for a text
   converted to an arbitrary-precision number, but NTConfig itself writes `BigInteger` and `BigDecimal` as
   text (R6), so every saved file would warn. C must settle it (accept the written form, or change what is

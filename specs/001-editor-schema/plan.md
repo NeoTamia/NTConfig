@@ -11,11 +11,13 @@ From a configuration model, its default instance and a format, NTConfig builds a
 `SchemaDocument`: the shapes come from the declared Java types, the key names, defaults and comments from
 the tree the save renders for the default instance, and an invariant checks on every generation that the
 schema describes every saved key. The document is written in draft-07 (default) or 2020-12 by the NTSchema
-writer, under a file name that carries the version of the model. On save, a model with a
-`SchemaReference` gets a reference to the schema of the version of its content: the first header line in
-YAML, the root `$schema` key in JSON, nothing in TOML for now (the fork cannot write the directive).
-NTConfig gets NTSchema as a pinned 0.x release, with an opt-in composite build for co-development
-(decision of the user, [research.md](research.md) R1).
+writer, under a file name that carries the version of the model; a schema describes the files of the
+format it was generated for. On save, a model with a `SchemaReference` gets a reference to the schema of
+its current version, after a migration as without one: the first header line in YAML, the root `$schema`
+key in JSON and TOML (the TOML `#:schema` directive waits for a night-config spec). Decisions of the user
+([research.md](research.md)): NTSchema as a pinned 0.x release with an opt-in composite build (R1); TOML
+gets the root key now and the directive later (R17); the reference names the current version of the
+model (R19).
 
 ## Technical Context
 
@@ -152,20 +154,27 @@ NTSchema model and writer without redefining them.
    on `dev`, which NTSchema does not have) and publish 0.1.0. Whether its build already publishes a
    snapshot on every push to `main` depends on the default of the shared workflow in `NeoTamia/actions`
    (not checked).
-2. **TOML directive** (US3 scenario 3, R17): `#:schema` exists (Taplo, Tombi), but the TOML writer of the
-   fork always writes `# ` before a header line, and its reader turns a hand-written `#:schema` into
-   `# :schema` on the next save. Needs a spec in night-config (write a header line that starts with `#`
-   verbatim, as the YAML writer does); then the TOML module switches to a header-line style, a one-line
-   change plus its test.
+2. **TOML directive** (US3 scenario 4, R17, decision of the user): the root `$schema` key ships in phase
+   6, read by Taplo; `#:schema` (Taplo and Tombi, relative locations included) needs a spec in night-config:
+   the TOML writer always writes `# ` before a header line, and its reader turns a hand-written `#:schema`
+   into `# :schema` on the next save. Once the fork writes a header line that starts with `#` verbatim, as
+   the YAML writer does, the TOML module also writes the directive (a style that carries both, plus its
+   test; the guard T058 then changes with the contract).
 3. **Spec C, arbitrary-precision numbers** (R24): C FR-013 reports a text converted to a number as a
    warning, while NTConfig writes `BigInteger`/`BigDecimal` as text. To settle in C.
 4. **Spec C, explicit null on a non-nullable wrapper** (R8): the schema refuses it, and C reports
    `missing-value` for it; files that loaded before with such a null would then fail, which C SC-004
    (every file that loaded still loads) must account for.
-5. **One reference per model class** (R18): a model saved in two formats with different naming
-   strategies needs two NTConfig instances or two base names. Documented; revisit if it is asked for.
+5. **One reference per model class, one schema per format** (R18): a schema describes the files of one
+   format (naming strategy, written forms, root `$schema`), and the file name does not carry the format. A
+   model whose files use two formats needs two base names, hence two NTConfig instances. Documented;
+   revisit if it is asked for.
 6. **Nullability in Kotlin** (R8): Kotlin nullable types are invisible at runtime without a metadata
    library; the developer uses a null default or JSpecify `@Nullable`. Documented.
+7. **Save without migration, outside spec B** (R19): a `load` then `save` writes the keys of the current
+   model with the old version number, so the next `migrateAndLoad` runs the migration steps on a tree that
+   already has the current shape. Existing behaviour; the reference names the current version, so the
+   editor is right about the file, but the migration of such a file deserves its own fix or spec.
 
 ## Complexity Tracking
 

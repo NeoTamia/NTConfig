@@ -6,7 +6,12 @@ Normative: a change to any line below is a change of this contract. Decisions: r
 ## Schema file
 
 - Name: `<baseName>-v<version>.schema.json` when the model declares a version (`@ConfigVersion`),
-  `<baseName>.schema.json` otherwise. `<version>` is the text of `MigrationVersion` (`3`, `1.2.0`).
+  `<baseName>.schema.json` otherwise. `<version>` is the text of `MigrationVersion` (`3`, `1.2.0`), the
+  current version of the model (the version of its default instance, research R19): every file a release
+  writes names the schema of that release.
+- Format: a schema is generated for one format (naming strategy, written forms, the root `$schema` key of
+  a root-key format) and describes the files of that format; the name does not carry the format, so a
+  base name is published with the schema of the format of the files that reference it (research R18).
 - Content: the output of the NTSchema `SchemaWriter` of the chosen dialect (draft-07 by default):
   indented JSON, LF, final line break, deterministic. `$schema` names the meta-schema of the dialect;
   `$id` is the reference when the location is an absolute URI.
@@ -38,7 +43,8 @@ version: 3
 - The declared header (`@ConfigHeader`, or the header of the file, which wins) follows it unchanged, then
   the blank line that ends the header.
 - Every header line, and every line of the comment of the first top-level key, that starts with the
-  prefix is removed before the current line is written: one reference line at most (FR-027, SC-004).
+  prefix once trimmed is removed before the current line is written: one reference line at most (FR-027,
+  SC-004).
 - With no reference set for the model, the header of the file is written back unchanged.
 
 ## JSON (`SchemaReferenceStyle.rootKey("$schema")`)
@@ -51,21 +57,37 @@ version: 3
 }
 ```
 
-- `$schema` is the first root key. The generated schema of a JSON format allows it at the root
-  (`allowExtra("$schema")`) and nowhere else.
+- `$schema` is the first root key (the indentation above is illustrative: the writer of the format
+  decides it). The generated schema of a root-key format allows it at the root (`allowExtra("$schema")`)
+  and nowhere else.
 - On load, the root `$schema` is not given to the model, nor to a `Saveable`, and is never an unknown key
-  (FR-026). On save, it is replaced when the model has a reference, kept as the file has it otherwise.
+  (FR-026). On save, it is never an unknown key either (no warning, no backup, a strict save succeeds); it
+  is replaced when the model has a reference, kept as the file has it otherwise (research R16).
 
-## TOML (`SchemaReferenceStyle.none()`)
+## TOML (`SchemaReferenceStyle.rootKey("$schema")`)
 
-Nothing is written (research R17). The documentation shows how to associate the schema in the editor
-settings, for example with Even Better TOML:
+```toml
+"$schema" = "https://example.org/schemas/myplugin-v3.schema.json"
+name = "Config"
+version = 3
 
-```json
-"evenBetterToml.schema.associations": {
-  ".*/config\\.toml$": "https://example.org/schemas/myplugin-v3.schema.json"
-}
+[nested]
+count = 10
 ```
 
-When the night-config fork can write a verbatim header directive, the TOML module switches to
-`headerLine(":schema ")` written as `#:schema <reference>` (open point of the plan).
+- Same rules as JSON (research R16, R17): first root key, quoted (`$` is not allowed in a bare key),
+  allowed by the schema at the root only, reserved on load and on save.
+- Taplo (Even Better TOML) reads it "as an URL": use an absolute location for TOML files. Tombi does not
+  read it; the documentation shows the association in the configuration of such tools, for example a
+  `tombi.toml` beside the configuration files:
+
+```toml
+[[schemas]]
+path = "https://example.org/schemas/myplugin-v3.schema.json"
+include = ["config.toml"]
+```
+
+- Once the night-config fork writes a header line that starts with `#` verbatim (a spec of the
+  night-config repository, plan open point 2), the TOML module also writes `#:schema <reference>` on the
+  first line, followed by a blank line (Taplo and Tombi read it, relative locations included); the style
+  that carries both is defined with that change.

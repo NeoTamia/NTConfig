@@ -337,11 +337,14 @@ fixtures with the NTSchema validator against the generated schema.
 - [ ] T041 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReferenceStyleRegistrationTest.kt`
   (R14, data-model "SchemaReferenceStyle"): `registerFormat(format, style, ext)` records the style for the
   format class (`getSchemaReferenceStyle(format)`), `registerFormat(format, ext)` gives `none()`;
-  `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it.
-  **Expected red**: does not compile.
+  `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it;
+  `setSchemaReference(type, defaults, ref)` works for a class without a public no-argument constructor,
+  while `setSchemaReference(type, ref)` on such a class throws `NTConfigException` naming the other
+  overload (contract java-api, "Errors"). **Expected red**: does not compile.
 - [ ] T042 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
-  `getSchemaReferenceStyle`, `setSchemaReference` and `getSchemaReference` to `NTConfig.java` (thread-safe as
-  the naming strategies). **Done when**:
+  `getSchemaReferenceStyle`, both `setSchemaReference` overloads (they keep the reference and the default
+  instance; T050 reads its version) and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming
+  strategies). **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaReferenceStyleRegistrationTest'`.
   **Commit (T041, T042)**: `feat(core): register schema reference styles and references`.
 - [ ] T043 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
@@ -384,25 +387,28 @@ fixtures with the NTSchema validator against the generated schema.
 
 ## Phase 5 (PR `feat/001-editor-schema-5`): User Story 2 - One schema per version (Priority: P2)
 
-**Goal**: the reference names the schema of the version of the saved content, and follows a migration
-(FR-023 to FR-025).
+**Goal**: the reference names the schema of the current version of the model that writes the file, after a
+migration as without one (FR-023 to FR-025, R19, decision of the user).
 
-**Independent Test**: a model at version 3 and a file at version 2: saved without migration the file
-references v2, after `migrateAndLoad` it references v3, with one reference line.
+**Independent Test**: a model at version 3 and a file at version 2 written by a v2 model: the untouched file
+keeps its v2 reference; after `load` and `save` without migration, and after `migrateAndLoad`, it references
+v3, with one reference line, and the saved file validates against the v3 schema.
 
 - [ ] T049 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceVersionTest.kt`
-  (FR-023, FR-024, US2 scenarios 1, 2, 4, 5, SC-003, SC-004, R19): an `int` version 3 gives `-v3`, a
-  `String` version `1.2.0` gives `-v1.2.0`, a model without version the unversioned name; a file at version 2
-  loaded with `load` and saved references v2; after `migrateAndLoad` (step 2 to 3) it references v3, one
-  line; ten load, migrate and save cycles leave exactly one reference line; a file without the version key
-  references the version the loaded object holds; an absolute and a relative location give the references
-  of contract schema-reference "Reference value"; the v2 file validates with no anomaly against the schema
-  of a v2 model class while it does not against the v3 schema (the editor stays clean on an old file).
-  **Expected red**: the reference always uses the unversioned name.
-- [ ] T050 [US2] Read the version of the object being saved (`VersionUtils.extractVersion`) in
-  `SchemaReferences.java`. **Done when**:
+  (FR-023, FR-024, US2 scenarios 1, 2, 4, 5, 6, SC-003, SC-004, R19): an `int` version 3 gives `-v3`, a
+  `String` version `1.2.0` gives `-v1.2.0`, a model without version the unversioned name; with a v2 model
+  class and a v3 model class of the same file: a file written by the v2 class (reference v2) and never
+  rewritten keeps its v2 reference and validates against the v2 schema; the same file loaded with `load`
+  by the v3 class and saved references **v3**, and **the file actually saved** (read back, converted
+  through `SchemaTestAccess.kt`) validates against the v3 schema with no anomaly although its version field
+  still says 2; after `migrateAndLoad` (step 2 to 3) it references v3, one line; ten load, migrate and save
+  cycles leave exactly one reference line; a file without the version key references v3; an absolute and a
+  relative location give the references of contract schema-reference "Reference value". **Expected red**:
+  the reference always uses the unversioned name.
+- [ ] T050 [US2] Read, in `setSchemaReference`, the version of the default instance
+  (`VersionUtils.extractVersion`, once) and use it in `SchemaReferences.java`. **Done when**:
   `./gradlew :modules:core:test --tests 're.neotamia.config.schema.YamlSchemaReferenceVersionTest'`.
-  **Commit (T049, T050)**: `feat(core): point the schema reference at the version of the content`.
+  **Commit (T049, T050)**: `feat(core): point the schema reference at the current version of the model`.
 - [ ] T051 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`
   (FR-020, FR-024, FR-025, US2 scenario 3): `generateSchema(...).version()` is the version of the default
   instance; `writeTo(dir, reference)` writes `<base>-v3.schema.json`; writing v3 leaves an existing
@@ -417,11 +423,12 @@ references v2, after `migrateAndLoad` it references v3, with one reference line.
 
 ## Phase 6 (PR `feat/001-editor-schema-6`): User Story 3 - JSON and TOML files (Priority: P3)
 
-**Goal**: JSON files carry `$schema` (FR-026); TOML files are left as they are, with the manual association
-documented (R17).
+**Goal**: JSON and TOML files carry a root `$schema` key (FR-026, US3 scenarios 1 to 3, R16, R17, decision of
+the user); the TOML `#:schema` directive (US3 scenario 4) waits for the night-config spec (plan open point 2).
 
-**Independent Test**: save the example model as JSON with a reference: `$schema` is the first key, the
-schema allows it, a load neither passes it to the model nor reports it.
+**Independent Test**: save the example model as JSON and as TOML with a reference: `$schema` is the first
+key, the schema allows it, a load neither passes it to the model nor reports it, a save of a file that holds
+it reports nothing and backs nothing up.
 
 - [ ] T054 [US3] Write `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonModuleSchemaStyleTest.kt`:
   after `JsonModule.register(ntConfig)` and after `registerJson()`, the style of the JSON format is
@@ -429,30 +436,49 @@ schema allows it, a load neither passes it to the model nor reports it.
 - [ ] T055 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
   **Done when**: `./gradlew :modules:json:test --tests 're.neotamia.config.json.test.JsonModuleSchemaStyleTest'`.
   **Commit (T054, T055)**: `feat(json): write schema references as a $schema key`.
-- [ ] T056 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/JsonSchemaReferenceTest.kt`
-  (FR-026, FR-027, R16, contract schema-reference "JSON"; JSON registered with the root-key style): a saved
-  file has `$schema` as its first key, with the versioned reference; an existing `$schema` is replaced,
-  one key after ten cycles; with no reference set, a hand-written `$schema` is kept unchanged; the
-  generated schema for JSON allows `$schema` at the root only (a nested `$schema` is `unknown-key`), the
-  YAML one does not allow it; a load reports no unknown key for it (warning handler), in normal and strict
-  mode, and a `SaveableCommented` model does not see it; a migration keeps it; a model whose root key is
-  `$schema` makes `generateSchema` for JSON throw `NTConfigException`, and a save with a reference fail
-  with nothing written. **Expected red**: no `$schema` is written and the load reports it as unknown.
-- [ ] T057 [US3] Implement the root-key style: splice in `SchemaReferences.java`, `allowExtra` of the root in
-  `SchemaGenerator.java`, the reserved key in `UnknownKeyDetector.java` (root only, root-key formats only)
-  and in the view given to a `Saveable` in `NTConfig.java`, the reserved-key refusal. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.JsonSchemaReferenceTest'` and the whole
-  `:modules:core:test` and `:modules:json:test` suites. **Commit (T056, T057)**:
-  `feat(core): write and reserve the $schema key of JSON files`.
-- [ ] T058 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaReferenceTest.kt`
-  (US3 scenario 3, R17): with a reference set, a saved TOML file is byte for byte the file saved without
-  one, and the style of `TomlFormat` is `none()`. A guard: it passes on first run (no behaviour added), and
-  fails the day the TOML module gets a style without its contract update. **Done when**:
-  `./gradlew :modules:toml:test --tests 're.neotamia.config.toml.test.TomlSchemaReferenceTest'`.
-- [ ] T059 [P] [US3] Document the TOML association in `docs/configuration.md` (Even Better TOML
-  `evenBetterToml.schema.associations`, `.taplo.toml` rule), and why no directive is written yet (R17).
-  **Done when**: `grep -n "schema.associations" docs/configuration.md`. **Commit (T058, T059)**:
-  `docs(toml): explain how to associate a schema with a TOML file`.
+- [ ] TB01 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
+  after `TomlModule.register(ntConfig)` and after `registerToml()`, the style of `TomlFormat` is
+  `rootKey("$schema")`. **Expected red**: `none()`.
+- [ ] TB02 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
+  **Done when**: `./gradlew :modules:toml:test --tests 're.neotamia.config.toml.test.TomlModuleSchemaStyleTest'`.
+  **Commit (TB01, TB02)**: `feat(toml): write schema references as a root $schema key`.
+- [ ] T056 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
+  (FR-026, FR-027, R16, contract schema-reference "JSON" and "TOML"), parameterized over JSON and TOML, each
+  registered with `rootKey("$schema")`:
+  - save: a saved file has `$schema` as its first key (TOML: `"$schema" = ...`, before the tables), with the
+    versioned reference; an existing `$schema` is replaced, one key after ten cycles; with no reference
+    set, a hand-written `$schema` is kept unchanged; `save(FileConfig)` into a target loaded from a file
+    without `$schema` writes it first too;
+  - save of a file that already holds `$schema`: no `UNKNOWN_KEYS` warning, no backup file created, and a
+    save with `Strictness` strict succeeds;
+  - schema: the generated schema of a root-key format allows `$schema` at the root only (a nested
+    `$schema` is `unknown-key`, through `SchemaTestAccess.kt`), the YAML one does not allow it;
+  - load: no unknown key reported for it (warning handler), in normal and strict mode; a
+    `SaveableCommented` model does not see it; a migration keeps it;
+  - refusal: a model whose root key is `$schema` makes `generateSchema` for that format throw
+    `NTConfigException`, and a save with a reference fail with nothing written.
+
+  **Expected red**: no `$schema` is written, and a save or a load reports it as unknown.
+- [ ] T057 [US3] Implement the root-key style (data-model "Reference on save"): the root `$schema` added to
+  the `ignoredKeys` given to `UnknownKeyDetector.findUnknownPaths` by `findUnknownKeys` and
+  `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the
+  file tree and the in-memory target); the key put first into the rendered tree in `SchemaReferences.java`
+  (the reference, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
+  entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java`;
+  the view given to a `Saveable` without it; the reserved-key refusal. **Done when**:
+  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.RootKeySchemaReferenceTest'` and the
+  whole `:modules:core:test`, `:modules:json:test` and `:modules:toml:test` suites. **Commit (T056, T057)**:
+  `feat(core): write and reserve the root $schema key of JSON and TOML files`.
+- [ ] T058 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
+  (US3 scenario 4, R17): with a reference set, the first key of a saved TOML file is `"$schema"` (below the
+  header comment, if any), and no line starts with `#:schema` nor `# :schema`. A guard: it passes on first run (no behaviour
+  added), and fails the day the directive is written without its contract update. **Done when**:
+  `./gradlew :modules:toml:test --tests 're.neotamia.config.toml.test.TomlSchemaDirectiveGuardTest'`.
+- [ ] T059 [P] [US3] Document TOML in `docs/configuration.md`: the root `$schema` key (read by Taplo / Even
+  Better TOML "as an URL": use an absolute location), the association in the configuration of the tools
+  that do not read it (`tombi.toml` `[[schemas]]`), and the `#:schema` directive to come (R17). **Done
+  when**: `grep -n "tombi.toml" docs/configuration.md`. **Commit (T058, T059)**:
+  `docs(toml): explain the schema reference of TOML files`.
 - [ ] T060 [US3] Gate of phase 6.
 
 ---
@@ -471,8 +497,11 @@ schema allows it, a load neither passes it to the model nor reports it.
 - [ ] T063 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd: String? = null` field of
   `ExampleModel` (T022) to `Config`, `setSchemaReference` for `Config` (location
   `schemas`, base `config`) and `ServerConfig` (base `server`), and write both schemas to `schemas/` with
-  `writeTo`. **Done when**: `./gradlew :compileKotlin`, and the run of `MainKt` of quickstart section 2
-  gives the first line it states. **Commit**: `docs(demo): write the editor schema and its reference`.
+  `writeTo`, each generated for the format of its file (R18): `Config` for YAML (`config.yml`),
+  `ServerConfig` for JSON (`server.json`). Register a `runDemo` `JavaExec` task in the root
+  `build.gradle.kts` (main class `re.neotamia.config.main.MainKt`, the runtime classpath of the main source
+  set, working directory `build/demo`, created first), so the demo runs from the command line. **Done when**: `./gradlew runDemo && head -n 1 build/demo/config.yml` prints the line of quickstart
+  section 2, and `ls build/demo/schemas/` lists the two files it states. **Commit**: `docs(demo): write the editor schema and its reference`.
 - [ ] T064 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
   reference, write the schema at each release and publish it, versions and earlier files (FR-025), YAML,
   JSON, TOML, which fields accept an empty value (R8: JSpecify `@Nullable` or a null default, Kotlin
@@ -514,14 +543,15 @@ schema allows it, a load neither passes it to the model nor reports it.
 | FR-023 | T049, T050 |
 | FR-024 | T017, T049, T051 |
 | FR-025 | T051, T064 |
-| FR-026 | T054 to T057 |
+| FR-026 | T054 to T057, TB01, TB02 |
 | FR-027 | T045, T046, T049, T056 |
 | SC-001 | T047 (automated part), T066 (VS Code) |
 | SC-002 | T036 |
 | SC-003 | T049 |
 | SC-004 | T049, T056 |
 | SC-005 | T064, T066 |
-| US3 scenario 3 (TOML) | T058, T059 (directive deferred, plan open point 2) |
+| US3 scenario 3 (TOML `$schema`) | TB01, TB02, T056, T057, T059 |
+| US3 scenario 4 (TOML `#:schema`) | T058 (guard); waits for the night-config spec, plan open point 2 |
 
 ## Dependencies & Execution Order
 
@@ -536,7 +566,7 @@ One linear stack from `dev`, merged in this order.
 | 3 US1 generation | T022 to T040 | `feat/001-editor-schema-2` | every foundation |
 | 4 US1 YAML reference | T041 to T048 | `feat/001-editor-schema-3` | `generateSchema`, `SchemaReference` |
 | 5 US2 versions | T049 to T053 | `feat/001-editor-schema-4` | the reference splice |
-| 6 US3 JSON and TOML | T054 to T060 | `feat/001-editor-schema-5` | the splice, the versioned names |
+| 6 US3 JSON and TOML | T054 to T060 (with TB01, TB02) | `feat/001-editor-schema-5` | the splice, the versioned names |
 | 7 Polish | T061 to T067 | `feat/001-editor-schema-6` | everything |
 
 ### Within each phase
@@ -574,9 +604,9 @@ Agent B (code, in number order, once A is done): T024 -> T025 -> ... -> T040
 
 ## Notes
 
-- **Accepted exceptions to principle V**: T047 (`EditorProxyTest`) and T058 (`TomlSchemaReferenceTest`) add no
+- **Accepted exceptions to principle V**: T047 (`EditorProxyTest`) and T058 (`TomlSchemaDirectiveGuardTest`) add no
   behaviour: the first checks the US1 acceptance end to end through the validator, the second guards that
-  TOML stays untouched. Neither has a red state to observe; both must pass on first run.
+  TOML gets no `#:schema` directive before its night-config spec. Neither has a red state to observe; both must pass on first run.
 - Review at each gate: re-read the diff against the cited contracts, check that every "Expected red" was
   observed, and that `SchemaShapes.java` is still the only file reading a finished shape.
 - When NTSchema releases `UnionSchema` and `VerdictSchema`, the bump of `ntschema` in the catalog breaks

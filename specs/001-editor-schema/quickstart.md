@@ -35,22 +35,26 @@ then review the diff (the run fails on purpose).
 
 ## 2. The example model, by hand
 
-The root demo (`src/main/kotlin/Main.kt`) saves `config.yml` with a reference and writes the schema next
-to it. The root project has no `run` task: run `re.neotamia.config.main.MainKt` from the IDE, in the
-repository root, then:
+The root demo (`src/main/kotlin/Main.kt`) saves `config.yml` (model `Config`, YAML) and `server.json`
+(model `ServerConfig`, JSON, migrated from version 1) with a reference, and writes each schema, generated
+for the format of its file, to `schemas/`. The `runDemo` task (added by phase 7, T063) runs it in
+`build/demo/`:
 
 ```bash
-head -n 3 config.yml
-ls schemas/
+./gradlew runDemo
+head -n 3 build/demo/config.yml
+head -n 2 build/demo/server.json
+ls build/demo/schemas/
 ```
 
 Expected: the first line of `config.yml` is
-`# yaml-language-server: $schema=schemas/config-v2.schema.json`, followed by the declared header; the
-file `schemas/config-v2.schema.json` exists.
+`# yaml-language-server: $schema=schemas/config-v2.schema.json`, followed by the declared header;
+the first key of `server.json` is `"$schema": "schemas/server-v2.schema.json"`; `schemas/` holds
+`config-v2.schema.json` and `server-v2.schema.json`.
 
 ## 3. Manual check in VS Code (SC-001)
 
-Open the folder holding `config.yml` and `schemas/` in VS Code with the YAML extension, then open
+Open `build/demo/` (it holds `config.yml` and `schemas/`) in VS Code with the YAML extension, then open
 `config.yml`:
 
 1. In an empty line at the root, trigger completion: every key of the model is offered.
@@ -63,12 +67,16 @@ Open the folder holding `config.yml` and `schemas/` in VS Code with the YAML ext
 
 ## 4. Versions (US2)
 
-With the `ServerConfig` model at version 2 of the demo: keep a `server.json` at version 1, load it
-without migration and save it, then with `migrateAndLoad` and save it. The reference goes from
-`server-v1.schema.json` to `server-v2.schema.json`, and the file always holds one `$schema`.
+Automated: `YamlSchemaReferenceVersionTest` (an untouched v2 file keeps its v2 reference; once rewritten,
+after a migration or not, it references v3 and validates against the v3 schema). By hand, after section 2:
+run `./gradlew runDemo` a second time, then `grep -c '"\$schema"' build/demo/server.json` prints `1` (the
+legacy file was migrated from version 1 by the first run and its reference names version 2, the current
+version of `ServerConfig`).
 
 ## 5. TOML (US3, research R17)
 
-Save the example model as `config.toml`: no directive is written. Associate the schema in the editor
-settings as shown in [contracts/schema-reference.md](contracts/schema-reference.md#toml-schemareferencestylenone),
-and check completion as in step 3.
+Automated: the TOML leg of `RootKeySchemaReferenceTest` (`"$schema"` first key, reserved on load and on
+save). By hand (optional): with Even Better TOML, a TOML file whose first key is
+`"$schema" = "<absolute URL of a published schema>"` gets completion and diagnostics as in section 3; with
+Tombi, associate the schema in `tombi.toml` as shown in
+[contracts/schema-reference.md](contracts/schema-reference.md).

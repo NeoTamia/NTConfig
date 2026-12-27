@@ -44,11 +44,11 @@ A developer gets, from their configuration model, a schema describing every key,
 
 ### User Story 2 - One schema per configuration version (Priority: P2)
 
-Each version of the configuration model has its own schema. A file points to the schema of the version of its content: a file left at an old version is not wrongly reported by the editor, and after migration then save it points to the schema of the new version. The developer can produce the schema file of the current version at each release in order to publish it.
+Each version of the configuration model has its own schema. A file points to the schema of the release that last wrote it: a file left at an old version and never rewritten keeps the reference of that version and is not wrongly reported by the editor; once a release rewrites it (after a migration or not), it holds the keys of the current model and points to the schema of the current version. The developer can produce the schema file of the current version at each release in order to publish it.
 
 **Why this priority**: Without it, the schema reference would make every legitimate file older than a migration red. Useful as soon as the migrations (already delivered) are used.
 
-**Independent Test**: With a model at version 3 and a file at version 2: check that the file saved without migration references the v2 schema, then that after migration and save it references the v3 schema.
+**Independent Test**: With a model at version 3 and a file at version 2 written with a v2 reference: check that the untouched file keeps its v2 reference, that after a load without migration and a save it references the v3 schema (the keys written are the ones of v3), and that after migration and save it references the v3 schema.
 
 **Acceptance Scenarios**:
 
@@ -57,6 +57,7 @@ Each version of the configuration model has its own schema. A file points to the
 3. **Given** a developer preparing a release, **When** they ask for the schema to be written, **Then** they get a file whose name includes the version, ready to be published.
 4. **Given** a model with no notion of version, **When** it is saved, **Then** the reference points to a schema with no version number.
 5. **Given** a configured publication location (relative path or web address), **When** the configuration is saved, **Then** the reference points to that location with the versioned name.
+6. **Given** a file at version 2 loaded without migration by a model at version 3, **When** it is saved, **Then** its reference points to the schema of version 3, which describes every key the save wrote, and the editor reports nothing on that file.
 
 ---
 
@@ -72,7 +73,8 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 
 1. **Given** a JSON configuration with the reference enabled, **When** it is saved, **Then** the file contains the schema reference key, and that key is not reported as unknown by the schema.
 2. **Given** a JSON configuration read back by NTConfig, **When** it is loaded, **Then** the reference key is neither passed to the model nor reported as an unknown key.
-3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the directive of the common TOML editor tooling is written if one reliably exists and the TOML writer of night-config can produce it; otherwise nothing is written and the documentation explains the manual association in the editor settings. (Planning found that `#:schema` exists but that the writer cannot produce it yet: see plan, open point 2.)
+3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the file contains a root `$schema` key holding the reference, read by Taplo (Even Better TOML), allowed by the schema, and, as in JSON, neither passed to the model nor reported as an unknown key on load.
+4. **Given** a TOML configuration, **When** the night-config TOML writer can write a `#:schema` directive verbatim (a change of the fork, through a spec of the night-config repository), **Then** the directive is written on the first line as well, for Tombi and the relative locations; until then the documentation explains the association in the editor settings for the tools that do not read `$schema`.
 
 ---
 
@@ -83,7 +85,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **YAML 1.2 booleans**: `yes`/`on` are strings; the editor and the runtime agree; the trap is documented for users coming from Bukkit.
 - **Decimal value for an integer** (`25565.0`): the editor underlines it while the runtime accepts it; documented, and reported at runtime by the spec `002-config-validation`.
 - **Schema reference already present** (old version, edited by hand): replaced, never duplicated; the declared header is not altered.
-- **Version field absent from the file** while the model declares one: handled as the default version, as today; the reference follows.
+- **Version field absent from the file** while the model declares one: handled as the default version, as today; the reference names the current version of the model, whatever the file holds.
 - **Fields skipped at serialization**: a field never serialized (`transient`, `@SerdeSkip` with the `ALWAYS` condition) is absent from the schema; a field skipped only on a condition (`@SerdeSkipSerializingIf`) can be written by another instance, so it stays described, without a default.
 - **The schema of an earlier version has not been published**: the reference is written anyway; the editor reports a schema not found, with no impact on the runtime.
 
@@ -110,17 +112,17 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **FR-020**: The developer MUST be able to write the schema to a file on demand.
 - **FR-021**: The developer MUST be able to enable, per configuration model, the writing of a schema reference on save, specifying the publication location (path relative to the file or web address).
 - **FR-022**: In YAML, the reference MUST be the first comment line of the file, in the format recognized by yaml-language-server, and the declared header MUST be kept.
-- **FR-023**: The reference MUST point to the schema of the version of the saved content and MUST be updated after migration.
+- **FR-023**: The reference MUST point to the schema of the current version of the model that writes the file (the version of its default instance, the one of the schema file written for the release), after a migration as without one: the keys a save writes are always the ones of the current model.
 - **FR-024**: The schema file name MUST include the version when the model declares one.
 - **FR-025**: The schemas of earlier versions MUST be produced from the model as it was at that version (at release time), never rebuilt from the migrations.
-- **FR-026**: In JSON, the reference key MUST be allowed by the schema, ignored on load by the model and never reported as an unknown key.
+- **FR-026**: In JSON and TOML, the reference key MUST be allowed by the schema, ignored on load by the model and never reported as an unknown key.
 - **FR-027**: An existing reference MUST be replaced, never duplicated.
 
 ### Key Entities
 
 - **Configuration model**: annotated classes or records; single source of truth.
 - **Schema model**: defined by NTSchema; produced here from the configuration model.
-- **Schema reference**: header line (YAML), key (JSON) or directive (TOML) telling the editor which schema to apply; depends on the version of the content.
+- **Schema reference**: header line (YAML) or root key (JSON, TOML) telling the editor which schema to apply; names the current version of the model that wrote the file.
 - **Publication location**: path or address where the versioned schemas are published.
 
 ## Success Criteria *(mandatory)*
@@ -135,10 +137,10 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 
 ## Assumptions
 
-- The priority target is VS Code with the YAML extension (yaml-language-server). JSON is supported through the reference key; TOML only if a reliable directive exists in the common editor tooling and the TOML writer of night-config can produce it.
+- The priority target is VS Code with the YAML extension (yaml-language-server). JSON and TOML are supported through a root reference key (read by the JSON service of VS Code and by Taplo); the TOML `#:schema` directive follows once the night-config writer can produce it.
 - draft-07 is the default dialect because the JSON service built into VS Code does not handle 2020-12 correctly.
 - The default merge strategy (filling missing keys with the default values) is kept; that is why no field is required.
-- NTConfig does not read the schema reference back: the version is taken from the content, not from the header.
+- NTConfig does not read the schema reference back: the version it names is the one of the model writing the file.
 - Publishing the schemas (hosting, CI) is up to the developer; NTConfig produces the files.
 
 ### Out of scope

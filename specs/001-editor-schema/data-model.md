@@ -75,8 +75,8 @@ version; `resolve(version)` = location and file name joined by exactly one `/`. 
 | Variant | Written as | Formats |
 |---|---|---|
 | header line with a prefix | first header comment line `<prefix><reference>` | YAML: prefix `yaml-language-server: $schema=` |
-| root key | first root key `<key>: <reference>` | JSON: key `$schema` |
-| none | nothing | TOML (R17), HOCON, formats registered without a style |
+| root key | first root key `<key>` holding the reference | JSON and TOML: key `$schema` (R16, R17) |
+| none | nothing | HOCON, formats registered without a style |
 
 Registered per format class by the format modules (R14).
 
@@ -128,7 +128,8 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
 
 ## Rules every generated schema obeys
 
-1. **Closed sections** (FR-003): every object built from a model class is closed. The root also allows
+1. **Closed sections** (FR-003): every object built from a model class is closed. A schema is generated
+   for one format and describes the files of that format only (R18). The root also allows
    the root key of the reference style of the format, if any (FR-026).
 2. **Key superset** (FR-008): every key path of the rendered default tree is a property path of the
    schema, a map value, or a list item path. Checked at the end of every generation through
@@ -147,15 +148,20 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
 ```text
 save(model, file)
   render model                       -> rendered tree (header = @ConfigHeader)
+  find unknown keys                  -> root-key style: "$schema" is in ignoredKeys, beside the version
+                                        keys, for the file tree and the in-memory target (R16)
+  strict check, backup, report       -> unchanged
   copy the comments of the file      -> header and comments of the file win (existing behaviour)
   style of the format?
-    header line:  drop every line starting with the prefix from the header and from the comment of the
-                  first top-level key; if the model has a reference, prepend "<prefix><resolve(version)>"
-    root key:     if the model has a reference, set "$schema" = resolve(version) as the first root key;
-                  else keep the "$schema" value of the file, if any
+    header line:  drop every line that, trimmed, starts with the prefix, from the header and from the
+                  comment of the first top-level key; if the model has a reference, prepend
+                  "<prefix><resolve(version)>"
+    root key:     put "$schema" first in the rendered tree: resolve(version) if the model has a
+                  reference, else the value of the file, if any
     none:         nothing
+  write tree                         -> "$schema" stays first, also into a loaded target (R16)
   write (existing atomic write)
 ```
 
-`version` is the version field of the object being saved (R19). The file never holds more than one
-reference (FR-027, SC-004).
+`version` is the current version of the model, read once by `setSchemaReference` from the default instance
+(R19). The file never holds more than one reference (FR-027, SC-004).
