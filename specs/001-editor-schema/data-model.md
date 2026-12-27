@@ -134,8 +134,11 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
 2. **Key superset** (FR-008): every key path of the rendered default tree is a property path of the
    schema, a map value, or a list item path. Checked at the end of every generation through
    `SchemaShapes`; a violation throws `NTConfigException` with the path (R4).
-3. **No skipped field** (edge case): a field `ConfigKeys.isIgnoredBySerde` reports is absent; a field
-   skipped by a condition (`@SerdeSkipSerializingIf`) is present, without a default.
+3. **Skipped fields** (edge case): a field `ConfigKeys.isIgnoredBySerde` reports (static, synthetic,
+   `transient`, `@SerdeSkip` with `ALWAYS`) is absent. A field skipped on a condition (`@SerdeSkip` with
+   `IS_NULL`, `IS_EMPTY` or `CUSTOM`, or `@SerdeSkipSerializingIf` with any condition) is present: another
+   instance may write it, and the load reads it. Its `default` follows FR-007: the rendered value when the
+   default instance writes it, none when the default instance skips it.
 4. **Termination** (FR-009): a class already on the descent stack is referenced, never descended again.
 5. **Determinism**: the same input gives the same document: properties in the rendered order, then the
    declared order for keys not rendered; definitions in discovery order.

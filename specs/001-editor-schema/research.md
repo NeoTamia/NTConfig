@@ -186,7 +186,7 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 - **Decision**: an unresolved type variable or wildcard, `Object`, an interface or abstract class, a map
   with non-text keys, an adapter of unknown form, and a `Saveable` root (R21) are described permissively
   (`any`, or the written form). Each one produces a `SchemaWarning` (JSONPath of the key, Java type,
-  reason code, message) in the result of the generation. `GeneratedSchema.writeTo` also logs them once,
+  reason code, message) in the result of the generation. `GeneratedSchema.writeTo` also logs them, once per call,
   at warning level, through `System.Logger` (`re.neotamia.config.schema`).
 - **Rationale**: FR-009 ("warn the developer at generation time, with the path"). The generation is an
   explicit developer action with no configuration file, while `NTConfigWarning` describes an operation on

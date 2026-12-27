@@ -1,7 +1,7 @@
 # Implementation Plan: Configuration schema for the editor, per version
 
 **Branch**: `plan/001-editor-schema` (plan only; each phase of [tasks.md](tasks.md) is one branch and one
-PR from `dev`) | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md)
+PR, stacked with `gh stack` from `dev` and merged into `dev` in order) | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/001-editor-schema/spec.md`
 
@@ -92,7 +92,8 @@ specs/001-editor-schema/
 
 ```text
 gradle/libs.versions.toml                     # + ntschema version, ntschemaCore library
-settings.gradle.kts                           # + opt-in includeBuild when -Pntschema.local is set (publish* then fails)
+settings.gradle.kts                           # + opt-in includeBuild when -Pntschema.local is set
+build.gradle.kts                              # + publish* refused while -Pntschema.local is set; runDemo task
 modules/core/build.gradle.kts                 # + api(libs.ntschemaCore)
 modules/core/src/main/java/re/neotamia/config/
 ├── NTConfig.java                             # + generateSchema, setSchemaReference, registerFormat(style)
@@ -119,7 +120,8 @@ modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java   # + header-
 modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/           # style registration test
 modules/json/src/main/java/re/neotamia/config/json/JsonModule.java   # + root-key style
 modules/json/src/test/kotlin/re/neotamia/config/json/test/           # style registration test
-modules/toml/src/test/kotlin/re/neotamia/config/toml/test/           # "nothing written" guard test
+modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java   # + root-key style
+modules/toml/src/test/kotlin/re/neotamia/config/toml/test/           # style test, #:schema guard test
 src/main/kotlin/Main.kt                        # demo: reference and schema file
 docs/configuration.md, README.md               # user documentation
 ```
@@ -130,17 +132,18 @@ public types in `re.neotamia.config.schema` (R23).
 
 ## Phases of delivery
 
-Each phase is one PR from `dev`; [tasks.md](tasks.md) gives the tasks and their "Done when" commands.
+Each phase is one PR, stacked with `gh stack` from `dev` and merged into `dev` in order; [tasks.md](tasks.md)
+gives the tasks and their "Done when" commands.
 
 | Phase | PR content | Needs |
 |---|---|---|
-| 1. Setup | NTSchema dependency, opt-in composite build, smoke test | NTSchema 0.1.0 published |
+| 1. Setup | NTSchema dependency, opt-in composite build refusing publication, smoke test | NTSchema 0.1.0 published |
 | 2. Foundations | JSON value bridge, comments, nullability, capacity contributor, walker, public value types | 1 |
-| 3. US1 generation | model descent, type mapping, adapters, recursion, warnings, invariant, golden file | 2 |
+| 3. US1 generation | skeleton with an `any()` fallback, type mapping, metadata and skip rules, adapters, recursion, warnings, invariant, generated golden files | 2 |
 | 4. US1 YAML reference | reference styles, `setSchemaReference`, YAML header splice, editor-proxy test | 3 |
-| 5. US2 versions | versioned names, reference after migration, `writeTo`, `$id` | 4 |
-| 6. US3 JSON and TOML | root `$schema` key on save and load, TOML documented | 5 |
-| 7. Polish | `Saveable` inference, demo, documentation, roadmap | 6 |
+| 5. US2 versions | the reference names the current version of the model, versioned file names | 4 |
+| 6. US3 JSON and TOML | root `$schema` key in JSON and TOML on save and load, `#:schema` guard | 5 |
+| 7. Polish | `Saveable` inference, demo and `runDemo`, documentation, roadmap | 6 |
 
 ## Post-design Constitution Check
 
@@ -159,7 +162,7 @@ NTSchema model and writer without redefining them.
    the TOML writer always writes `# ` before a header line, and its reader turns a hand-written `#:schema`
    into `# :schema` on the next save. Once the fork writes a header line that starts with `#` verbatim, as
    the YAML writer does, the TOML module also writes the directive (a style that carries both, plus its
-   test; the guard T058 then changes with the contract).
+   test; the guard T064 then changes with the contract).
 3. **Spec C, arbitrary-precision numbers** (R24): C FR-013 reports a text converted to a number as a
    warning, while NTConfig writes `BigInteger`/`BigDecimal` as text. To settle in C.
 4. **Spec C, explicit null on a non-nullable wrapper** (R8): the schema refuses it, and C reports
@@ -178,10 +181,15 @@ NTSchema model and writer without redefining them.
 
 ## Complexity Tracking
 
-> No constitution violation to justify. Two tests of [tasks.md](tasks.md) have no red state (T047, the editor
-> proxy; T058, the TOML guard): they add no behaviour, so principle V ("a new behaviour starts with a failing
-> test") does not apply to them; every behaviour of the plan has its failing test.
+No constitution violation. Two exceptions to the letter of principle V are accepted, because neither adds
+a behaviour ("a new behaviour starts with a failing test"); every behaviour of the plan has its failing
+test:
 
-| Violation | Why Needed | Simpler Alternative Rejected Because |
+| Exception | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| none | | |
+| T051 `EditorProxyTest` has no red state | It checks the US1 acceptance end to end through the NTSchema validator, after the behaviours of phases 3 and 4 each had their own red | Writing it before phase 3 would keep the branch red for twenty tasks, and a commit never lands on a red state |
+| T064 `TomlSchemaDirectiveGuardTest` has no red state | It guards that no `#:schema` directive is written before its night-config spec (plan open point 2) | Without it, the directive could appear with no contract change |
+
+The publication guard of the local build (T004, T005) is build logic: `buildSrc` has no test source set, so
+its red and green are commands recorded in the PR, as for the existing `checkNoKotlinRuntime` and root
+publish guards.

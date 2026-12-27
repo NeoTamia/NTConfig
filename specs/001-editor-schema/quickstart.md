@@ -27,17 +27,17 @@ Expected: every test passes, among them:
 | `modules/core` `ExampleModelSchemaGoldenTest` | the schema of the example model, draft-07 and 2020-12, byte for byte |
 | `modules/core` `YamlSchemaReference*Test` | first line, header kept, one line after 10 cycles, versions and migration (US1-3, US2, SC-004) |
 | `modules/core` `EditorProxyTest` | the NTSchema validator, as a proxy of the editor, flags a key typo, `3000000000`, an empty primitive, a value outside the enumeration, and accepts the saved default file (US1, SC-003) |
-| `modules/core` `JsonSchemaReferenceTest` | `$schema` first, allowed by the schema, ignored on load, kept when disabled (US3) |
-| `modules/yaml`, `modules/json` `*ModuleSchemaStyleTest` | each module registers its reference style |
+| `modules/core` `RootKeySchemaReferenceTest` | JSON and TOML: `$schema` first, allowed by the schema, ignored on load, no warning nor backup on save, kept when disabled (US3) |
+| `modules/yaml`, `modules/json`, `modules/toml` `*ModuleSchemaStyleTest` | each module registers its reference style |
 
 To regenerate a golden file after an intended change: `./gradlew :modules:core:test -Dntconfig.golden.update=true`,
-then review the diff (the run fails on purpose).
+then review the diff against [data-model.md](data-model.md) (the run fails on purpose).
 
 ## 2. The example model, by hand
 
 The root demo (`src/main/kotlin/Main.kt`) saves `config.yml` (model `Config`, YAML) and `server.json`
 (model `ServerConfig`, JSON, migrated from version 1) with a reference, and writes each schema, generated
-for the format of its file, to `schemas/`. The `runDemo` task (added by phase 7, T063) runs it in
+for the format of its file, to `schemas/`. The `runDemo` task (added by phase 7, T069) runs it in
 `build/demo/`:
 
 ```bash

@@ -86,7 +86,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **Decimal value for an integer** (`25565.0`): the editor underlines it while the runtime accepts it; documented, and reported at runtime by the spec `002-config-validation`.
 - **Schema reference already present** (old version, edited by hand): replaced, never duplicated; the declared header is not altered.
 - **Version field absent from the file** while the model declares one: handled as the default version, as today; the reference names the current version of the model, whatever the file holds.
-- **Fields skipped at serialization**: a field never serialized (`transient`, `@SerdeSkip` with the `ALWAYS` condition) is absent from the schema; a field skipped only on a condition (`@SerdeSkipSerializingIf`) can be written by another instance, so it stays described, without a default.
+- **Fields skipped at serialization**: a field serde ignores both ways (`transient`, `@SerdeSkip` with the `ALWAYS` condition) is absent from the schema; a field skipped on a condition (`@SerdeSkip` with `IS_NULL`, `IS_EMPTY` or `CUSTOM`, `@SerdeSkipSerializingIf`) can be written by another instance and is read on load, so it stays described, with the default the default instance writes, or none when that instance skips it.
 - **The schema of an earlier version has not been published**: the reference is written anyway; the editor reports a schema not found, with no impact on the runtime.
 
 ## Requirements *(mandatory)*
