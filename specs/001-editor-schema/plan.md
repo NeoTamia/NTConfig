@@ -179,6 +179,8 @@ NTSchema model and writer without redefining them.
    model with the old version number, so the next `migrateAndLoad` runs the migration steps on a tree that
    already has the current shape. Existing behaviour; the reference names the current version, so the
    editor is right about the file, but the migration of such a file deserves its own fix or spec.
+8. **Defaults of recursive sections** (R5): the shared definition of a recursive class has no default on
+   its child keys; each reference carries the default of its whole section. Documented.
 
 ## Complexity Tracking
 
