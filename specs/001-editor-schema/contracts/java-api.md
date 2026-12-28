@@ -3,12 +3,26 @@
 Public API added to `ntconfig-core` (and the registration overload the format modules call). The
 signatures are normative (names, types, nullability); the bodies and every package-private class are
 not. Conventions of NTConfig hold: `@NotNull` unless `@Nullable`, unmodifiable returned collections,
-Javadoc on every public member. The NTSchema types (`SchemaDocument`, `Dialect`, `Path`) are the ones of
+Javadoc on every public member. The NTSchema types (`SchemaDocument`, `Dialect`, and the `Path` written `JsonPath` here, see Types) are the ones of
 [NTSchema 001 java-api](https://github.com/NeoTamia/NTSchema/blob/main/specs/001-schema-model-validation/contracts/java-api.md)
 (a relative link would only work with NTSchema checked out next to NTConfig);
 nothing of them is redefined. Decisions: [research.md](../research.md).
 
-## `re.neotamia.config.NTConfig` (additions)
+## Types
+
+The signatures use simple names. `NTConfig` is the class of the package `re.neotamia.config`; the new
+public types live in the package `re.neotamia.config.schema`; `SchemaDocument`, `Dialect` and the shapes
+come from NTSchema; `ConfigFormat` comes from night-config; `MigrationVersion` and `NTConfigException`
+are NTConfig's own.
+
+Two classes are named `Path`, so this contract tells them apart:
+
+- `Path` is `java.nio.file.Path`, the path of a file or a directory (`writeTo`).
+- `JsonPath` stands for NTSchema's `Path` of the package `re.neotamia.schema.validate`: a JSONPath
+  (`$.servers[2].port`), the type of the paths of the reports of spec C. `JsonPath` is a name of this
+  contract only, not a class: a source that needs both imports one and qualifies the other.
+
+## NTConfig (additions)
 
 ```java
 public class NTConfig {
@@ -86,11 +100,10 @@ public final class GeneratedSchema {
      * an existing file. Logs the warnings once per call through System.Logger "re.neotamia.config.schema" at
      * WARNING.
      */
-    public @NotNull java.nio.file.Path writeTo(@NotNull java.nio.file.Path directory,
-                                               @NotNull SchemaReference reference,
-                                               @NotNull Dialect dialect) throws IOException;
-    public @NotNull java.nio.file.Path writeTo(@NotNull java.nio.file.Path directory,
-                                               @NotNull SchemaReference reference) throws IOException;  // draft-07
+    public @NotNull Path writeTo(@NotNull Path directory, @NotNull SchemaReference reference,
+                                 @NotNull Dialect dialect) throws IOException;
+    public @NotNull Path writeTo(@NotNull Path directory, @NotNull SchemaReference reference)
+            throws IOException;                                                  // draft-07
 }
 
 /** Where the schemas of a model are published, and how their files are named. Immutable, value equality. */
@@ -123,7 +136,7 @@ public sealed interface SchemaReferenceStyle {
 }
 
 /** A key the generation described permissively. */
-public record SchemaWarning(@NotNull Path path, @NotNull String javaType, @NotNull Reason reason,
+public record SchemaWarning(@NotNull JsonPath path, @NotNull String javaType, @NotNull Reason reason,
                             @NotNull String message) {
     public enum Reason {
         UNRESOLVED_TYPE, ABSTRACT_TYPE, NON_TEXT_MAP_KEY, ADAPTER_FORM_UNKNOWN, INFERRED_FROM_SAVEABLE
@@ -131,8 +144,7 @@ public record SchemaWarning(@NotNull Path path, @NotNull String javaType, @NotNu
 }
 ```
 
-`Path` above is `re.neotamia.schema.validate.Path` (JSONPath), the type of the paths of the reports of
-spec C.
+`JsonPath` is NTSchema's `Path` (see Types), the type of the paths of the reports of spec C.
 
 ## Format modules
 

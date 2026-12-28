@@ -42,7 +42,7 @@ branch and one PR, mergeable on its own: it ends on a green gate.
 - **Style**: Java 21, `final` wherever possible, Javadoc on every public member (types of
   `re.neotamia.config.schema` and the new `NTConfig` methods), no production Kotlin in `core`. Run
   `./gradlew spotlessApply` after each code task.
-- **Sealed hierarchy** (R12): no `switch` over `re.neotamia.schema.Schema`, and no `instanceof` of a shape
+- **Sealed hierarchy** (R12): no `switch` over NTSchema's `Schema`, and no `instanceof` of a shape
   class, outside `SchemaShapes.java`. The generator only builds shapes.
 - **Report API**: never read `ValidationReport.format()` in code or in an assertion; assert on
   `anomalies()` (`path()`, `category()`).
@@ -142,8 +142,8 @@ the public value types.
   (data-model.md `Field occurrence.nullable`, R8): `int` field never nullable, even with an annotation;
   `Integer` with a non-null default not nullable; `String` with a null default nullable; a field annotated
   with a test annotation `@Retention(RUNTIME) annotation class Nullable` nullable; a field whose type use
-  carries a `TYPE_USE` runtime `Nullable` nullable; `org.jetbrains.annotations.Nullable` (class retention)
-  not nullable. **Expected red**: does not compile.
+  carries a `TYPE_USE` runtime `Nullable` nullable; `org.jetbrains.annotations.Nullable` (class retention;
+  qualified because several annotations are named `Nullable`) not nullable. **Expected red**: does not compile.
 - [ ] T013 Create `modules/core/src/main/java/re/neotamia/config/SchemaNullability.java`
   (`static boolean acceptsNull(Field field, Object renderedDefault)`, the single place of the rule, Javadoc
   saying spec C reuses it). **Done when**:
@@ -529,7 +529,7 @@ it reports nothing and backs nothing up.
   `schemas`, base `config`) and `ServerConfig` (base `server`), and write both schemas to `schemas/` with
   `writeTo`, each generated for the format of its file (R18): `Config` for YAML (`config.yml`),
   `ServerConfig` for JSON (`server.json`). Register a `runDemo` `JavaExec` task in the root
-  `build.gradle.kts` (main class `re.neotamia.config.main.MainKt`, the runtime classpath of the main source
+  `build.gradle.kts` (main class `re.neotamia.config.main.MainKt`, qualified because `JavaExec` takes the binary name, the runtime classpath of the main source
   set, working directory `build/demo`, created first), so the demo runs from the command line. **Done when**: `./gradlew runDemo && head -n 1 build/demo/config.yml` prints the line of quickstart
   section 2, and `ls build/demo/schemas/` lists the two files it states. **Commit**: `docs(demo): write the editor schema and its reference`.
 - [ ] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
