@@ -156,9 +156,10 @@ save(model, file)
   strict check, backup, report       -> unchanged
   copy the comments of the file      -> header and comments of the file win (existing behaviour)
   style of the format?
-    header line:  drop every line that, trimmed, starts with the prefix, from the header and from the
-                  comment of the first top-level key; if the model has a reference, prepend
-                  "<prefix><resolve(version)>"
+    header line:  if the model has a reference: drop every line that, trimmed, starts with the prefix,
+                  from the header and from the comment of the first top-level key, then prepend
+                  "<prefix><resolve(version)>"; else nothing (the header of the file, a hand-written
+                  reference included, is written back unchanged)
     root key:     put "$schema" first in the rendered tree: resolve(version) if the model has a
                   reference, else the value of the file, if any
     none:         nothing
