@@ -19,8 +19,10 @@ One per (model class, format class) and per `NTConfig` instance, built on first 
 | strict | NTSchema `Validator` | options: defaults plus `decimal-for-integer -> ERROR` (R12) |
 | plan | walk plan | per field: key, declared type, adapter flag, probe kind, assertions (R7, R8, R9) |
 
-Immutable. Built only when the model passes the first-use checks (R15); cleared by `registerTypeAdapter`,
-`setNamingStrategy` (both), `clearNamingStrategy`, `registerFormat` (both).
+Immutable. Built only when the model passes the first-use checks (R15), from the default instance of the
+public no-argument constructor, or from the instance of the first load when the class has none (R14);
+cleared by `registerTypeAdapter`, `setNamingStrategy` (both), `clearNamingStrategy`, `registerFormat`
+(both): the state of the instance the generation reads (B plan, Performance Goals).
 
 ### Visited value (internal, `ModelValueWalker`)
 
@@ -60,7 +62,7 @@ A `FLOAT` probe failure is built with severity ERROR explicitly (`Anomaly.Builde
 
 | Field | Type | Rule |
 |---|---|---|
-| file | `java.nio.file.Path` | the loaded file |
+| file | `Path` (the JDK file path) | the loaded file |
 | report | NTSchema `ValidationReport` | the complete report, `isSuccess()` false |
 | message | `String` | `"<file> is not a valid configuration: <n> error(s)"`, LF, then `report.format()` |
 
@@ -121,8 +123,9 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
    modes.
 6. **Arbitrary-precision numbers** (R20): a numeric text or a number gives no anomaly.
 7. **Explicit null** (R21): `missing-value` error for every field B R8 does not make nullable.
-8. **Reserved keys**: the version keys and the root `$schema` of a root-key format are never unknown (the
-   schema of B allows them).
+8. **Reserved keys**: the version keys are never unknown. The root `$schema` of a root-key format is never
+   unknown when the model does not declare it (the schema of B allows it); a model that declares it owns
+   it, and its value is validated as the declared field (B R16).
 9. **Same rule as the editor** (SC-002): every constraint of the report is a keyword of the written schema,
    from the same `DeclaredConstraints` value; the NTConfig checks of R8 and R9 cover only what JSON Schema
    cannot express.

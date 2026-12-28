@@ -3,12 +3,24 @@
 Public API added to or changed in `ntconfig-core`. The signatures are normative (names, types,
 nullability); the bodies and every package-private class are not. Conventions of NTConfig hold: `@NotNull`
 unless `@Nullable`, unmodifiable returned collections, Javadoc on every public member. The NTSchema types
-(`ValidationReport`, `Anomaly`, `Category`, `Severity`, `Path`) are the ones of
+(`ValidationReport`, `Anomaly`, `Category`, `Severity`, and the `Path` written `JsonPath` here, see Types) are the ones of
 [NTSchema 001 java-api](https://github.com/NeoTamia/NTSchema/blob/dev/specs/001-schema-model-validation/contracts/java-api.md);
 nothing of them is redefined. Decisions: [research.md](../research.md). Categories, severities and messages:
 [report.md](report.md).
 
-## `re.neotamia.config.NTConfig` (additions and changed behaviour)
+## Types
+
+The signatures use simple names. `NTConfig`, `NTConfigException`, `NTConfigWarning`, `Strictness` and the
+new public types live in the package `re.neotamia.config`; `ValidationReport`, `Anomaly`, `Category` and
+`Severity` come from NTSchema; `FileConfig` and `SerdeException` from night-config.
+
+Two classes are named `Path`, so this contract tells them apart, as the contract of spec B does:
+
+- `Path` is the JDK path of a file (`java.nio.file.Path`).
+- `JsonPath` stands for NTSchema's `Path` (package `re.neotamia.schema.validate`), the JSONPath of an
+  anomaly. It is a name of this contract only, not a class.
+
+## NTConfig (additions and changed behaviour)
 
 ```java
 public class NTConfig {
@@ -43,6 +55,10 @@ not a `Saveable` or `SaveableCommented` root:
 - A `SerdeException` of the deserialization of a tree the report accepted throws
   `NTConfigValidationException` whose report holds one more anomaly (`ntconfig:assertion` or
   `ntconfig:deserialization`, research R4); the instance may then be partly filled.
+- The root `$schema` key of a root-key format (JSON, TOML) follows spec B: when the model does not declare
+  it, the schema allows it, so it is never `unknown-key`, and it is not passed to the model; when the model
+  declares it (a root field whose key is `$schema` in that format), it is a key of the model, validated
+  like any other.
 - The load no longer emits `UNKNOWN_KEYS`: the unknown keys of the file are `unknown-key` anomalies of the
   `VALIDATION` warning (normal mode) or of the exception (strict mode). The save still emits
   `UNKNOWN_KEYS` when it removes them, after a backup.
@@ -53,14 +69,14 @@ not a `Saveable` or `SaveableCommented` root:
 - `registerTypeAdapter`, `setNamingStrategy` (both overloads), `clearNamingStrategy` and `registerFormat`
   (both overloads) drop the cached validation models of the instance.
 
-## `re.neotamia.config.NTConfigValidationException` (new)
+## NTConfigValidationException (new)
 
 ```java
 /** A load or a validation refused a file: {@link #report()} holds every anomaly. */
 public final class NTConfigValidationException extends NTConfigException {
-    public NTConfigValidationException(@NotNull java.nio.file.Path file, @NotNull ValidationReport report);
+    public NTConfigValidationException(@NotNull Path file, @NotNull ValidationReport report);
     /** The refused file. */
-    public @NotNull java.nio.file.Path file();
+    public @NotNull Path file();
     /** The complete report; {@code isSuccess()} is false. */
     public @NotNull ValidationReport report();
     // getMessage(): "<file> is not a valid configuration: <n> error(s)" + "\n" + report.format()
@@ -69,7 +85,7 @@ public final class NTConfigValidationException extends NTConfigException {
 
 `NTConfigException` is unchanged (`public class`, public constructors `(String)` and `(String, Throwable)`).
 
-## `re.neotamia.config.NTConfigCategories` (new)
+## NTConfigCategories (new)
 
 ```java
 /** The NTSchema categories NTConfig adds to the report. Codes and default severities are stable. */
@@ -82,7 +98,7 @@ public final class NTConfigCategories {
 }
 ```
 
-## `re.neotamia.config.NTConfigWarning` (changed, break)
+## NTConfigWarning (changed, break)
 
 ```java
 public record NTConfigWarning(

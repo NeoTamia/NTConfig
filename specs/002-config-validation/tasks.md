@@ -80,7 +80,8 @@ the public report types, the warning change, the messages, the cache of the vali
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
   `@SerdeAssert(NOT_EMPTY)`), `BadDefaultModel` (`names: List<String> = listOf("a", null)`), a
-  `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step. Fixtures
+  `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `SchemaOwnerModel` (a
+  root `String` field with `@SerdeKey("$schema")`, B R16). Fixtures
   under `modules/core/src/test/resources/validation/`: `valid.yml`, `three-errors.yml`
   (`servers[2].port: "abc"`, `difficulty: easy`, `port: 3000000000`), `lenient.yml` (`prot: 25565`,
   `ratio: 2.0`), `conversions.yml`, `explicit-null.yml` (`port:`), and the JSON and TOML twins of
@@ -288,7 +289,9 @@ strict mode.
   FR-042, US4 scenarios 1 and 5; accepted exception to principle V, plan Complexity Tracking: no red): for
   every model of T002 and a file with unknown keys at the root, in a section, in a list item and in a map
   of sections, the `unknown-key` paths of `validate` equal `UnknownKeyDetector.findUnknownPaths` on the
-  same tree; a normal load then a save of that file gives one `VALIDATION` warning, then one
+  same tree, including a JSON file with a root `$schema` for a model that does not declare it (neither
+  reports it) and for `SchemaOwnerModel` of T002 (a root field with `@SerdeKey("$schema")`: neither reports
+  it, and a number there is `wrong-type` in the report, B R16); a normal load then a save of that file gives one `VALIDATION` warning, then one
   `UNKNOWN_KEYS` warning with `removing` true and a backup that holds the original bytes; a strict save
   writes nothing. **Done when**: `./gradlew :modules:core:test --tests 'UnknownKeysDifferentialTest'`
   passes on first run. **Commit**: `test(core): pin that the report and the save agree on unknown keys`.

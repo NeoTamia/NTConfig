@@ -68,7 +68,7 @@ reader of a finished shape in B): reconciling means changing that class and its 
 
 | Id | Assumption | Used by | If 004 differs |
 |---|---|---|---|
-| A1 | For a `java.lang.reflect.Field` (record components included), night-config gives the declared constraints as values: a kind (`RANGE`, `PATTERN`, `LENGTH`, `SIZE`) and its values. RANGE: optional inclusive `minimum` and `maximum` as `BigDecimal`. PATTERN: the regular expression text. LENGTH, SIZE: optional `min` and `max` as non-negative `int`. Assumed form: `SerdeConstraints.of(Field)` returning a `List<SerdeConstraint>` (sealed: `Range`, `Pattern`, `Length`, `Size`) | `DeclaredConstraints` | If 004 only ships runtime-retained annotations, `DeclaredConstraints` reads the annotations itself; if it ships exclusive bounds, `NumericBounds` gains exclusive flags (written `exclusiveMinimum`/`exclusiveMaximum`) |
+| A1 | For a reflected `Field` (record components included), night-config gives the declared constraints as values: a kind (`RANGE`, `PATTERN`, `LENGTH`, `SIZE`) and its values. RANGE: optional inclusive `minimum` and `maximum` as `BigDecimal`. PATTERN: the regular expression text. LENGTH, SIZE: optional `min` and `max` as non-negative `int`. Assumed form: `SerdeConstraints.of(Field)` returning a `List<SerdeConstraint>` (sealed: `Range`, `Pattern`, `Length`, `Size`) | `DeclaredConstraints` | If 004 only ships runtime-retained annotations, `DeclaredConstraints` reads the annotations itself; if it ships exclusive bounds, `NumericBounds` gains exclusive flags (written `exclusiveMinimum`/`exclusiveMaximum`) |
 | A2 | Semantics: bounds inclusive and compared by value; a length counts **code points** (as NTSchema); a size counts the items of a collection or an array, the entries of a map; a pattern is **searched**, not anchored (`find()`, as JSON Schema and NTSchema) | the contributors (R16), SC-002 | A divergence (UTF-16 length, `matches()`) breaks SC-002: reconcile the night-config side (the declared meaning must be the one of the written schema) |
 | A3 | night-config evaluates the existing assertions of a field (`@SerdeAssert`, `@SerdeConfig` asserts) on a Java value **without throwing**, for the deserialization phase: assumed `SerdeAsserts.check(Field, Object value)` returning the messages of the failed assertions (empty when all pass) | assertions (R9) | If 004 does not expose it, the assertions stay reported through the backstop (R4), first failure only (the interim behaviour of phases 1 to 3), and FR-005 stays partial: to bring to the user then |
 | A4 | Constraints are declared on fields; a constraint on the items of a collection (type-use annotation) is not in 004 | out of scope of the spec | If 004 has them, a later spec of NTConfig maps them to the item shapes |
@@ -112,7 +112,7 @@ reader of a finished shape in B): reconciling means changing that class and its 
   and the native temporals of TOML (`LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime`) to their
   ISO text with the seconds always written (`DateTimeFormatter.ISO_LOCAL_DATE`, `ISO_LOCAL_TIME`,
   `ISO_LOCAL_DATE_TIME`, `ISO_OFFSET_DATE_TIME`), so that the formats of the schema of B check them. Any
-  other object is kept: NTSchema reports it `wrong-type` (`<java.class.Name>`).
+  other object is kept: NTSchema reports it `wrong-type` (found `<full.name.of.the.Class>`, its rendering).
 - **Rationale**: NTSchema validates generic JSON values (contract java-api, `Validator.validate`); B's
   `SchemaJsonValues` converts a *rendered default* (Float through `Float.toString`), while a read value must
   keep what the file holds, `25565.0` included, for `decimal-for-integer`.
@@ -200,13 +200,15 @@ reports no cascade; neither does NTConfig).
 ## R10. Unknown keys: from the report on load, from the detector on save
 
 - **Decision**: on load, the unknown keys are the `unknown-key` anomalies of the report (closed sections of
-  B, the version keys and the root `$schema` of B allowed), with the suggestion of NTSchema in the message
+  B, the version keys allowed, and the root `$schema` of a root-key format allowed when the model does not
+  declare it; a model that declares `$schema` owns it and its value is checked as its field, B R16), with the suggestion of NTSchema in the message
   (FR-043) and the index in the path of a list item. The load no longer emits an `UNKNOWN_KEYS` warning:
   the `VALIDATION` warning carries them (R11), and `MigrationResult.unknownKeys()` lists their paths. The
   save keeps `UnknownKeyDetector` (it compares two trees and drives the removal and the backup); its
   `UNKNOWN_KEYS` warning, with the backup path and `removing`, is unchanged. A differential test pins that,
   for every test model and a file with unknown keys at every depth, the paths of the report equal the
-  paths of the detector.
+  paths of the detector, also for a JSON file holding a root `$schema` with a model that does not declare
+  it (neither reports it) and with one that does (both treat it as a field).
 - **Rationale**: spec, "this spec replaces its provisional unknown-key detection with the validation
   report"; the save is not a validation of a file but a write of a model, and FR-042 (no removal without a
   report and a backup) is already met by the detector.
@@ -263,8 +265,17 @@ reports no cascade; neither does NTConfig).
   format class), holds the `SchemaDocument` generated by B, the two `Validator`s (normal, strict) and the
   walk plan of the model (fields, keys, adapters, assertions, probes). It is filled on the first validation
   of a key (R15) and **cleared** by every method that changes what the generation reads (B R24):
-  `registerTypeAdapter`, both `setNamingStrategy`, `clearNamingStrategy`, both `registerFormat`. A
-  `ConcurrentHashMap` with `computeIfAbsent`; the values are immutable.
+  `registerTypeAdapter`, both `setNamingStrategy`, `clearNamingStrategy`, both `registerFormat` (the
+  reference style of a format). A `ConcurrentHashMap` with `computeIfAbsent`; the values are immutable.
+- **Key and the state of B**: the plan of B (Performance Goals) states that the generation reads the state
+  of the `NTConfig` instance (the naming strategy of the format, the type adapters, the reference style) as
+  well as (model, defaults, format), and that a cache of C keys on that state or is dropped when it
+  changes: C drops it. The defaults are not in the key: they come from the public no-argument constructor,
+  or, for a class without one, from the instance of the first load (`load(Path, T)`); they change only the
+  `default` metadata, the written form of an adapter (B R10) and the first-use check of the defaults (R15),
+  and the same class keeps the same rules for every later load. A schema reference does not change the
+  schema (B R16: the root `$schema` is allowed whether a reference is set or not), so `setSchemaReference`
+  does not clear the cache.
 - **Budget**: SC-005 is measured on a warm cache (the spec says so since speckit-clarify): the first load of
   a model generates its schema, outside the budget. `ValidationBudgetTest` builds a model of 1,000 keys
   (sections and lists), validates its saved file 5 times to warm the JIT, then takes the median of 20
