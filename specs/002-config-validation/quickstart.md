@@ -8,7 +8,7 @@ Runnable checks that prove spec C works, from the automated suites to a manual c
 
 - JDK 21 (Gradle toolchains download it).
 - Spec B in the branch (NTSchema 0.1.0 resolved from `repo.neotamia.re/releases`, the schema generation).
-- For phase 4: the night-config release holding spec 004, resolved from `repo.neotamia.re`.
+- For phase 4: the night-config release holding specs 003 and 004, resolved from `repo.neotamia.re`.
 
 ## 1. Automated suites
 
@@ -28,7 +28,7 @@ Expected: every test passes, among them:
 | `modules/core` `MigrationValidationTest` | the migrated content is validated, current paths, nothing written on error (US1-8) |
 | `modules/core` `ValidationWarningTest` | one `VALIDATION` warning per load, none when clean, log lines, a failing receiver (US2) |
 | `modules/core` `StrictValidationTest`, `UnknownKeysDifferentialTest` | strict severities, per-call override, list paths, suggestion, report and detector agree (US4) |
-| `modules/core` `DeclaredConstraintsTest`, `ConstraintSchemaParityTest`, `ConstraintFirstUseTest`, `AssertionReportTest` | constraints in the report and in the schema, first-use refusals, intersection with the type, every assertion (US3, SC-002, FR-005) |
+| `modules/core` `DeclaredConstraintsTest`, `ConstraintSchemaParityTest`, `ConstraintFirstUseTest`, `AssertionReportTest`, `SaveViolationTest` | constraints in the report and in the schema (exclusive bounds, allowed values, exported assertions), adapted fields warned, first-use refusals through night-config, every assertion, a save of an invalid object refused (US3, SC-002, FR-005, FR-034) |
 | every module, the existing suites, and `ExplicitNullTest` | files that loaded before still load in normal mode, but the explicit null one (SC-004) |
 | `modules/core` `ValidationBudgetTest` | 1,000 keys validated in less than 50 ms on a warm cache (SC-005) |
 
@@ -59,7 +59,7 @@ fail with two `ERROR` lines; `load(path, Class, Strictness.LENIENT)` loads it ag
 
 ## 5. Constraints (phase 4)
 
-Automated: `DeclaredConstraintsTest` (a `port` bounded 1 to 65535 with the night-config annotation: `70000`
-gives `out-of-range` at `$.port`) and `ConstraintSchemaParityTest` (the generated schema holds
-`"minimum": 1, "maximum": 65535` for the same field). By hand: `generateSchema(...).toJson()` of the demo
+Automated: `ConstraintSchemaParityTest` (a `port` with `@SerdeMin(1) @SerdeMax(65535)`: `70000`
+gives `out-of-range` at `$.port`, and the generated schema holds `"minimum": 1, "maximum": 65535` for
+the same field) and `SaveViolationTest` (saving `port = 70000` throws with the report and writes nothing). By hand: `generateSchema(...).toJson()` of the demo
 model shows the bound.

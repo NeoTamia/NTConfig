@@ -15,7 +15,10 @@ with an error makes the load fail with `NTConfigValidationException` before anyt
 written; a report with warnings only reaches the `NTConfigWarningHandler` once, as a `VALIDATION` warning.
 Strict mode is a set of severity options. The constraints are declared with the serde constraint annotations
 of night-config spec 004 and read by one NTConfig class, which exports them into the schema through B's
-contributor seam, so the editor and the report apply the same rule. Decisions of the user
+contributor seam (extended with exclusive bounds, an enumeration for allowed values and the assertions
+JSON Schema expresses), so the editor and the report apply the same rule; night-config's evaluator reports
+every failed assertion and every constraint the schema does not carry, and a save of an invalid object
+fails with every violation before writing. Decisions of the user
 ([research.md](research.md) R1): constraints from night-config; validate before deserializing, with a
 backstop for a disagreeing night-config check (R4); a numeric text is a normal form of
 `BigInteger`/`BigDecimal` (former FR-013 withdrawn); an explicit null on a non-nullable field is an error.
@@ -25,7 +28,7 @@ backstop for a disagreeing night-config check (R4); a numeric text is a normal f
 **Language/Version**: Java 21 (Gradle toolchains); tests in Kotlin (`src/test/kotlin`).
 
 **Primary Dependencies**: night-config fork `re.neotamia.night-config` 3.12.0, then the release holding
-spec 004 (assumed 3.13.0, R3 A7) for phase 4; NTSchema core `re.neotamia.schema:ntschema-core` 0.1.0 (added
+spec 004 (and night-config spec 003, which 004 requires; version not fixed yet, R3) for phase 4; NTSchema core `re.neotamia.schema:ntschema-core` 0.1.0 (added
 by B, `api` of `modules/core`): `Validator`, `ValidationOptions`, `ValidationReport`, `Anomaly`, `Category`,
 `Path`. Nothing new in the catalog before phase 4.
 
@@ -74,7 +77,7 @@ deviation from principle II (assertions, phases 2 to 4) with its justification.
 specs/002-config-validation/
 ├── spec.md
 ├── plan.md              # this file
-├── research.md          # R1 to R22, assumed contract of night-config 004 (R3)
+├── research.md          # R1 to R26, the contract of night-config 004 C relies on (R3)
 ├── data-model.md        # entities, pipeline, rules
 ├── quickstart.md        # validation guide
 ├── contracts/
@@ -101,10 +104,14 @@ modules/core/src/main/java/re/neotamia/config/
 ├── ValueChecks.java                          # precision, conversion probes, assertions (R8, R9)
 ├── DeserializationBackstop.java              # night-config exception -> anomaly (R4)
 ├── ReportMessages.java                       # message hints (R19)
-├── DeclaredConstraints.java                  # phase 4: the only reader of night-config 004 (R3, R16)
-├── TextConstraints.java                      # phase 4: length and pattern value (R16)
+├── DeclaredConstraints.java                  # phase 4: the only importer of night-config 004 (R3, R9, R16, R23, R25, R26)
+├── TextConstraints.java                      # phase 4: length, pattern, allowed values (R16)
 ├── SizeConstraints.java                      # phase 4: size value (R16)
-└── SchemaFieldContributors.java              # phase 4: + the declared-constraints contributor (from B)
+├── NumericBounds.java                        # phase 4, from B: + exclusive flags (R16)
+├── SchemaNullability.java                    # phase 4, from B: + @SerdeAssert(NOT_NULL) (R25)
+├── SchemaTypeShapes.java                     # phase 4, from B: enumeration for allowed values (R16)
+├── SchemaFieldContributors.java              # phase 4, from B: + the declared-constraints contributor
+└── schema/SchemaWarning.java                 # phase 4, from B: + Reason.CONSTRAINT_NOT_EXPORTED (R26)
 modules/core/src/test/kotlin/re/neotamia/config/              # unit tests of the package-private classes
 modules/core/src/test/kotlin/re/neotamia/config/validation/   # load, validate, receiver, strict, constraints
 modules/core/src/test/resources/validation/                   # fixtures (YAML, JSON, TOML)
@@ -126,7 +133,7 @@ tasks and their "Done when" commands. Phase 1 is based on the last branch of B's
 | 1. Foundations | read-tree bridge, walker, categories, exception, warning report component, cache with first-use check, message hints | B merged or below in the stack |
 | 2. US1 + US2 report and receiver | validation in every load path and `validate`, precision loss, probes, backstop, explicit null, migrations, `VALIDATION` warning, logging per anomaly, unknown keys from the report | 1 |
 | 3. US4 strict mode | strict severities for the implicit conversions, per-call override, list paths, suggestion, differential test of the unknown keys | 2 |
-| 4. US3 constraints | night-config bump, reconciliation of R3, `DeclaredConstraints`, contributors, first-use refusals, assertions evaluated, SC-002 | 3 and night-config spec 004 released |
+| 4. US3 constraints | night-config bump, check of R3 against the release, `DeclaredConstraints`, exclusive bounds and allowed values in B's seam, assertions exported, first use through night-config, evaluation of the read, write check on save, adapted fields, SC-002 | 3 and night-config specs 003 and 004 released |
 | 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 4 |
 
 If night-config 004 is late, phase 5 can be rebased below phase 4 (it touches no constraint code but its
@@ -140,18 +147,38 @@ report without redefining it, and isolates the API of night-config 004 in one cl
 
 ## Open points
 
-1. **night-config spec 004** (R3): the reading contract A1 to A8 is assumed. Reconcile when 004 is
-   planned: the kinds and values of a constraint, the code-point length and the searched pattern (A2), the
-   non-throwing evaluation of the assertions (A3: without it FR-005 stays partial, a question for the user),
-   the portable pattern rule (A5), constraints on adapter fields (A8), the release version (A7).
+1. **night-config spec 004** (R3): reconciled with its API at 3a7c54b1, before its final review. A change
+   of the review changes `DeclaredConstraints` and its tests only; the first task of phase 4 checks R3
+   against the release. The release version is not fixed (004 needs night-config spec 003 first).
 2. **Interim assertions** (R9): from phase 2 to phase 4, a failed assertion is reported through the
-   backstop, first failure only. Recorded in the PR of phase 2.
+   backstop, first failure only. Recorded in the PR of phase 2. Lifted in phase 4 by the evaluator of 004;
+   stays for a serde context without key description (R3), tested.
 3. **Double precision of JSON numbers** (R20): a JSON number with more digits than a `double` holds is
    already rounded by the parser before NTConfig sees it; NTConfig cannot report it. Documented.
 4. **`validate` and migrations** (R11): `validate` checks the file as it is against the current model; a
    file at an older version reports the keys its migration would rename. `migrateAndLoad` gives the report
    of the migrated content. Revisit if a migrating `validate` is asked for.
 5. **Save without migration** (B plan, open point 7): unchanged by C.
+
+## Changes to spec B
+
+C is stacked on B (PR #59) and does not edit spec 001; its phase 4 extends B's implementation. Where C now
+says something else than B:
+
+1. **`NumericBounds` gets exclusive bounds** (R16): B's value is inclusive only (B R7, data-model
+   `NumericBounds`); C adds an exclusive flag per side, writes `exclusiveMinimum`/`exclusiveMaximum` on
+   number shapes and the equivalent inclusive bounds on integer shapes.
+2. **A contributor may change the kind of a shape** (R16): allowed values turn B's `string()` of a `String`
+   field (B type mapping) into `enumOf(values)`; B's rule "later contributors may only narrow" (B data-model
+   "Rules" 6) holds for the accepted values, not for the kind of the builder.
+3. **Nullability** (R25): B R8 makes a reference field with a null default or `@Nullable` nullable; C makes
+   a field with a read-phase `@SerdeAssert(NOT_NULL)` not nullable whatever its default.
+4. **`NOT_EMPTY` exported** (R25): a minimum length, item count or entry count of 1, which B never writes.
+5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26): a new reason beside B's five.
+6. **Adapted fields** (R26): B R10 describes them by their written form with no bound; C keeps that and
+   warns when a night-config constraint is left out.
+7. **Golden files**: unchanged, since B's example model declares no constraint and no assertion; a
+   constrained model gets its own golden file in phase 4.
 
 ## Complexity Tracking
 
@@ -162,5 +189,5 @@ letter of principle V, because they add no behaviour:
 |-----------|------------|-------------------------------------|
 | `UnknownKeysDifferentialTest` (phase 3) has no red state | It pins that the report and `UnknownKeyDetector` agree, after both exist | There is no behaviour to make red: both already exist when it is written |
 | `ValidationBudgetTest` (phase 5) has no red state | It measures SC-005 once the pipeline and the cache exist | A red budget would need a slowed implementation |
-| The reconciliation task of phase 4 (R3) is a review, not a test | It compares the released 004 with the assumed contract | Its outcome is the next tasks' tests |
-| Principle II ("a report lists all the anomalies"), between phases 2 and 4: failed assertions are reported first failure only, through the backstop (R9) | Every assertion needs the non-throwing evaluator of night-config 004 (R3 A3), not released before phase 4 | Copying the assertion resolution of night-config into NTConfig (R9) duplicates a night-config feature; the interim is no worse than today (the first exception) and is lifted by T046 |
+| The first task of phase 4 (R3) is a review, not a test | It compares the released 004 with R3 | Its outcome is the next tasks' tests |
+| Principle II ("a report lists all the anomalies"), between phases 2 and 4: failed assertions are reported first failure only, through the backstop (R9) | Every assertion needs the evaluator of night-config 004 (`SerdeEvaluator`, R3), not released before phase 4 | Copying the assertion resolution of night-config into NTConfig (R9) duplicates a night-config feature; the interim is no worse than today (the first exception) and is lifted by T046 and T047 |
