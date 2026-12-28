@@ -620,7 +620,8 @@ Agent B (code, in number order, once A is done): T024 -> T025 -> ... -> T044
 ### Incremental delivery
 
 1. Phase 5 (US2) once migrations are used with the reference.
-2. Phase 6 (US3) for JSON; TOML waits for the fork (plan open point 2).
+2. Phase 6 (US3): the root `$schema` key in JSON and TOML; only the TOML `#:schema` directive waits for the
+   night-config spec (plan open point 2).
 3. Phase 7: `Saveable`, demo, documentation, roadmap, quickstart run.
 
 ## Notes
