@@ -22,13 +22,14 @@ Expected: every test passes, among them:
 | Suite | Proves |
 |---|---|
 | `modules/core` `ReadTreeValuesTest`, `ModelValueWalkerTest` | the read tree as a JSON value, the paths paired with the fields (R5, R7) |
-| `modules/core` `LoadReport*Test` | several errors in one report, paths with indices, enumeration values, type capacity, explicit null, nothing deserialized on error (US1, SC-001) |
+| `modules/core` `LoadReportTest` | several errors in one report, paths with indices, enumeration values, type capacity, nothing deserialized on error (US1, SC-001) |
 | `modules/core` `ImplicitConversionTest` | `decimal-for-integer`, `ntconfig:precision-loss`, probes, no anomaly for `BigInteger` text (FR-010 to FR-014) |
+| `modules/core` `AdapterAndBackstopTest`, `ExplicitNullTest`, `ValidateApiTest` | adapter errors, a refused deserialization at its path, the explicit null, `validate` (FR-001, FR-004, R4, R21) |
 | `modules/core` `MigrationValidationTest` | the migrated content is validated, current paths, nothing written on error (US1-8) |
 | `modules/core` `ValidationWarningTest` | one `VALIDATION` warning per load, none when clean, log lines, a failing receiver (US2) |
 | `modules/core` `StrictValidationTest`, `UnknownKeysDifferentialTest` | strict severities, per-call override, list paths, suggestion, report and detector agree (US4) |
-| `modules/core` `DeclaredConstraintsTest`, `ConstraintSchemaParityTest` | constraints in the report and in the schema, first-use refusals, intersection with the type (US3, SC-002) |
-| `modules/core` `LoadCompatibilityTest` | every existing fixture still loads in normal mode, but the explicit null one (SC-004) |
+| `modules/core` `DeclaredConstraintsTest`, `ConstraintSchemaParityTest`, `ConstraintFirstUseTest`, `AssertionReportTest` | constraints in the report and in the schema, first-use refusals, intersection with the type, every assertion (US3, SC-002, FR-005) |
+| every module, the existing suites, and `ExplicitNullTest` | files that loaded before still load in normal mode, but the explicit null one (SC-004) |
 | `modules/core` `ValidationBudgetTest` | 1,000 keys validated in less than 50 ms on a warm cache (SC-005) |
 
 ## 2. The demo, by hand

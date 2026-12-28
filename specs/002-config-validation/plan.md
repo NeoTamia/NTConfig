@@ -63,7 +63,8 @@ unchanged; no Kotlin stdlib in a POM.
 | Technical constraints | Spotless, LF, `final`, Javadoc, typed accessors; night-config changes go through night-config spec 004 | pass |
 | Development flow | Branches from `dev` (stacked), conventional commits, `!` for the `NTConfigWarning` break (R11), documents in English, NTSchema owns the report format: NTConfig only adds `ntconfig:` categories | pass |
 
-No violation: Complexity Tracking lists only the accepted exceptions to the letter of principle V.
+Complexity Tracking lists the accepted exceptions to the letter of principle V, and one interim
+deviation from principle II (assertions, phases 2 to 4) with its justification.
 
 ## Project Structure
 
@@ -154,10 +155,12 @@ report without redefining it, and isolates the API of night-config 004 in one cl
 
 ## Complexity Tracking
 
-No constitution violation. Accepted exceptions to the letter of principle V, because they add no behaviour:
+One temporary deviation from principle II, lifted by phase 4 (last row), and accepted exceptions to the
+letter of principle V, because they add no behaviour:
 
 | Exception | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | `UnknownKeysDifferentialTest` (phase 3) has no red state | It pins that the report and `UnknownKeyDetector` agree, after both exist | There is no behaviour to make red: both already exist when it is written |
 | `ValidationBudgetTest` (phase 5) has no red state | It measures SC-005 once the pipeline and the cache exist | A red budget would need a slowed implementation |
 | The reconciliation task of phase 4 (R3) is a review, not a test | It compares the released 004 with the assumed contract | Its outcome is the next tasks' tests |
+| Principle II ("a report lists all the anomalies"), between phases 2 and 4: failed assertions are reported first failure only, through the backstop (R9) | Every assertion needs the non-throwing evaluator of night-config 004 (R3 A3), not released before phase 4 | Copying the assertion resolution of night-config into NTConfig (R9) duplicates a night-config feature; the interim is no worse than today (the first exception) and is lifted by T046 |

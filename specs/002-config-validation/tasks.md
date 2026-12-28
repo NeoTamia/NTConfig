@@ -145,7 +145,8 @@ the public report types, the warning change, the messages, the cache of the vali
   unknown key as WARNING, `strict` as ERROR; the first get of `BadDefaultModel` throws `NTConfigException`
   whose message names `$.names[1]` and the class, and a second get throws again (no entry kept).
   **Expected red**: does not compile.
-- [ ] T016 Create `modules/core/src/main/java/re/neotamia/config/ValidationModels.java` (per instance,
+- [ ] T016 Create `modules/core/src/main/java/re/neotamia/config/ValidationModels.java` (data-model.md
+  `Validation model.plan`, filled with the fields, keys and probe kinds of `ModelValueWalker`; per instance,
   `ConcurrentHashMap` keyed by model class and format class; the default validated with the strict
   options through `ReadTreeValues` of the rendered default) and call its `clear()` from the six `NTConfig`
   mutators. **Done when**: `./gradlew :modules:core:test --tests 'ValidationModelsTest'`.
@@ -166,7 +167,8 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   scenarios 1 to 5 and 7, SC-001, data-model.md "Pipeline of a load"), in YAML, JSON and TOML
   (`three-errors.*`): `load(path, Root::class.java)` throws `NTConfigValidationException` whose `errors()`
   are exactly `$.servers[2].port` `wrong-type` (expected `integer`, found `"abc"`), `$.difficulty`
-  `not-in-enum` (expected lists `"EASY"`, `"NORMAL"`, `"HARD"`), `$.port` `out-of-range` (expected the
+  `not-in-enum` (expected lists `"EASY"`, `"NORMAL"`, `"HARD"`, message contains `"EASY"`, the case
+  suggestion), `$.port` `out-of-range` (expected the
   bounds of `int`); `load(path, instance)` leaves every field of the instance at its default;
   `valid.*` loads, and `validate` would be empty (asserted in T030). **Expected red**: the load throws the
   night-config `NTConfigException` of the first error, not an `NTConfigValidationException`.
@@ -230,7 +232,8 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   edge case, SC-004 exception): `explicit-null.yml` on `NullableModel` gives one `missing-value` error at
   `$.port` whose message contains `remove the key to use the default value`; a JSON `null` for an `int`
   gives `missing-value`; null for the `@Nullable` field and for the null-default field gives no anomaly;
-  the absence of `port` gives no anomaly. **Expected red**: the message has no hint (`ReportMessages` is not
+  the absence of `port` gives no anomaly; `valid.yml`, `lenient.yml` and `conversions.yml` (files the previous
+  version loads) load in normal mode (SC-004). **Expected red**: the message has no hint (`ReportMessages` is not
   in the pipeline).
 - [ ] T027 [US1] Apply `ReportMessages` to the merged report in `ConfigValidation.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'ExplicitNullTest' --tests 'LoadReportTest'`. **Commit (T026,
@@ -481,6 +484,8 @@ Agent B (code, in order): T049 -> T052 -> T054 -> T055 (after A)
 
 ## Notes
 
+- **Interim state between phases 2 and 4** (plan, Complexity Tracking): a failed assertion is reported
+  through the backstop, first failure only, as night-config reports it today; T046 lifts it.
 - **Accepted exceptions to principle V**: T035 (`UnknownKeysDifferentialTest`), T037 (reconciliation) and T049
   (`ValidationBudgetTest`) add no behaviour (plan, Complexity Tracking).
 - Review at each gate: re-read the diff against the cited contracts, check that every "Expected red" was
