@@ -44,8 +44,9 @@ No Kotlin at runtime.
 demo).
 
 **Performance Goals**: no budget in spec B (generation is a developer action and does not run on save).
-Spec C will generate on every load: the generation is a pure function of (model, defaults, format) so C
-can cache it (R24).
+Spec C will generate on every load: the generation is deterministic, but it reads the state of the
+`NTConfig` instance too (naming strategy of the format, type adapters, reference style), so a cache of C
+keys on that state as well as on (model, defaults, format), or is dropped when the state changes (R24).
 
 **Constraints**: no Kotlin stdlib in a POM (`checkNoKotlinRuntime`); no package shared between JARs; no
 exhaustive `switch` over the NTSchema `Schema` outside one walker (R12); never read the text of
