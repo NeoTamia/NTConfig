@@ -362,11 +362,12 @@ fixtures with the NTSchema validator against the generated schema.
   `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it;
   `setSchemaReference(type, defaults, ref)` works for a class without a public no-argument constructor,
   while `setSchemaReference(type, ref)` on such a class throws `NTConfigException` naming the other
-  overload (contract java-api, "Errors"). **Expected red**: does not compile.
+  overload; a model with a root field `@SerdeKey("$schema")` is refused with `NTConfigException`
+  (contract java-api, "Errors"). **Expected red**: does not compile.
 - [ ] T046 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
   `getSchemaReferenceStyle`, both `setSchemaReference` overloads (they keep the reference and the default
-  instance; T054 reads its version) and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming
-  strategies). **Done when**:
+  instance; T054 reads its version; they refuse a root field with the fixed key `$schema`, research R16)
+  and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming strategies). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReferenceStyleRegistrationTest'`.
   **Commit (T045, T046)**: `feat(core): register schema reference styles and references`.
 - [ ] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
@@ -477,8 +478,10 @@ it reports nothing and backs nothing up.
     `$schema` is `unknown-key`, through `SchemaTestAccess.kt`), the YAML one does not allow it;
   - load: no unknown key reported for it (warning handler), in normal and strict mode; a
     `SaveableCommented` model does not see it; a migration keeps it;
-  - refusal: a model whose root key is `$schema` makes `generateSchema` for that format throw
-    `NTConfigException`, and a save with a reference fail with nothing written.
+  - a model that declares `$schema` (R16): with `@SerdeKey("$schema")`, and no reference, its field is
+    loaded from the file, saved from the field, described as a plain property by `generateSchema` (no
+    `allowExtra`); a field that a naming strategy turns into `$schema` makes a save with a reference fail
+    with nothing written.
 
   **Expected red**: no `$schema` is written, and a save or a load reports it as unknown.
 - [ ] T063 [US3] Implement the root-key style (data-model "Reference on save"): the root `$schema` added to
@@ -487,7 +490,8 @@ it reports nothing and backs nothing up.
   file tree and the in-memory target); the key put first into the rendered tree in `SchemaReferences.java`
   (the reference, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
   entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java`;
-  the view given to a `Saveable` without it; the reserved-key refusal. **Done when**:
+  the view given to a `Saveable` without it; all of it only when the model does not declare `$schema`, and
+  the refusal of a save with a reference when it does. **Done when**:
   `./gradlew :modules:core:test --tests 'RootKeySchemaReferenceTest'` and the
   whole `:modules:core:test`, `:modules:json:test` and `:modules:toml:test` suites. **Commit (T062, T063)**:
   `feat(core): write and reserve the root $schema key of JSON and TOML files`.

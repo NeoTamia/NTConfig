@@ -151,8 +151,9 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
 ```text
 save(model, file)
   render model                       -> rendered tree (header = @ConfigHeader)
-  find unknown keys                  -> root-key style: "$schema" is in ignoredKeys, beside the version
-                                        keys, for the file tree and the in-memory target (R16)
+  find unknown keys                  -> root-key style, model not declaring "$schema": "$schema" is in
+                                        ignoredKeys, beside the version keys, for the file tree and the
+                                        in-memory target (R16)
   strict check, backup, report       -> unchanged
   copy the comments of the file      -> header and comments of the file win (existing behaviour)
   style of the format?
@@ -160,7 +161,7 @@ save(model, file)
                   from the header and from the comment of the first top-level key, then prepend
                   "<prefix><resolve(version)>"; else nothing (the header of the file, a hand-written
                   reference included, is written back unchanged)
-    root key:     put "$schema" first in the rendered tree: resolve(version) if the model has a
+    root key:     (model not declaring "$schema") put "$schema" first in the rendered tree: resolve(version) if the model has a
                   reference, else the value of the file, if any
     none:         nothing
   write tree                         -> "$schema" stays first, also into a loaded target (R16)

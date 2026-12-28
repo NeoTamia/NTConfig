@@ -51,12 +51,15 @@ public class NTConfig {
 Errors:
 
 - `generateSchema` throws `NTConfigException` when no default instance can be built, when the rendering
-  fails (the message of the serializer, as `save` gives it), when a root key is the reserved key of the
-  style of the format, and when the key-superset invariant fails (a bug of NTConfig, with the path).
+  fails (the message of the serializer, as `save` gives it), and when the key-superset invariant fails (a
+  bug of NTConfig, with the path). A model that declares a root key `$schema` is not refused: the schema
+  describes that key like any other (research R16).
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
-- `setSchemaReference` on a model whose root key is reserved by a format is refused when that format is
-  used: at the save, with `NTConfigException`, nothing written.
+- `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has the fixed
+  key `$schema` (`@SerdeKey`, `@SerdeConfig(key)`): the model owns that key (research R16).
+- A save with a reference into a root-key format whose naming strategy turns a root field into `$schema`
+  fails with `NTConfigException`, nothing written.
 - A generated schema describes the files of the format it was generated for (research R18): publish, under
   a base name, the schema generated for the format of the files that reference that base name.
 

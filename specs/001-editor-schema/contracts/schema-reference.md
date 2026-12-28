@@ -60,6 +60,8 @@ version: 3
 - `$schema` is the first root key (the indentation above is illustrative: the writer of the format
   decides it). The generated schema of a root-key format allows it at the root (`allowExtra("$schema")`)
   and nowhere else.
+- A model that declares a root key `$schema` owns it: it loads, saves and is described like any other key,
+  and the model cannot have a reference (research R16). Otherwise:
 - On load, the root `$schema` is not given to the model, nor to a `Saveable`, and is never an unknown key
   (FR-026). On save, it is never an unknown key either (no warning, no backup, a strict save succeeds); it
   is replaced when the model has a reference, kept as the file has it otherwise (research R16).

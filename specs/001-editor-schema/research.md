@@ -252,8 +252,16 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 
 - **Decision**: in a root-key format (JSON, TOML), the reference is the root key `$schema`, written
   first (the TOML writer quotes it, `"$schema" = "..."`, since `$` is not allowed in a bare key, and writes
-  the simple values of a table before its sub-tables). The root `$schema` key is reserved:
-  - **On load**, it is neither passed to the model (nor to a `Saveable`) nor reported as unknown.
+  the simple values of a table before its sub-tables). The root `$schema` key is reserved **unless the model
+  declares it** (a root field whose key is `$schema` in that format, through `@SerdeKey`,
+  `@SerdeConfig(key)` or a naming strategy):
+  - **A model that declares it** owns it, in every format and whether a reference is set or not: it is
+    loaded into the field, written from it, and described by the schema like any other key (no
+    `allowExtra`). Such a model cannot have a reference: `setSchemaReference` refuses it when the key is
+    fixed (`@SerdeKey`, `@SerdeConfig(key)`, `ConfigKeys.hasFixedKey`), and a save with a reference into
+    a root-key format whose naming strategy turns a field into `$schema` fails with nothing written.
+  - **On load**, when the model does not declare it, it is neither passed to the model (nor to a
+    `Saveable`) nor reported as unknown.
   - **On save**, the unknown-key detection runs before the comment copy and the reference splice
     (`NTConfig.save`: render, `findUnknownKeys`, strict check, backup, report, then `copyUserComments` and
     `writeTree`). So the key goes through the existing `ignoredKeys` of
@@ -265,8 +273,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
     keeps it first also when `save(FileConfig)` writes into a loaded target, whose existing keys keep their
     position in its map: when the key is new or not first, the target entries are re-set in the rendered
     order.
-  - A model whose root key would be `$schema` is refused for a root-key format: `generateSchema` throws,
-    and a save with a reference fails with nothing written (contract java-api, "Errors").
+  - Why the model wins: constitution I makes the model the source of truth, and constitution II forbids
+    silent behaviour. Hiding a declared key on every load would leave its field at its default, with no
+    word, even for a model that never asked for a reference; refusing only the combination of a declared
+    `$schema` and a reference keeps the field and the reference from fighting over one key.
 - **Rationale**: FR-026, US3 scenarios 1 to 3. The key is the only reference channel JSON has (no
   comments), and the one Taplo reads in TOML (R17); a hand-written one must not be dropped silently
   (constitution II).

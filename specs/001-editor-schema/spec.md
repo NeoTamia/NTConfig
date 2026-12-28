@@ -115,7 +115,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **FR-023**: The reference MUST point to the schema of the current version of the model that writes the file (the version of its default instance, the one of the schema file written for the release), after a migration as without one: the keys a save writes are always the ones of the current model.
 - **FR-024**: The schema file name MUST include the version when the model declares one.
 - **FR-025**: The schemas of earlier versions MUST be produced from the model as it was at that version (at release time), never rebuilt from the migrations.
-- **FR-026**: In JSON and TOML, the reference key MUST be allowed by the schema, ignored on load by the model and never reported as an unknown key.
+- **FR-026**: In JSON and TOML, the reference key MUST be allowed by the schema, ignored on load by the model and never reported as an unknown key, unless the model declares a key of that name: then the key belongs to the model (loaded, saved and described as any other) and the model cannot have a reference.
 - **FR-027**: An existing reference MUST be replaced, never duplicated.
 
 ### Key Entities
