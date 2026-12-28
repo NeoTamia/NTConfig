@@ -78,7 +78,7 @@ open point 1, resolved).
   `ntschemaCore = { module = "re.neotamia.schema:ntschema-core", version.ref = "ntschema" }` to
   `[libraries]` of `gradle/libs.versions.toml`, and `api(libs.ntschemaCore)` to
   `modules/core/build.gradle.kts`, with a comment pointing at research R2. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.NtSchemaDependencyTest' :modules:core:checkNoKotlinRuntime`.
+  `./gradlew :modules:core:test --tests 'NtSchemaDependencyTest' :modules:core:checkNoKotlinRuntime`.
   **Commit (T002, T003)**: `build(deps): depend on NTSchema core`.
 - [ ] T004 Observe the red of the publication guard (R1). Build logic has no test source set (`buildSrc` has
   none, and the existing guards `checkNoKotlinRuntime` and the root publish guard are checked by commands),
@@ -97,7 +97,7 @@ open point 1, resolved).
   `./gradlew :modules:core:dependencies --configuration runtimeClasspath` lists
   `re.neotamia.schema:ntschema-core:0.1.0`, and with `-Pntschema.local=$NTSCHEMA` lists it substituted by a
   project of the included build;
-  `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:test --tests 're.neotamia.config.schema.NtSchemaDependencyTest'`
+  `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:test --tests 'NtSchemaDependencyTest'`
   passes. **Commit (T004, T005)**: `build: allow a local NTSchema checkout through -Pntschema.local, never published`.
 - [ ] T006 [P] Document the dependency: `AGENTS.md` (Technical Context: NTSchema core is an `api`
   dependency of `core`, pinned in the catalog; `-Pntschema.local=<absolute path>` for co-development,
@@ -127,7 +127,7 @@ the public value types.
   not compile (`SchemaJsonValues` absent).
 - [ ] T009 Create `modules/core/src/main/java/re/neotamia/config/SchemaJsonValues.java` (package-private,
   `static Object toJson(Object rendered)`). **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaJsonValuesTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaJsonValuesTest'`.
   **Commit (T008, T009)**: `feat(core): convert rendered values to JSON values`.
 - [ ] T010 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaCommentsTest.kt` (R9): a null or
   blank comment gives no description; one line gives the same `description` and `markdownDescription`;
@@ -136,7 +136,7 @@ the public value types.
   only; trailing spaces of a line are dropped. **Expected red**: does not compile.
 - [ ] T011 Create `modules/core/src/main/java/re/neotamia/config/SchemaComments.java` (applies both
   descriptions to a `SchemaBuilder`). **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaCommentsTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaCommentsTest'`.
   **Commit (T010, T011)**: `feat(core): turn comments into schema descriptions`.
 - [ ] T012 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaNullabilityTest.kt`
   (data-model.md `Field occurrence.nullable`, R8): `int` field never nullable, even with an annotation;
@@ -147,7 +147,7 @@ the public value types.
 - [ ] T013 Create `modules/core/src/main/java/re/neotamia/config/SchemaNullability.java`
   (`static boolean acceptsNull(Field field, Object renderedDefault)`, the single place of the rule, Javadoc
   saying spec C reuses it). **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaNullabilityTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaNullabilityTest'`.
   **Commit (T012, T013)**: `feat(core): decide which fields accept a missing value`.
 - [ ] T014 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaFieldContributorsTest.kt` (R7, FR-011;
   data-model.md `NumericBounds.minimum`, `NumericBounds.maximum`), on the `NumericBounds` value only,
@@ -164,7 +164,7 @@ the public value types.
   `modules/core/src/main/java/re/neotamia/config/SchemaFieldContributors.java` (internal contributor
   interface taking the field and the current `NumericBounds`, returning the narrowed ones; ordered list with
   the capacity contributor; the generator applies the final bounds to the builder once).
-  **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaFieldContributorsTest'`.
+  **Done when**: `./gradlew :modules:core:test --tests 'SchemaFieldContributorsTest'`.
   **Commit (T014, T015)**: `feat(core): bound numeric keys by the capacity of their type`.
 - [ ] T016 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaShapesTest.kt` (R12): on documents
   built by hand with every shape of NTSchema 0.1.0 (the 13 permits of `Schema`, `ConstSchema` included), `SchemaShapes.describes(document, keyPath)` is
@@ -174,7 +174,7 @@ the public value types.
   without logic. **Expected red**: does not compile.
 - [ ] T017 Create `modules/core/src/main/java/re/neotamia/config/SchemaShapes.java`: the one exhaustive
   `switch` over `Schema`, no `default` branch, descending into `logic()` of every shape. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaShapesTest'` and
+  `./gradlew :modules:core:test --tests 'SchemaShapesTest'` and
   `grep -rlnE "case [A-Za-z]*Schema |instanceof [A-Za-z]*Schema\b" modules/core/src/main/java` prints only
   `SchemaShapes.java`.
   **Commit (T016, T017)**: `feat(core): walk generated schemas in one place`.
@@ -189,7 +189,7 @@ the public value types.
   `SchemaWarning` refuses null components. **Expected red**: does not compile.
 - [ ] T019 Create `modules/core/src/main/java/re/neotamia/config/schema/SchemaReference.java`,
   `SchemaReferenceStyle.java`, `SchemaWarning.java` and `package-info.java`, as contract java-api.
-  **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaValueTypesTest' :modules:core:javadoc`.
+  **Done when**: `./gradlew :modules:core:test --tests 'SchemaValueTypesTest' :modules:core:javadoc`.
   **Commit (T018, T019)**: `feat(core): add the schema reference and warning types`.
 - [ ] T020 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/GeneratedSchemaTest.kt`
   (data-model.md `GeneratedSchema.document`, `GeneratedSchema.version`, `GeneratedSchema.warnings`):
@@ -200,7 +200,7 @@ the public value types.
   **Expected red**: does not compile.
 - [ ] T021 Create `modules/core/src/main/java/re/neotamia/config/schema/GeneratedSchema.java` (warnings
   logged once per `writeTo` call through `System.Logger` `re.neotamia.config.schema`). **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.GeneratedSchemaTest'`.
+  `./gradlew :modules:core:test --tests 'GeneratedSchemaTest'`.
   **Commit (T020, T021)**: `feat(core): hold and write a generated schema`.
 - [ ] T022 Gate of phase 2.
 
@@ -243,7 +243,7 @@ the key-superset test passes for every test model.
   `modules/core/src/main/java/re/neotamia/config/SchemaTypeShapes.java` with **only** the fallback: every
   declared type is `any()`, no warning; add both `generateSchema` overloads to `NTConfig.java` (contract
   java-api). **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationSkeletonTest'` and the
+  `./gradlew :modules:core:test --tests 'SchemaGenerationSkeletonTest'` and the
   whole `:modules:core:test` suite. **Commit (T024, T025)**: `feat(core): generate the skeleton of the schema of a model`.
 - [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationScalarsTest.kt`
   (FR-002, FR-005, FR-011; type mapping rows `boolean` to enum): each scalar gets its shape and the bounds
@@ -252,7 +252,7 @@ the key-superset test passes for every test model.
   scalar is `any()` (the fallback of T025).
 - [ ] T027 [US1] Add the scalar rows to `SchemaTypeShapes.java`, and apply the final `NumericBounds` of the
   contributors once per numeric key in `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationScalarsTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaGenerationScalarsTest'`.
   **Commit (T026, T027)**: `feat(core): describe the scalar keys with the bounds of their type`.
 - [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationMetadataTest.kt`
   (FR-004, FR-006, FR-007; data-model.md `Field occurrence.comment`, `Field occurrence.nullable`, rule 3):
@@ -264,7 +264,7 @@ the key-superset test passes for every test model.
   **Expected red**: no description, nothing nullable, the conditionally skipped fields absent.
 - [ ] T029 [US1] Apply comments (T011), nullability (T013) and the skip rules (rule 3) in
   `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationMetadataTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaGenerationMetadataTest'`.
   **Commit (T028, T029)**: `feat(core): describe comments, missing values and skipped keys`.
 - [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
   (FR-002; type mapping rows `BigInteger` to `Path`): `LocalDate` `date`, `LocalTime` and `LocalDateTime`
@@ -273,7 +273,7 @@ the key-superset test passes for every test model.
   the `anyOf` of R6 with the text default; the default of a `LocalTime` of `10:00` validates against its
   own shape (NTSchema `Validator`). **Expected red**: the shapes are `any()` (the fallback of T025).
 - [ ] T031 [US1] Add the text-format rows to `SchemaTypeShapes.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationTextFormatsTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaGenerationTextFormatsTest'`.
   **Commit (T030, T031)**: `feat(core): describe dates, identifiers and big numbers`.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
   (FR-002, FR-003, FR-007, R5): a nested class is inlined and closed; two fields of the same class keep
@@ -283,7 +283,7 @@ the key-superset test passes for every test model.
   **Expected red**: nested sections are `any()` (the fallback of T025).
 - [ ] T033 [US1] Implement the model-class row (inlining, fresh-instance defaults, type-variable
   resolution) in `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationSectionsTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaGenerationSectionsTest'`.
   **Commit (T032, T033)**: `feat(core): describe nested sections`.
 - [ ] T034 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationContainersTest.kt`
   (FR-002; type mapping rows `Set` to `Map<K, V>`): sets are unique lists, lists, iterables and arrays
@@ -291,7 +291,7 @@ the key-superset test passes for every test model.
   `V`, `Map<Int, V>` `any()` with a `NON_TEXT_MAP_KEY` warning at its path (data-model.md
   `SchemaWarning.path`, `SchemaWarning.reason`). **Expected red**: containers are `any()` (the fallback of T025).
 - [ ] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
-  **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationContainersTest'`.
+  **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
 - [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
   (FR-009, R5, rule 4): a self-recursive and a mutually recursive model terminate; each recursive class is
@@ -299,7 +299,7 @@ the key-superset test passes for every test model.
   classes with the same simple name get distinct definition names, stable across runs. **Expected red**:
   `StackOverflowError` (or a timeout of 10 s set on the test).
 - [ ] T037 [US1] Implement the descent stack and the definitions in `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationRecursionTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaGenerationRecursionTest'`.
   **Commit (T036, T037)**: `feat(core): terminate on recursive models`.
 - [ ] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationPermissiveTest.kt`
   (FR-009, R10, R11; data-model.md `SchemaWarning.path`, `SchemaWarning.javaType`, `SchemaWarning.reason`):
@@ -310,7 +310,7 @@ the key-superset test passes for every test model.
   **Expected red**: the fallback of T025 gives `any()` with no warning.
 - [ ] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaGenerationPermissiveTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaGenerationPermissiveTest'`.
   **Commit (T038, T039)**: `feat(core): describe adapters and unknown types permissively, with warnings`.
 - [ ] T040 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaKeySupersetTest.kt` (package
   `re.neotamia.config`: it calls `SchemaShapes` and the invariant check of `SchemaGenerator`)
@@ -323,7 +323,7 @@ the key-superset test passes for every test model.
   throws `NTConfigException` whose message holds that JSONPath. **Expected red**: the invariant check does
   not exist (does not compile).
 - [ ] T041 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
-  **Done when**: `./gradlew :modules:core:test --tests 're.neotamia.config.SchemaKeySupersetTest'`.
+  **Done when**: `./gradlew :modules:core:test --tests 'SchemaKeySupersetTest'`.
   **Commit (T040, T041)**: `feat(core): check that the schema covers every saved key`.
 - [ ] T042 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
   (FR-010, R13): the schema of `ExampleModel` for YAML, written in draft-07 and in 2020-12, equals
@@ -334,11 +334,11 @@ the key-superset test passes for every test model.
   golden files do not exist: the test fails with the regeneration hint.
 - [ ] T043 [US1] Forward `ntconfig.golden.update` to the test JVM in `modules/core/build.gradle.kts` (only
   when given), generate the two golden files with
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.ExampleModelSchemaGoldenTest' -Dntconfig.golden.update=true`,
+  `./gradlew :modules:core:test --tests 'ExampleModelSchemaGoldenTest' -Dntconfig.golden.update=true`,
   then review them line by line against data-model "Type mapping", "Metadata of an occurrence" and
   "Rules" and the NTSchema output contract; a difference is fixed in the code (then regenerate), never
   by editing the golden. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.ExampleModelSchemaGoldenTest'`.
+  `./gradlew :modules:core:test --tests 'ExampleModelSchemaGoldenTest'`.
   **Commit (T042, T043)**: `test(core): pin the schema of the example model`.
 - [ ] T044 [US1] Gate of phase 3.
 
@@ -365,13 +365,13 @@ fixtures with the NTSchema validator against the generated schema.
   `getSchemaReferenceStyle`, both `setSchemaReference` overloads (they keep the reference and the default
   instance; T054 reads its version) and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming
   strategies). **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaReferenceStyleRegistrationTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaReferenceStyleRegistrationTest'`.
   **Commit (T045, T046)**: `feat(core): register schema reference styles and references`.
 - [ ] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
   after `YamlModule.register(ntConfig)` and after `registerYaml()`, the style of `YamlFormat` is
   `headerLine("yaml-language-server: $schema=")`. **Expected red**: the style is `none()`.
 - [ ] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
-  **Done when**: `./gradlew :modules:yaml:test --tests 're.neotamia.config.yaml.test.YamlModuleSchemaStyleTest'`.
+  **Done when**: `./gradlew :modules:yaml:test --tests 'YamlModuleSchemaStyleTest'`.
   **Commit (T047, T048)**: `feat(yaml): write schema references as a header line`.
 - [ ] T049 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceTest.kt`
   (FR-022, FR-027, R15, contract schema-reference "YAML"; YAML registered with the header-line style): the
@@ -385,7 +385,7 @@ fixtures with the NTSchema validator against the generated schema.
 - [ ] T050 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaReferences.java` (header-line
   splice of data-model "Reference on save") and call it in the private `save` of `NTConfig.java`, after
   `copyUserComments` and before `writeTree`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.YamlSchemaReferenceTest'` and the whole
+  `./gradlew :modules:core:test --tests 'YamlSchemaReferenceTest'` and the whole
   `:modules:core:test` and `:modules:yaml:test` suites. **Commit (T049, T050)**:
   `feat(core): write the schema reference on the first line of YAML files`.
 - [ ] T051 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
@@ -427,7 +427,7 @@ v3, with one reference line, and the saved file validates against the v3 schema.
   the reference always uses the unversioned name.
 - [ ] T054 [US2] Read, in `setSchemaReference`, the version of the default instance
   (`VersionUtils.extractVersion`, once) and use it in `SchemaReferences.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.YamlSchemaReferenceVersionTest'`.
+  `./gradlew :modules:core:test --tests 'YamlSchemaReferenceVersionTest'`.
   **Commit (T053, T054)**: `feat(core): point the schema reference at the current version of the model`.
 - [ ] T055 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`
   (FR-020, FR-024, FR-025, US2 scenario 3): `generateSchema(...).version()` is the version of the default
@@ -435,7 +435,7 @@ v3, with one reference line, and the saved file validates against the v3 schema.
   `<base>-v2.schema.json` of the same directory untouched. **Expected red**: `version()` is empty (the
   generator does not read it).
 - [ ] T056 [US2] Read the version of the default instance in `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaReleaseTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaReleaseTest'`.
   **Commit (T055, T056)**: `feat(core): name the schema files after the version of the model`.
 - [ ] T057 [US2] Gate of phase 5.
 
@@ -454,13 +454,13 @@ it reports nothing and backs nothing up.
   after `JsonModule.register(ntConfig)` and after `registerJson()`, the style of the JSON format is
   `rootKey("$schema")`. **Expected red**: `none()`.
 - [ ] T059 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
-  **Done when**: `./gradlew :modules:json:test --tests 're.neotamia.config.json.test.JsonModuleSchemaStyleTest'`.
+  **Done when**: `./gradlew :modules:json:test --tests 'JsonModuleSchemaStyleTest'`.
   **Commit (T058, T059)**: `feat(json): write schema references as a $schema key`.
 - [ ] T060 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
   after `TomlModule.register(ntConfig)` and after `registerToml()`, the style of `TomlFormat` is
   `rootKey("$schema")`. **Expected red**: `none()`.
 - [ ] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
-  **Done when**: `./gradlew :modules:toml:test --tests 're.neotamia.config.toml.test.TomlModuleSchemaStyleTest'`.
+  **Done when**: `./gradlew :modules:toml:test --tests 'TomlModuleSchemaStyleTest'`.
   **Commit (T060, T061)**: `feat(toml): write schema references as a root $schema key`.
 - [ ] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
   (FR-026, FR-027, R16, contract schema-reference "JSON" and "TOML"), parameterized over JSON and TOML, each
@@ -486,14 +486,14 @@ it reports nothing and backs nothing up.
   (the reference, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
   entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java`;
   the view given to a `Saveable` without it; the reserved-key refusal. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.RootKeySchemaReferenceTest'` and the
+  `./gradlew :modules:core:test --tests 'RootKeySchemaReferenceTest'` and the
   whole `:modules:core:test`, `:modules:json:test` and `:modules:toml:test` suites. **Commit (T062, T063)**:
   `feat(core): write and reserve the root $schema key of JSON and TOML files`.
 - [ ] T064 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
   (US3 scenario 4, R17): with a reference set, the first key of a saved TOML file is `"$schema"` (below the
   header comment, if any), and no line starts with `#:schema` nor `# :schema`. A guard: it passes on first run (no behaviour
   added), and fails the day the directive is written without its contract update. **Done when**:
-  `./gradlew :modules:toml:test --tests 're.neotamia.config.toml.test.TomlSchemaDirectiveGuardTest'`.
+  `./gradlew :modules:toml:test --tests 'TomlSchemaDirectiveGuardTest'`.
 - [ ] T065 [P] [US3] Document TOML in `docs/configuration.md`: the root `$schema` key (read by Taplo / Even
   Better TOML "as an URL": use an absolute location), the association in the configuration of the tools
   that do not read it (`tombi.toml` `[[schemas]]`), and the `#:schema` directive to come (R17). **Done
@@ -512,7 +512,7 @@ it reports nothing and backs nothing up.
   **Expected red**: `generateSchema` on a `Saveable` describes no key (the invariant throws).
 - [ ] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
   roots to it in `SchemaGenerator.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 're.neotamia.config.schema.SchemaInferenceTest'`.
+  `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.
   **Commit (T067, T068)**: `feat(core): infer the schema of Saveable models`.
 - [ ] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field of `ExampleModel` (T023)
   to `Config`, `setSchemaReference` for `Config` (location
