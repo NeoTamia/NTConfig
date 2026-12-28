@@ -100,7 +100,14 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
 - **Decision**: a model class reached through a field is **inlined** at each occurrence, with the
   defaults of that occurrence. A class that reaches itself (directly or through other classes) becomes a
   definition, named after its simple name (collisions get a numeric suffix in discovery order), and every
-  occurrence is a `RefSchema` carrying the description and the default of that occurrence.
+  occurrence is a `RefSchema` carrying the description and the default of that occurrence. The default
+  of an occurrence is the whole rendered section (its keys and nested values), so it is exact for that
+  occurrence. The **definition holds no default on its child keys**: it is shared by every occurrence,
+  and a default there could only describe one of them (or a fresh instance that none of them is).
+- **Limitation against FR-007**: inside a recursive section, the per-key defaults are only available
+  through the default of the section, on its reference: an editor shows that object default when
+  hovering the parent key, but completion of a child key inserts no default. Every written default
+  stays exact; only the per-key detail is missing, and only for recursive classes. Documented.
 - **Rationale**: FR-007 asks for the defaults actually written. With one definition per class, the keys
   inside the definition could only carry the defaults of one instance, while two fields of the same class
   may have different defaults. NTSchema writes the metadata of a reference correctly in both dialects

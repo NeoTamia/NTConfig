@@ -297,7 +297,9 @@ the key-superset test passes for every test model.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
 - [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
   (FR-009, R5, rule 4): a self-recursive and a mutually recursive model terminate; each recursive class is
-  one definition and every occurrence a reference carrying its own description and default; two recursive
+  one definition and every occurrence a reference carrying its own description and default (the whole
+  section, different for two occurrences with different values); no child key of a definition has a
+  `default`; two recursive
   classes with the same simple name get distinct definition names, stable across runs. **Expected red**:
   `StackOverflowError` (or a timeout of 10 s set on the test).
 - [ ] T037 [US1] Implement the descent stack and the definitions in `SchemaGenerator.java`. **Done when**:
@@ -534,7 +536,8 @@ it reports nothing and backs nothing up.
   reference, write the schema at each release and publish it, versions and earlier files (FR-025), YAML,
   JSON, TOML, which fields accept an empty value (R8: JSpecify `@Nullable` or a null default, Kotlin
   nullable types), adapters and warnings, the YAML 1.2 booleans trap (`yes`/`on` are texts), `25565.0` for
-  an integer (underlined by the editor, accepted at runtime), an unpublished earlier schema (the editor
+  an integer (underlined by the editor, accepted at runtime), the defaults of recursive sections (on the
+  section only, R5), an unpublished earlier schema (the editor
   reports it missing, no runtime effect), the one-reference-per-model limitation (R18); a five-step recipe
   for SC-005. Add the NTSchema artifact and its repository to `README.md` "Installation". **Done when**:
   `grep -n "Editor schema" docs/configuration.md` and `grep -n "NTSchema" README.md`. **Commit**:
