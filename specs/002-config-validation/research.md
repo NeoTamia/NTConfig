@@ -56,7 +56,8 @@ research R8b and R19), before its final review: small adjustments remain possibl
   ```
 
   On a save that follows a load (`migrateAndLoad` with a change, `loadAndUpdate`), the save path is
-  unchanged: render, unknown keys of `UnknownKeyDetector`, strict check, backup, report, write (R10).
+  unchanged: render, unknown keys of `UnknownKeyDetector`, strict check, backup, report, write (R10),
+  preceded from phase 4 by the write check of R23.
 - **Rationale**: FR-002 (validation on every load, a tree with an error is not deserialized), FR-004,
   FR-006. Validating before deserializing makes a refused load leave the instance untouched in every mode,
   which the strict load of today obtains only through a scratch instance.

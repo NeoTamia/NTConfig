@@ -12,7 +12,7 @@
 
 - **NTSchema `001-schema-model-validation`**: report format (anomaly, categories, severity, path) and generic data validator. This spec reuses that format as is: paths in JSONPath RFC 9535 (`$.servers[2].port`), categories identified by a stable text code, default severity aligned with JSON Schema and overridable per category through the validation options. NTConfig adds its own categories, prefixed `ntconfig:`.
 - **NTConfig `001-editor-schema`**: translation of the configuration model to a schema model; the constraints read here are exported there, through its field contributors.
-- **night-config `004-declarative-serde-constraints`** (planned in the night-config repository): the declarative constraint annotations of the serde layer (numeric bounds, text pattern, text length, collection size), checked by night-config itself at deserialization and readable by another library. NTConfig does not declare constraints of its own: it reads those declarations, exports them into the schema and reports their violations. Only User Story 3 depends on it; its release comes before the implementation of that story, and the plan of this spec writes against an assumed reading contract until the night-config spec fixes it.
+- **night-config `004-serde-constraints`** (night-config repository, planned, under review): the declarative constraint annotations of the serde layer (numeric bounds, inclusive or exclusive, text pattern in a portable subset of ECMA-262, text length, collection size, allowed text values), checked by night-config itself on read and on write with every violation collected, readable by another library, and an evaluator that reports every failed assertion and constraint of a read or a write without throwing. It requires night-config spec 003 (the key description of the engines). NTConfig does not declare constraints of its own: it reads those declarations, exports them into the schema and reports their violations. Only User Story 3 and the assertions of FR-005 depend on it; its release comes before the implementation of that story.
 - **Fix "unknown keys reported, backup, comments kept"** (outside spec-kit, delivered by the PRs #45 and #48): this spec replaces its provisional unknown-key detection with the validation report. The fix already provides the receiver (`NTConfigWarningHandler`, `System.Logger` log by default, receiver exception with no effect on the operation), the strict mode (`setStrictMode`, `Strictness` per call of `save`, `load`, `migrateAndLoad` or `loadAndUpdate`; the overloads taking a `String` path do not take it, and a strict load of a root `Saveable` model does not check unknown keys, only the following save refuses them) and the backup before any removal: FR-021, FR-022, FR-040 and FR-042 are therefore already satisfied. This spec extends those APIs instead of creating others: the receiver gets the validation report (FR-020) in addition to the current warnings (`UNKNOWN_KEYS`, `UNREADABLE_FILE`, `MIGRATION_HOOK_FAILED`), and the strict mode also applies to implicit conversions.
 
 ## Current behaviour (reference)
@@ -92,6 +92,10 @@ The developer declares on a field, with the serde constraint annotations of nigh
 
 **Dependency**: night-config spec 004 released; the other stories are built before it.
 
+8. **Given** a text field restricted to allowed values, **When** the file contains another text, **Then** validation reports "not in the enumeration" with the allowed values, and the schema lists them as an enumeration.
+9. **Given** a field with an exclusive bound (greater than 0), **When** the file contains `0`, **Then** validation reports "out of bounds", and the schema holds the same exclusive bound.
+10. **Given** an object that violates its declared constraints or assertions, **When** the developer saves it, **Then** the save fails with a report of every violation, and nothing is written.
+
 **Acceptance Scenarios**:
 
 1. **Given** a field bounded between 1 and 65535, **When** the file contains `70000`, **Then** validation reports "out of bounds" at that path and the schema contains the same bound.
@@ -128,6 +132,8 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **Key absent from the file**: never an anomaly (filled with the default value).
 - **Explicit null value** for a field that does not accept it (a primitive, or a reference type that is neither `@Nullable` nor null by default, the rule of spec `001-editor-schema`): "missing value" error in every mode, with a message that tells to remove the key or to accept null.
 - **Arbitrary-precision numbers** (`BigInteger`, `BigDecimal`): a numeric text and a number are both accepted with no anomaly; a text that is not a number is an error.
+- **Constraint on a field converted by an adapter**: checked by night-config on the Java value and reported on load and save; not in the schema (the shape written in the file is unknown), and the schema generation warns the developer.
+- **Assertions on records**: night-config applies no assertion to a record on read; none is reported.
 - **A check of night-config that fires although the report had no error** (the two checks disagree): reported as an error at the path of the field, with the message of night-config, never as a bare exception.
 - **64-bit integer too large for a double-precision decimal**: "loss of precision" anomaly, warning in normal mode and error in strict mode, like the other implicit conversions.
 - **Model dictionaries** (free keys): their keys are never "unknown".
@@ -148,7 +154,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-002**: Validation MUST be active on every load; it replaces the failure at the first error with a complete report. The read tree (after migration, if any) is validated before it is deserialized, and a tree whose report holds an error is not deserialized.
 - **FR-003**: The report MUST contain every detected anomaly (type, missing value, type capacity, format, enumeration, constraints, assertions, unknown keys, implicit conversions, adapter errors), each with full path, category, severity, expected, found and message.
 - **FR-004**: Loading a file whose report contains at least one error MUST fail with an error carrying the complete report. An exception of the deserialization that the report did not foresee (a check of night-config that disagrees with the report) MUST be reported as an anomaly at the path of the field.
-- **FR-005**: The assertions already declarable on fields (`@SerdeAssert` of night-config) MUST appear in the report with the path of the field, instead of interrupting the load at the first one.
+- **FR-005**: The assertions already declarable on fields (`@SerdeAssert` of night-config) MUST appear in the report with the path of the field, every failed one, instead of interrupting the load at the first one. Those JSON Schema can express (not null, not empty) MUST also be exported to the schema.
 - **FR-006**: On a load with migration, validation MUST apply to the migrated content.
 - **FR-007**: The report MUST have a readable text representation, one line per anomaly, suited to a server console.
 - **FR-008**: A value exceeding the capacity of the numeric type of the field MUST be an "out of bounds" error indicating the bounds of the type.
@@ -168,10 +174,11 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 **Constraints**
 
-- **FR-030**: NTConfig MUST read the constraints declared on a field with the serde constraint annotations of night-config (night-config spec 004): numeric bounds, text pattern, minimum/maximum text length, minimum/maximum collection size. NTConfig declares no constraint annotation of its own.
-- **FR-031**: Each constraint MUST be checked at validation, reported in the complete report, and exported to the schema (spec `001-editor-schema`) from the same declaration that night-config checks.
-- **FR-032**: Inconsistent constraints and default values that violate their constraints MUST be detected at the first use of the model, with the field at fault.
+- **FR-030**: NTConfig MUST read the constraints declared on a field with the serde constraint annotations of night-config (night-config spec 004): numeric bounds (inclusive or exclusive), text pattern, minimum/maximum text length, minimum/maximum collection size, allowed text values. NTConfig declares no constraint annotation of its own.
+- **FR-031**: Each constraint MUST be checked at validation, reported in the complete report, and exported to the schema (spec `001-editor-schema`) from the same declaration that night-config checks, except on a field converted by a type adapter, whose constraint is checked and reported but not exported, with a warning of the schema generation.
+- **FR-032**: Inconsistent constraints and default values that violate their constraints MUST be detected at the first use of the model, with the field at fault. NTConfig relies on night-config to refuse an inconsistent declaration and reports that refusal; it refuses itself only a pattern the schema validator cannot check.
 - **FR-033**: The effective bound of a numeric field MUST be the intersection of the declared bound and the capacity of its type.
+- **FR-034**: Saving an object that violates its declared constraints or its assertions MUST fail with an error carrying a report of every violation, before anything is written.
 
 **Strict mode and unknown keys**
 
@@ -205,8 +212,8 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - The messages are in English; the category and the values let a developer translate them.
 - Validation relies on the configuration model and its generated schema, not on a JSON schema provided by a third party.
 - The standard log of the platform is the JDK one; in a Minecraft environment, the developer registers a receiver that writes to their mod's log.
-- night-config spec 004 exposes, to another library, what is declared on a field (kind of constraint and its values) and a way to evaluate the existing assertions of a field without throwing; until it is released, the plan writes against an assumed reading contract to reconcile with it.
-- The pattern dialect is decided by night-config spec 004 (a rule portable between `java.util.regex` and the ECMA-262 patterns of JSON Schema); the report relies on the verdict of the NTSchema validator, and a pattern it cannot check is refused at the first use of the model.
+- night-config spec 004 exposes, to another library, what is declared on a field (kind of constraint and its values), a check of every violation of an object, and an evaluator of the reads and writes that reports every failed assertion and constraint without throwing (its API as planned on 2026-12-29); it may change slightly during its review.
+- The pattern dialect is decided by night-config spec 004 (a portable subset of ECMA-262, with the ECMA-262 meaning); the report relies on the verdict of the NTSchema validator, and a pattern it cannot check is refused at the first use of the model.
 
 ### Out of scope
 
@@ -216,5 +223,5 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - Line numbers.
 - Validation through night-config's configuration specification (`ConfigSpec`).
 - Constraint annotations defined by NTConfig: the declarations belong to night-config (spec 004).
-- Constraints on the items of a collection (type-use annotations) unless night-config spec 004 provides them.
+- Constraints on the items of a collection (type-use annotations): night-config spec 004 declares constraints on fields and record components only.
 - A "number expected, text found" anomaly for arbitrary-precision numbers (withdrawn, see Clarifications).
