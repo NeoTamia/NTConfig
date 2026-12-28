@@ -53,8 +53,13 @@ not a `Saveable` or `SaveableCommented` root:
 - A report with warnings only: the load proceeds, and the warning handler receives one
   `NTConfigWarning` of kind `VALIDATION` holding them, with the file.
 - A `SerdeException` of the deserialization of a tree the report accepted throws
-  `NTConfigValidationException` whose report holds one more anomaly (`ntconfig:assertion` or
-  `ntconfig:deserialization`, research R4); the instance may then be partly filled.
+  `NTConfigValidationException` whose report holds the anomalies of that exception (one per violation of a
+  `SerdeConstraintException` of night-config, with the category of its kind; else one `ntconfig:assertion`
+  or `ntconfig:deserialization`, research R4). After a constraint error night-config restores an instance
+  the caller gave (research R24); after another exception the instance may be partly filled.
+- From phase 4, for a model whose fields carry assertions or night-config constraints, the read is also
+  evaluated by night-config (every failed `@SerdeAssert`, every constraint violation, research R9) before
+  the deserialization, and those anomalies are part of the report.
 - The root `$schema` key of a root-key format (JSON, TOML) follows spec B: when the model does not declare
   it, the schema allows it, so it is never `unknown-key`, and it is not passed to the model; when the model
   declares it (a root field whose key is `$schema` in that format), it is a key of the model, validated
@@ -64,8 +69,15 @@ not a `Saveable` or `SaveableCommented` root:
   `UNKNOWN_KEYS` when it removes them, after a backup.
 - `MigrationResult.unknownKeys()` lists the paths of the `unknown-key` anomalies of the load.
 - The first use of a model on an instance (per format) generates its schema and checks the model; an
-  inconsistent constraint, or a default value that violates its own constraint, throws `NTConfigException`
-  naming the class, the field and the reason, before the file is read.
+  inconsistent constraint (refused by night-config, or a pattern NTSchema cannot check), or a default value
+  that violates its own constraint, throws `NTConfigException` naming the class, the field and the reason,
+  before the file is read.
+
+Changed behaviour of the save methods (`save` with a `String`, a `Path` or a `FileConfig`, with or without
+`Strictness`, and the saves of `migrateAndLoad` and `loadAndUpdate`), from phase 4, for a model whose
+fields carry assertions or night-config constraints: the write is evaluated first; an object that violates
+them throws `NTConfigValidationException` (the target file, a report of every violation) and nothing is
+written, no backup taken (FR-034, research R23).
 - `registerTypeAdapter`, `setNamingStrategy` (both overloads), `clearNamingStrategy` and `registerFormat`
   (both overloads) drop the cached validation models of the instance.
 
@@ -133,12 +145,23 @@ other kinds are logged as today.
 Strict mode now also makes `decimal-for-integer` and `ntconfig:precision-loss` errors, on a load as on
 `validate`. Signatures unchanged.
 
+## Changes to the API of spec B (from phase 4)
+
+- `SchemaWarning.Reason` gains `CONSTRAINT_NOT_EXPORTED`: a field converted by a type adapter carries a
+  night-config constraint that the schema does not express (research R26). Additive: a `switch` on the
+  reason already needs a `default` branch (B contract).
+- The schema of a field changes with its declarations (research R16, R25): exclusive bounds, an
+  enumeration for allowed values, not nullable for `@SerdeAssert(NOT_NULL)`, a minimum of 1 for
+  `@SerdeAssert(NOT_EMPTY)`. The signatures of B do not change.
+
 ## Compatibility
 
 - Break: the new component of `NTConfigWarning` (its canonical constructor and its `equals`); allowed in
   0.x, marked `!`.
 - Behaviour: a load fails on every error of the file, with all of them, instead of the first; an explicit
-  null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load.
+  null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load; a save
+  of an object that violates its constraints or assertions throws `NTConfigValidationException` instead of
+  the `SerdeException` of night-config.
 - Additions: everything else.
 
 ## Usage (non-normative)

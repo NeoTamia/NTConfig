@@ -23,9 +23,15 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | integer losing precision as a `double` (FR-011) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a double` | `9007199254740993` |
 | number a `float` cannot hold (probe) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217` |
 | type adapter refuses the value (edge case) | `ntconfig:adapter` | ERROR | ERROR | `value accepted by <adapter type>` | the value |
-| failed assertion (FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `assertion <kind>` | the value |
-| night-config refuses a value the report accepted (R4) | `ntconfig:deserialization` or `ntconfig:assertion` | ERROR | ERROR | `value night-config accepts` | the value, or `<unknown>` |
+| failed assertion the schema does not express (`CUSTOM`, or not yet found by NTSchema; FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `@SerdeAssert(CUSTOM)` | the value |
+| failed `@SerdeAssert(NOT_NULL)` (exported, R25) | `missing-value` | ERROR | ERROR | `integer` | `null` |
+| failed `@SerdeAssert(NOT_EMPTY)` (exported, R25) | `invalid-length` or `invalid-size` | ERROR | ERROR | `length >= 1` | `""` |
+| night-config refuses a value the report accepted (R4) | the category of the kind of each constraint violation, else `ntconfig:deserialization` or `ntconfig:assertion` | ERROR | ERROR | `value night-config accepts` | the value, or `<unknown>` |
 | declared bound not met (US3-1, phase 4) | `out-of-range` | ERROR | ERROR | `>= 1 and <= 65535` | `70000` |
+| declared exclusive bound not met (US3-9) | `out-of-range` | ERROR | ERROR | `> 0` | `0` |
+| declared allowed values (US3-8) | `not-in-enum` | ERROR | ERROR | `one of: "survival", "creative"` | `"hardcore"` |
+| declared constraint on an adapted field (R26) | the category of its kind, from the evaluation | ERROR | ERROR | as above | the value |
+| save of an object that violates its constraints or assertions (FR-034, US3-10) | the category of the kind, or `ntconfig:assertion` | ERROR | ERROR | as above | the Java value |
 | declared pattern not matched (US3-2) | `pattern-mismatch` | ERROR | ERROR | `match for ^[a-z]+$` | `"Abc"` |
 | declared text length not met | `invalid-length` | ERROR | ERROR | `length >= 1` | `""` |
 | declared collection size not met (US3-3) | `invalid-size` | ERROR | ERROR | `size <= 5` | `list (6 items)` |
@@ -38,7 +44,8 @@ A numeric text or a number for `BigInteger`/`BigDecimal` gives no anomaly (forme
 |---|---|
 | `missing-value` | `remove the key to use the default value, or accept null with @Nullable` |
 | `wrong-type`, expected `boolean`, found `"yes"`, `"no"`, `"on"`, `"off"` (any case) | `YAML 1.2 reads yes/no/on/off as text; write true or false` |
-| `ntconfig:adapter`, `ntconfig:assertion`, `ntconfig:deserialization` | the message of night-config or of the adapter |
+| `missing-value` of a `@SerdeAssert(NOT_NULL)` field, `invalid-length` or `invalid-size` of a `@SerdeAssert(NOT_EMPTY)` minimum | `(@SerdeAssert NOT_NULL)` or `(@SerdeAssert NOT_EMPTY)` |
+| `ntconfig:adapter`, `ntconfig:assertion`, `ntconfig:deserialization`, and every anomaly from a night-config violation | the message of night-config or of the adapter |
 
 The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (case) come from NTSchema.
 
