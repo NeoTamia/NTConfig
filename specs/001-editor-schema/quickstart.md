@@ -59,7 +59,8 @@ Open `build/demo/` (it holds `config.yml` and `schemas/`) in VS Code with the YA
 `config.yml`:
 
 1. In an empty line at the root, trigger completion: every key of the model is offered.
-2. Hover `name`, `nested`, `multiline`: the comments are shown, line breaks kept.
+2. Hover `name`, `nested`, `multiline`: the comments are shown, and the two lines of the comment of
+   `multiline` stay two lines.
 3. Rename `name` to `nmae`: the key is underlined (property not allowed).
 4. Set `toto: 3000000000`: underlined (maximum of a 32-bit integer).
 5. Set `test: UWUX`: underlined, the completion offers `UWU` and `OWO`.

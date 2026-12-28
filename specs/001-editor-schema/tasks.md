@@ -224,7 +224,9 @@ the key-superset test passes for every test model.
   of every written form, a model with `@ConfigVersion`, fields renamed by `@SerdeKey` and
   `@SerdeConfig(key)`, a `transient` and an `@SerdeSkip(ALWAYS)` field, a `@SerdeSkipSerializingIf(IS_EMPTY)`
   list with an empty and with a non-empty default, an `@SerdeSkip(IS_NULL)` field with a null default), `SchemaTestAccess.kt` (see Conventions), and `ExampleModel.kt` beside the models, a copy of the `Config` model of `src/main/kotlin/Main.kt` with its
-  `ResourceLocation` adapter, plus one field with a null default skipped when null
+  `ResourceLocation` adapter, plus a one-line `@SerdeComment` on `nested` and a two-line comment (two
+  `@SerdeComment`) on `multiline`, so that hover shows both and the line break (quickstart section 3),
+  plus one field with a null default skipped when null
   (`@SerdeSkipSerializingIf(SkipSerIf.IS_NULL) val motd: String? = null`: nullable for the editor, and
   savable in TOML, whose format refuses a null value), which T069 adds to the demo too so that the two stay
   identical. **Done when**: `./gradlew :modules:core:compileTestKotlin`.
@@ -514,8 +516,8 @@ it reports nothing and backs nothing up.
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.
   **Commit (T067, T068)**: `feat(core): infer the schema of Saveable models`.
-- [ ] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field of `ExampleModel` (T023)
-  to `Config`, `setSchemaReference` for `Config` (location
+- [ ] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field and the comments of
+  `nested` and `multiline` of `ExampleModel` (T023) to `Config`, `setSchemaReference` for `Config` (location
   `schemas`, base `config`) and `ServerConfig` (base `server`), and write both schemas to `schemas/` with
   `writeTo`, each generated for the format of its file (R18): `Config` for YAML (`config.yml`),
   `ServerConfig` for JSON (`server.json`). Register a `runDemo` `JavaExec` task in the root
