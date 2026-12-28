@@ -1,8 +1,8 @@
 # Research: Configuration validation with path and reason, constraints and strict mode
 
 Decisions taken while planning [spec.md](spec.md). Each entry gives the decision, why, and the
-alternatives rejected. R1 holds the decisions of the user; R3 is the assumed reading contract of
-night-config spec 004, to reconcile; the others are settled here.
+alternatives rejected. R1 holds the decisions of the user; R3 is the contract of night-config spec 004
+C relies on, reconciled with its API (2026-12-29); the others are settled here.
 
 Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the spec and the plan of `001-editor-schema`
 (research R7, R8, R10, R12, R24 and the open points of its plan), NTSchema `dev` through GitHub
@@ -11,8 +11,10 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the spec and the
 code of this branch (`NTConfig`, `NTConfigWarning`, `NTConfigWarningHandler`, `Warnings`, `Strictness`,
 `UnknownKeyDetector`, `SerdeErrorFormatter`, the migration manager) and the night-config fork 3.12.0 JAR
 (`SerdeContext`, `ObjectDeserializer`, `StandardDeserializers$RiskyNumberDeserializer`,
-`ObjectSerializerBuilder`, `SerdeAssert`, `SerdeAssertException`). night-config spec 004 is not written
-yet: its branch does not exist on GitHub at the time of this plan.
+`ObjectSerializerBuilder`, `SerdeAssert`, `SerdeAssertException`). For the reconciliation: night-config
+spec 004 on branch `spec/004-serde-constraints` at 3a7c54b1 (`contracts/constraints-api.md` sections 1 to
+10, `contracts/constraint-annotations.md`, `contracts/pattern-subset.md`, `data-model.md` with 5b, its
+research R8b and R19), before its final review: small adjustments remain possible.
 
 ## R1. Decisions of the user (2026-12-28)
 
@@ -43,11 +45,13 @@ yet: its branch does not exist on GitHub at the time of this plan.
   validation model of (class, format)               -> cache (R14); first use checks the model (R15)
   read tree -> JSON value                           -> ReadTreeValues (R5)
   NTSchema Validator on the schema of B             -> report, normal or strict options (R12)
-  NTConfig checks on the values the report accepts  -> precision, conversion probes, assertions (R8, R9)
+  NTConfig checks on the values the report accepts  -> precision, conversion probes (R8)
+  phase 4: evaluation of the read by night-config   -> assertions and constraints, on the tree pruned of
+                                                       the values already refused (R9)
   merge, severities of the mode, messages           -> one ValidationReport (R6, R12, R19)
   report has an error?
     yes -> throw NTConfigValidationException(file, report): nothing deserialized, nothing written
-    no  -> deserialize as today; an exception of night-config becomes an anomaly (R4)
+    no  -> deserialize as today; an exception of night-config becomes anomalies (R4)
   report has warnings? -> one VALIDATION warning to the receiver, with the file (R11)
   ```
 
@@ -60,48 +64,73 @@ yet: its branch does not exist on GitHub at the time of this plan.
   was in the file: `25565.0` and `25565` are the same `int`); validating after the merge with the defaults
   (the merged keys are not in the file, and an absent key is never an anomaly).
 
-## R3. The assumed reading contract of night-config spec 004 (to reconcile)
+## R3. The contract of night-config spec 004 that C relies on (reconciled)
 
-night-config spec 004 is planned in parallel. Until it is fixed, C is written against the minimal contract
-below. **Only one NTConfig class**, `DeclaredConstraints`, touches it (as `SchemaShapes` is the only
-reader of a finished shape in B): reconciling means changing that class and its test, nothing else.
+C was first written against an assumed contract (A1 to A8, kept below with their outcome); this entry now
+states what C uses of the API of 004 as written at 3a7c54b1. **Only one NTConfig class**,
+`DeclaredConstraints`, imports that API (as `SchemaShapes` is the only reader of a finished shape in B): a
+change of 004 during its review changes that class and its test, nothing else. C uses only the public API
+of 004 (`SerdeConstraints`, `FieldConstraints` and its nested `Constraint` types, `ConstraintValidator`,
+`ConstraintViolation`, `SerdeConstraintException`, `SerdeEvaluator`, `ModelEvaluation`, `FieldViolation`,
+`AssertionFailure`, and the annotations in tests); never its package-private helpers (`ConstraintReader`,
+`PortablePattern`, `ConstraintWalker`, `EvaluationScope`, `ConstraintCheck`), and nothing of the two
+upstream files 004 touches beyond their published behaviour.
 
-| Id | Assumption | Used by | If 004 differs |
+What C uses:
+
+| Need | API of 004 | Used by |
+|---|---|---|
+| Read the declarations of a field | `SerdeConstraints.of(Field)` and `of(RecordComponent)` return one `FieldConstraints` (`NONE` when empty) with six optional kinds: `Minimum(value, exclusive)`, `Maximum(value, exclusive)` (`BigDecimal`, trailing zeros stripped), `Length(min, max)`, `Size(min, max)` (`max == UNBOUNDED` for no maximum), `Pattern` (`source()`), `AllowedValues(values)` | export (R16) |
+| Refuse an inconsistent declaration | `ConstraintValidator.checkDeclarations(Type)` throws a `SerdeException` "Invalid constraint on field <Class>.<field>: <reason>" for the first one: type outside the family, two bounds on one side, a decimal bound not finite, an empty interval, an interval outside the type, a bad length or size range, a pattern outside the portable subset, bad allowed values | first use (R15) |
+| Every violation of a write | `ConstraintValidator.validate(Object)`: the violations a write would raise, defaults of the write resolved | first use (defaults, R15), save (R23) |
+| Every assertion and violation of a read | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s (`AssertionFailure`s then `ConstraintViolation`s), each with its path (`List<Object>` of keys and indices), its field, its value and its message; it raises neither `SerdeAssertException` nor `SerdeConstraintException`, and raises any other conversion error (E10) | assertions and constraints on load (R9) |
+| Every violation of a write, with assertions | `evaluateWrite(Object)` | save (R23) |
+| Every violation in one exception | `SerdeConstraintException.getViolations()`, thrown by a read (after the conversion, C1) or a write (before anything is written, C2) | backstop (R4), save (R23) |
+| A read into an existing object | restored on a constraint error (C7, 004 R8b) | R24 |
+
+Outcome of the first assumptions:
+
+| Id | Assumed | 004 | Consequence in C |
 |---|---|---|---|
-| A1 | For a reflected `Field` (record components included), night-config gives the declared constraints as values: a kind (`RANGE`, `PATTERN`, `LENGTH`, `SIZE`) and its values. RANGE: optional inclusive `minimum` and `maximum` as `BigDecimal`. PATTERN: the regular expression text. LENGTH, SIZE: optional `min` and `max` as non-negative `int`. Assumed form: `SerdeConstraints.of(Field)` returning a `List<SerdeConstraint>` (sealed: `Range`, `Pattern`, `Length`, `Size`) | `DeclaredConstraints` | If 004 only ships runtime-retained annotations, `DeclaredConstraints` reads the annotations itself; if it ships exclusive bounds, `NumericBounds` gains exclusive flags (written `exclusiveMinimum`/`exclusiveMaximum`) |
-| A2 | Semantics: bounds inclusive and compared by value; a length counts **code points** (as NTSchema); a size counts the items of a collection or an array, the entries of a map; a pattern is **searched**, not anchored (`find()`, as JSON Schema and NTSchema) | the contributors (R16), SC-002 | A divergence (UTF-16 length, `matches()`) breaks SC-002: reconcile the night-config side (the declared meaning must be the one of the written schema) |
-| A3 | night-config evaluates the existing assertions of a field (`@SerdeAssert`, `@SerdeConfig` asserts) on a Java value **without throwing**, for the deserialization phase: assumed `SerdeAsserts.check(Field, Object value)` returning the messages of the failed assertions (empty when all pass) | assertions (R9) | If 004 does not expose it, the assertions stay reported through the backstop (R4), first failure only (the interim behaviour of phases 1 to 3), and FR-005 stays partial: to bring to the user then |
-| A4 | Constraints are declared on fields; a constraint on the items of a collection (type-use annotation) is not in 004 | out of scope of the spec | If 004 has them, a later spec of NTConfig maps them to the item shapes |
-| A5 | The pattern dialect is decided by 004: a portable rule, so that `java.util.regex` (night-config) and ECMA-262 (NTSchema) agree on every accepted pattern | R17 | C relies only on what R17 states; nothing to change |
-| A6 | night-config checks the constraints itself during the deserialization and throws a `SerdeException` (a subclass is fine) at the first violation, with the field in its message chain as today (`field \`port\``) | backstop (R4) | Any exception type works: the backstop catches `SerdeException` |
-| A7 | 004 is released in a fork version after 3.12.0 (assumed `3.13.0`), resolved from `repo.neotamia.re` like 3.12.0 | phase 4 setup task | Only the version in `gradle/libs.versions.toml` changes |
-| A8 | A constraint declared on a field converted by a type adapter applies to the Java value; NTConfig cannot write it into the schema of the written form (B R10) | R16 | If 004 applies it to the written form, the contributors apply it too |
+| A1 | four kinds, inclusive bounds, a list of constraints | six kinds (`AllowedValues` added), exclusive flags, one `FieldConstraints` | `AllowedValues` exported as `enum` (R16); `NumericBounds` carries the exclusive flags, a change of B's seam stated in R16 |
+| A2 | code points, searched pattern, sizes of items and entries, bounds by value | as assumed (`UnmodifiableConfig` sections also sized) | none |
+| A3 | a non-throwing assertion check | `SerdeEvaluator`, a collecting mode of the real conversion (004 R19) | every assertion reported (R9); FR-005 fully met |
+| A4 | fields only | fields and record components | none |
+| A5 | a portable pattern rule | the portable subset of ECMA-262 (`pattern-subset.md`), checked with the ECMA-262 meaning | R17 |
+| A6 | the first violation thrown during the conversion | every violation, after the conversion, in one `SerdeConstraintException`; assertions still first during the conversion outside an evaluation (C5) | the backstop maps each violation (R4) |
+| A7 | a fork release after 3.12.0 | not stated; 004 starts after night-config spec 003 is merged (key description), so the release holds both | phase 4 setup task |
+| A8 | a constraint on an adapted field applies to the Java value | as assumed, and accepted by 004 | checked at run time, not exported, a generation warning (R26); C no longer refuses it |
 
-- **Decision**: the constraint phase of [tasks.md](tasks.md) (phase 4) is the last code phase, after the
-  report, the receiver and the strict mode; its first task checks the assumptions above against the
-  released 004 and records the differences in the PR.
+- **Availability of the evaluator**: `evaluator(SerdeContext)` and `validator(SerdeContext)` are empty for
+  a context without key description (spec 003 of night-config). The default engine NTConfig uses has one
+  once the fork holds spec 003. If they are empty anyway (a custom engine), C falls back to the interim of
+  R9 and says so in a test.
+- **Decision**: the constraint phase of [tasks.md](tasks.md) (phase 4) stays the last code phase, after the
+  report, the receiver and the strict mode; its first task checks this table against the released 004.
 - **Rationale**: the user asked for the rest of C to be buildable first, and for every dependency on an API
   that is not fixed to be explicit.
 
 ## R4. The double check: validate first, catch as a backstop (decision of the user)
 
 - **Decision**: NTConfig validates the read tree (R2) and deserializes only a tree whose report holds no
-  error, so a check of night-config (constraint of 004, assertion, adapter, type conversion) never fires
-  first on a value the report refuses. When the deserialization still throws a `SerdeException` (the two
-  checks disagree: a pattern accepted by one engine only, an assertion NTConfig could not evaluate, a
-  custom deserializer), the exception is caught and turned into **one** anomaly:
-  - path: the field chain of the exception (the `field \`x\`` segments `SerdeErrorFormatter` already
-    reads), joined from the root; `$` when the chain names no field;
-  - category: `ntconfig:assertion` for a `SerdeAssertException`, `ntconfig:deserialization` otherwise;
-  - message: the message of night-config, prefixed with "The deserialization refused a value the
-    validation accepted:".
-  The load then fails with `NTConfigValidationException` carrying the report plus that anomaly; the
-  instance may be partly filled (the deserialization had started), which the Javadoc states.
+  error, so a check of night-config (constraint, assertion, adapter, type conversion) never fires first on
+  a value the report refuses. When the deserialization still throws a `SerdeException` (the two checks
+  disagree: a pattern NTSchema accepts and night-config refuses, a custom deserializer), the exception is
+  caught and turned into anomalies:
+  - a `SerdeConstraintException`: **one anomaly per violation** of `getViolations()`, at its path, with the
+    category of its kind (R6); 004 restores a destination before throwing it (R24);
+  - a `SerdeAssertException`: one `ntconfig:assertion` anomaly;
+  - any other `SerdeException`: one `ntconfig:deserialization` anomaly.
+  The path is the one night-config gives (`getConfigPath()` of spec 003 of night-config, or the path of a
+  violation), else the field chain of the message (`SerdeErrorFormatter`), else `$`. The message is the one
+  of night-config, prefixed with "The deserialization refused a value the validation accepted:". The load
+  then fails with `NTConfigValidationException` carrying the report plus those anomalies.
 - **Rationale**: FR-002, FR-004 (never a bare exception), the edge case "a check of night-config that fires
   although the report had no error". A disagreement is a bug of one side, and reporting it at the path of
   the field gives the administrator something to fix.
-- **Alternatives considered** (presented to the user): a collecting mode of night-config 004 (asks more of
-  a spec planned by someone else); catching only (the first exception, against FR-002).
+- **Alternatives considered** (presented to the user): a collecting mode of night-config 004 (now offered by
+  004 as `SerdeEvaluator`, used in R9 before deserializing, not instead of the pre-validation); catching only
+  (the first exception, against FR-002).
 
 ## R5. The read tree as a JSON value
 
@@ -127,7 +156,7 @@ reader of a finished shape in B): reconciling means changing that class and its 
   | Constant | Code | Default severity | When |
   |---|---|---|---|
   | `PRECISION_LOSS` | `ntconfig:precision-loss` | WARNING | an integer read for a `double`/`Double` that the conversion does not keep exactly (R8) |
-  | `ASSERTION` | `ntconfig:assertion` | ERROR | a failed `@SerdeAssert` (R9), or a `SerdeAssertException` of the backstop (R4) |
+  | `ASSERTION` | `ntconfig:assertion` | ERROR | a failed `@SerdeAssert` that the schema does not express (R9, R25), or a `SerdeAssertException` of the backstop (R4) |
   | `ADAPTER` | `ntconfig:adapter` | ERROR | the type adapter of the field refuses the value (R8) |
   | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | the backstop (R4) |
 
@@ -136,6 +165,12 @@ reader of a finished shape in B): reconciling means changing that class and its 
   probes of R8), `not-in-enum` (with the allowed values and the case suggestion), `pattern-mismatch`,
   `invalid-length`, `invalid-size`, `unknown-key` (with the suggestion, FR-043), `decimal-for-integer`,
   `no-alternative-matches` (a non-numeric text for a `BigInteger`/`BigDecimal`, through the `anyOf` of B).
+  A constraint violation of night-config (evaluation, backstop, save) takes the NTSchema category of its
+  kind, so the same rule gives the same category whichever side found it: `Minimum`, `Maximum` to
+  `out-of-range`; `Length` to `invalid-length`; `Size` to `invalid-size`; `Pattern` to `pattern-mismatch`;
+  `AllowedValues` to `not-in-enum`. Its `expected` is written as NTSchema writes it for the same keyword
+  (`>= 1`, `> 0`, `length <= 16`, `size <= 5`, `match for <source>`, `one of: "a", "b"`), its `found` is
+  `Anomaly.render` of the read value at that path (the Java value when the tree has none, a save).
 - **Rationale**: FR-044 (stable codes, documented), constitution (NTSchema owns the report format; NTConfig
   only adds namespaced categories).
 - **Alternatives considered**: an NTConfig enum of kinds wrapping the anomalies (redefines the report).
@@ -174,28 +209,45 @@ reports no cascade; neither does NTConfig).
     since the load cannot proceed;
   - a type read from text without a format in the schema of B (`Path`, `File`, `URL`, a `Temporal` other
     than the four with a format): `invalid-format`, expected `<simple type name> text` (FR-014).
-  The probed Java value is kept for the assertions (R9), never assigned to the instance.
+  The probed Java value is never assigned to the instance.
 - **Rationale**: FR-010 to FR-014; probing through the public conversion of the fork reproduces its rules
   instead of copying them. `decimal-for-integer` (FR-010) is the NTSchema category already.
 - **Alternatives considered**: copying the conversion rules of the fork (they drift); probing every value
   (the schema already decides the common types, and a probe per value costs the 50 ms budget).
 
-## R9. Assertions
+## R9. Assertions and constraints evaluated by night-config
 
-- **Decision**: for each present value of a field that carries assertions, NTConfig evaluates them on the
-  probed Java value (R8, a probe is run for such a field whatever its type) through the evaluator of
-  night-config 004 (R3, A3), and reports each failed assertion as `ntconfig:assertion` at the path of the
-  field, with the message of the assertion. Several fields, several anomalies; several assertions of one
-  field, several anomalies. Until phase 4 (004 released), an assertion is checked by night-config only and
-  surfaces through the backstop (R4) as one `ntconfig:assertion` anomaly, first failure only: documented as
-  the interim state in the PR of phase 2.
-- **Rationale**: FR-005 ("instead of interrupting the load at the first one"), US1 scenario 6.
-  `AnnotationProcessor.resolveAssertPredicate` is package-private in night-config, and the `CUSTOM`
-  assertions resolve a method by name; copying that resolution into NTConfig would be a second
-  implementation of a night-config feature.
-- **Alternatives considered**: NTConfig resolving `@SerdeAssert` itself (duplicate rules, the custom check
-  resolution in particular); deserializing field by field into a scratch instance (no public API for one
-  field of an object).
+- **Decision** (phase 4): after the NTSchema validation and the checks of R8, when the walk plan of the
+  model holds an assertion (`@SerdeAssert`, `@SerdeConfig.asserts`, phase `DESERIALIZING` or `BOTH`) or a
+  constraint, NTConfig asks night-config for the evaluation of the read:
+  - the source is the read tree **pruned** of every value at or below a path that already holds an ERROR
+    anomaly (the key removed, as if absent): the evaluation runs the real conversion and stops at a
+    conversion error (004 E10), so the values the report already refuses must not reach it, and an absent
+    key is never an anomaly;
+  - `evaluateRead(pruned tree, model type)` of the evaluator of the serde context of the format;
+  - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path (expected
+    `@SerdeAssert(<conditions>)` of the failed annotations, found the value, the message of night-config;
+    for a `CUSTOM` check that threw, its cause in the message); each `ConstraintViolation` gives one anomaly
+    with the category of its kind (R6). The constraints exported to the schema were already checked by
+    NTSchema, and their refused values pruned, so a violation found here is either a constraint not exported
+    (R26) or a disagreement of the two engines, reported either way;
+  - a `SerdeException` of the evaluation (a conversion error the report did not foresee): one
+    `ntconfig:deserialization` anomaly when the report has no error yet; ignored otherwise (the load fails
+    with the errors already found, and the pruned tree may lack a key a record needs).
+  Several fields, several anomalies; several failed annotations of one field, one anomaly naming them. The
+  result of the evaluation is not used: the deserialization of R2 fills the instance as today.
+- **Limits stated by 004**: no assertion is applied to a record on read (004 E9), so none is reported; an
+  instance the walk of night-config does not reach gets the path of its key alone at the root (004 E7).
+- **Interim** (phases 2 and 3, and a context without evaluator, R3): an assertion is checked by night-config
+  during the deserialization only and surfaces through the backstop (R4) as one `ntconfig:assertion`
+  anomaly, first failure only: documented in the PR of phase 2 and in the plan (Complexity Tracking).
+- **Rationale**: FR-005 ("instead of interrupting the load at the first one"), US1 scenario 6; the collecting
+  mode of 004 runs the real conversion, so the verdict is the one of the deserialization.
+- **Alternatives considered**: evaluating the unpruned tree (stops at the first wrong type, so a file with a
+  wrong type and two failed assertions would report the wrong type only); NTConfig resolving `@SerdeAssert`
+  itself (duplicate rules); using `ModelEvaluation.result()` instead of deserializing (saves one conversion
+  for a load into a new instance, but a load into a given instance still needs the deserialization, and two
+  paths would differ).
 
 ## R10. Unknown keys: from the report on load, from the detector on save
 
@@ -280,7 +332,9 @@ reports no cascade; neither does NTConfig).
   a model generates its schema, outside the budget. `ValidationBudgetTest` builds a model of 1,000 keys
   (sections and lists), validates its saved file 5 times to warm the JIT, then takes the median of 20
   validations, and asserts it is below 50 ms. Expected well below (NTSchema validates in one pass, the
-  checks touch only probed fields).
+  checks touch only probed fields). The evaluation of R9 runs only for a model whose walk plan holds an
+  assertion or a constraint (one more conversion of the file); the budget model has none, and a second
+  budget case with constraints on 100 keys is measured and recorded, not asserted.
 - **Rationale**: B R24 (the generation reads the state of the instance); clearing is simpler than keying on
   that state, and those methods are called at setup.
 - **Alternatives considered**: a version stamp of the state in the key (more code for the same effect); no
@@ -289,41 +343,73 @@ reports no cascade; neither does NTConfig).
 ## R15. First use of a model (FR-032)
 
 - **Decision**: filling the cache entry of a model checks it before any file is read:
-  - building the schema refuses an inconsistent constraint (`NumericBounds.intersect` empty: min above max;
-    a pattern NTSchema refuses: `InvalidSchemaException`; a length or size constraint on a type that has no
-    length or size; a negative length): `NTConfigException` naming the class, the field and the reason;
-  - the rendered default tree is validated against the schema with the strict options: any error throws
-    `NTConfigException` naming the field (its path) and the anomaly (US3 scenario 5).
+  - **phase 4**: `checkDeclarations(model class)` of the validator of the serde context: night-config
+    refuses an inconsistent declaration itself (R3), and C reports its refusal as an `NTConfigException`
+    naming the class and the field (the message of night-config) instead of checking those rules again;
+  - building the schema refuses what only C can refuse: a declared pattern of the portable subset that the
+    NTSchema builder refuses (`InvalidSchemaException`, R17), with the field and the pattern; an empty
+    `NumericBounds` intersection cannot happen for a declaration night-config accepted (it refuses an
+    interval outside the type), so it is an internal error naming the field;
+  - the rendered default tree is validated against the schema with the strict options, and, in phase 4,
+    `ConstraintValidator.validate(default instance)` gives the write verdict of the defaults: any error
+    throws `NTConfigException` naming the field (its path) and the anomaly or the violation (US3 scenario 5).
   A failed check leaves no cache entry, so every use fails the same way.
-- **Rationale**: US3 scenarios 4 and 5, "before any file read". The default is validated through the same
-  validator as the file, so the rule cannot drift.
+- **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
+  declarations (FR-032 holds through it).
 
-## R16. Exporting the declared constraints (FR-031, FR-033)
+## R16. Exporting the declared constraints (FR-031, FR-033), and the changes to B's seam
 
 - **Decision**: a second field contributor of B's seam (B R7, data-model "Rules" 6), `DeclaredConstraints`,
-  after the type capacity:
-  - RANGE narrows `NumericBounds` (intersection: FR-033, US3 scenario 6); on a field that is not numeric it
-    is refused (R15);
-  - PATTERN, LENGTH: a new package-private value `TextConstraints(minLength, maxLength, pattern)`, applied
-    once to `StringSchema.Builder`, only for `String` and `CharSequence` fields;
-  - SIZE: a new package-private value `SizeConstraints(min, max)`, applied once to `ArraySchema.Builder`
-    (`minItems`/`maxItems`) for lists, sets and arrays, to `MapSchema.Builder` (`minEntries`/`maxEntries`)
-    for maps;
-  - a constraint on a field with a type adapter is refused at first use (A8): the schema describes the
-    written form (B R10).
+  after the type capacity, reads `SerdeConstraints.of(field)` (or of the record component):
+  - `Minimum`, `Maximum` narrow `NumericBounds` (intersection with the type capacity: FR-033, US3
+    scenario 6);
+  - `Length`, `Pattern`, `AllowedValues`: a new package-private value
+    `TextConstraints(minLength, maxLength, pattern, allowedValues)` for `String` and `CharSequence` fields;
+    `maxLength` absent for `UNBOUNDED`;
+  - `Size`: a new package-private value `SizeConstraints(min, max)`, applied once to `ArraySchema.Builder`
+    (`minItems`/`maxItems`) for lists, sets and arrays, to `MapSchema.Builder` (`minEntries`/`maxEntries`,
+    written `minProperties`/`maxProperties`) for maps; `max` absent for `UNBOUNDED`;
+  - a field with a type adapter: nothing exported (R26).
   Each value is narrowed in contributor order and applied once, as `NumericBounds`. The schema then checks
-  the file: the report gets `out-of-range`, `pattern-mismatch`, `invalid-length`, `invalid-size`, with the
-  expected value of NTSchema.
-- **Rationale**: one declaration, read once, gives the schema and the check (FR-031, SC-002); the seam keeps
-  the type mapping of B unchanged.
+  the file: the report gets `out-of-range`, `pattern-mismatch`, `invalid-length`, `invalid-size`,
+  `not-in-enum`, with the expected of NTSchema.
+- **Changes to B's seam** (C is stacked on B; spec 001 is not edited, its implementation is extended by
+  the tasks of phase 4):
+  1. **Exclusive bounds**: B's `NumericBounds(minimum, maximum)` is inclusive. C makes each side a bound
+     value plus an `exclusive` flag (`NumericBounds(minimum, minimumExclusive, maximum, maximumExclusive)`).
+     The intersection keeps, per side, the tighter bound; at equal values, the exclusive one. The type
+     capacity of B stays inclusive. Written: on a `NumberSchema.Builder`, `exclusiveMinimum` /
+     `exclusiveMaximum` for an exclusive side; on an `IntegerSchema.Builder`, every bound is turned into
+     the equivalent inclusive integer bound (`> 0.5` and `>= 0.5` give `minimum: 1`, `> 1` gives
+     `minimum: 2`; `< 9.5` gives `maximum: 9`), so integer shapes keep `minimum`/`maximum` only and accept
+     exactly the same integers.
+  2. **Allowed values**: `TextConstraints.allowedValues` turns the shape of a `String` field from B's
+     `string()` into `enumOf(<values>)` with the metadata of the occurrence; length and pattern are not
+     written then (night-config already refuses allowed values that its length or pattern refuses, so the
+     enumeration implies them). This is the only contributor that changes the kind of a shape instead of
+     narrowing a value: B's rule "later contributors may only narrow" is narrowed in turn, the set of
+     accepted texts only shrinks.
+  3. **Assertions exported** (R25): `NOT_NULL` changes B's nullability rule R8, `NOT_EMPTY` narrows the
+     text and size values.
+  4. **A new `SchemaWarning.Reason`**, `CONSTRAINT_NOT_EXPORTED` (R26).
+- **Rationale**: one declaration, read once, gives the schema and the check (FR-031, SC-002).
+- **Alternatives considered**: writing `exclusiveMinimum` on integer shapes too (valid JSON Schema, but a
+  decimal exclusive bound on an integer reads worse in an editor than its integer equivalent);
+  `allOf: [string with pattern, enum]` for allowed values (redundant, the enumeration already decides).
 
 ## R17. Pattern dialect
 
-- **Decision**: C relies on three things only. (1) A declared pattern is written into the schema as
-  declared. (2) It must be accepted by the NTSchema builder (0.1.0: the whitelist of NTSchema 001-R8; with
-  the patterns phase of NTSchema 002, the ECMA-262 contract `patterns.md`); a pattern NTSchema refuses is an
-  FR-032 error at first use naming the field. (3) The verdict reported is the one of NTSchema; the portable
-  rule of night-config 004 (A5) makes night-config agree, and a disagreement is caught by the backstop (R4).
+- **Decision**: a `@SerdePattern` is written in the portable subset of ECMA-262 (004
+  `pattern-subset.md`), with the ECMA-262 meaning in Unicode mode, searched, not anchored. C relies on
+  three things only. (1) The pattern is written into the schema as declared (`Pattern.source()`). (2) It
+  must be accepted by the NTSchema builder (0.1.0: the whitelist of NTSchema 001-R8; with the patterns phase
+  of NTSchema 002, the full ECMA-262 contract `patterns.md`, a superset of the portable subset); a pattern
+  NTSchema refuses is an FR-032 error at first use naming the field (R15). (3) The verdict reported is the
+  one of NTSchema; night-config checks the same meaning, and a disagreement is reported by the evaluation
+  (R9) or the backstop (R4).
+- **Note**: 004 asks an ECMA-262 consumer to compile with the `u` flag; NTSchema does (Unicode mode,
+  `patterns.md`). A stack overflow of night-config on a long text (004 section 6) is a `SerdeException` of
+  the evaluation or the deserialization, reported as `ntconfig:deserialization` at its path.
 - **Rationale**: the editor and the report give the same verdict (both are JSON Schema); night-config owns
   the declaration and its dialect.
 
@@ -341,6 +427,8 @@ reports no cascade; neither does NTConfig).
     `@Nullable`";
   - `wrong-type` with expected `boolean` and found `"yes"`, `"no"`, `"on"`, `"off"` (any case): "... YAML 1.2
     reads yes/no/on/off as text; write true or false" (edge case).
+  - an anomaly of an exported assertion (R25): "(@SerdeAssert NOT_NULL)" or "(@SerdeAssert NOT_EMPTY)"
+    appended.
 - **Rationale**: SC-003 (an administrator fixes the file from the console alone); messages are not
   contractual in NTSchema, the categories are.
 
@@ -354,7 +442,8 @@ reports no cascade; neither does NTConfig).
 
 ## R21. Explicit null
 
-- **Decision**: the schema of B marks nullable exactly the fields of B R8; NTSchema reports
+- **Decision**: the schema of B marks nullable exactly the fields of B R8, minus those with a read-phase
+  `@SerdeAssert(NOT_NULL)` from phase 4 (R25); NTSchema reports
   `missing-value` for an explicit null elsewhere; the report is an error in every mode (no severity option
   for it), with the message of R19. SC-004 is tested on the corpus of the existing test fixtures
   (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails.
@@ -365,9 +454,82 @@ reports no cascade; neither does NTConfig).
   (beside `NTConfigException` and `NTConfigWarning`); the implementation package-private beside them:
   `ConfigValidation` (the pipeline of R2), `ValidationModels` (R14, R15), `ReadTreeValues` (R5),
   `ModelValueWalker` (R7), `ValueChecks` (R8, R9), `DeserializationBackstop` (R4), `ReportMessages` (R19),
-  and in phase 4 `DeclaredConstraints` (R3, R16), `TextConstraints`, `SizeConstraints`. Tests in Kotlin,
+  and in phase 4 `DeclaredConstraints` (R3, R9, R15, R16, R23, R25, R26: the only importer of the API of
+  004), `TextConstraints`, `SizeConstraints`. Tests in Kotlin,
   `modules/core/src/test/kotlin/re/neotamia/config/` for package-private classes and
   `.../config/validation/` for the public behaviour, test models in
   `.../config/validation/ValidationTestModels.kt`.
 - **Rationale**: the convention of B (B R23): the implementation needs the private conversion of
   `NTConfig`.
+
+## R23. The write check: a save reports every violation
+
+- **Decision** (phase 4): night-config checks the constraints of a write itself, before anything is
+  written (004 C2), and `ConstraintValidator.validate(object)` gives the same verdict without throwing (004
+  C6). A save of a model whose walk plan holds an assertion (phase `SERIALIZING` or `BOTH`) or a constraint
+  first evaluates the write (`evaluateWrite(object)`): a non-empty `ModelEvaluation` throws
+  `NTConfigValidationException(file, report)`, one anomaly per `FieldViolation` (R6, R9), **before** the
+  existing save steps (render, unknown keys, backup, write), so nothing is written and no backup is taken.
+  A `SerdeConstraintException` or `SerdeAssertException` of the rendering itself (a disagreement) is mapped
+  the same way (R4). Without an evaluator (R3), the `SerdeConstraintException` of the rendering is mapped.
+- **Rationale**: spec FR-034 (added with the reconciliation): a save of an invalid object must not end with
+  the first exception of night-config, and must not write.
+- **Alternatives considered**: letting the save throw the `SerdeConstraintException` (a bare exception,
+  against FR-004 by analogy); validating after rendering (night-config has already thrown).
+
+## R24. A read into an existing object is restored on a constraint error
+
+- **Decision**: C relies on 004 C7 (R8b): a read into an existing object that ends with a
+  `SerdeConstraintException` restores the non-static fields of the destination before throwing. Hence,
+  for the paths that deserialize into an object the caller holds (`load(Path, T)` and its overloads, the
+  reload of a live configuration):
+  - an error found by the validation of R2 (NTSchema, the checks of R8, the evaluation of R9): nothing is
+    deserialized, the object is untouched;
+  - a constraint disagreement found by the deserialization (backstop): the object is restored by
+    night-config, so it is untouched too;
+  - any other exception of the deserialization (an assertion outside an evaluation, a custom deserializer):
+    the object may be partly assigned, as today; the Javadoc says so.
+  `migrateAndLoad` and `loadAndUpdate` read into a new instance (`newInstance(class)`), so the restore does
+  not concern them: on an error the caller gets the exception and keeps the object it already had.
+- **Rationale**: the user of 004 chose atomicity for the constraints (004 R8b) precisely for a reload
+  into a live object; C states what it can rely on instead of taking its own snapshot.
+
+## R25. Assertions in the schema
+
+- **Decision**: C exports the assertions that JSON Schema can express, for the read phase (`DESERIALIZING`
+  or `BOTH`; a `SERIALIZING` assertion says nothing about a file):
+  - `NOT_NULL`: the field is **not nullable**, whatever its default (B's rule R8 is extended: a reference
+    field with a null default or a `@Nullable` annotation is nullable unless it carries `NOT_NULL`); an
+    explicit null is then the NTSchema `missing-value` of the schema;
+  - `NOT_EMPTY`: `minLength: 1` for a text, `minItems: 1` for a list, a set or an array,
+    `minProperties: 1` (`minEntries`) for a map or a section, through `TextConstraints` and
+    `SizeConstraints` (an intersection with the declared length or size: the larger minimum wins);
+  - `CUSTOM`: not exported; checked at load only, through the evaluation (R9).
+  An exported assertion is reported by its schema category (`missing-value`, `invalid-length`,
+  `invalid-size`) when NTSchema finds it first; `ReportMessages` adds "(@SerdeAssert NOT_NULL)" or
+  "(@SerdeAssert NOT_EMPTY)" to its message, so the administrator sees the rule of the model.
+- **Rationale**: the editor underlines what the load refuses (SC-002), and constitution I (one
+  declaration). The categories stay those of the schema, so the report agrees with any JSON Schema
+  validator.
+- **Alternatives considered**: exporting no assertion (an empty `name:` with `NOT_EMPTY` would load in the
+  editor's eyes and fail at load); reporting them as `ntconfig:assertion` only (a second category for a
+  keyword of the schema).
+
+## R26. Constraints on adapted fields: checked at run time, not exported, a generation warning
+
+- **Decision**: 004 accepts a constraint on a field converted by a type adapter and checks it on the Java
+  value. C does not export it: the schema of such a field describes the written form (B R10), whose
+  relation to the Java value is unknown. NTConfig does not refuse the declaration either; the evaluation of
+  R9 reports its violations on load (category of its kind, R6), and the save of R23 on write. The
+  generation of the schema adds a `SchemaWarning` with the new reason `CONSTRAINT_NOT_EXPORTED` at the path
+  of the field (B R11: logged once by `GeneratedSchema.writeTo`, visible in `warnings()`), so the developer
+  knows the editor will not show it.
+- **Rationale**: the warning is a developer concern at generation time, the moment the developer can act;
+  a `VALIDATION` warning of the receiver (the proposal) would reach the administrator on every first load
+  of the model, who cannot change the model, and would mix a property of the model into the report of a
+  file.
+- **Alternatives considered**: a warning through the receiver at first use (proposal; trade-off above);
+  refusing the declaration (the first plan of C; refuses what night-config accepts); exporting it on the
+  written form (wrong when the adapter changes the shape, `Duration` written as `"PT5S"` with a
+  `@SerdeMin` on the Java value).
+
