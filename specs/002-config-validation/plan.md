@@ -1,0 +1,163 @@
+# Implementation Plan: Configuration validation with path and reason, constraints and strict mode
+
+**Branch**: `plan/002-config-validation` (plan only; each phase of [tasks.md](tasks.md) is one branch and one
+PR, stacked with `gh stack` and merged into `dev` in order, on top of the stack of spec B) | **Date**:
+2026-12-28 | **Spec**: [spec.md](spec.md)
+
+**Input**: Feature specification from `specs/002-config-validation/spec.md`
+
+## Summary
+
+Every load validates the read tree (after migration) against the schema spec B generates for the model and
+the format, through the NTSchema `Validator`, then runs the checks the schema cannot decide (precision loss,
+conversions through the fork, assertions), and merges them into one NTSchema `ValidationReport`. A report
+with an error makes the load fail with `NTConfigValidationException` before anything is deserialized or
+written; a report with warnings only reaches the `NTConfigWarningHandler` once, as a `VALIDATION` warning.
+Strict mode is a set of severity options. The constraints are declared with the serde constraint annotations
+of night-config spec 004 and read by one NTConfig class, which exports them into the schema through B's
+contributor seam, so the editor and the report apply the same rule. Decisions of the user
+([research.md](research.md) R1): constraints from night-config; validate before deserializing, with a
+backstop for a disagreeing night-config check (R4); a numeric text is a normal form of
+`BigInteger`/`BigDecimal` (former FR-013 withdrawn); an explicit null on a non-nullable field is an error.
+
+## Technical Context
+
+**Language/Version**: Java 21 (Gradle toolchains); tests in Kotlin (`src/test/kotlin`).
+
+**Primary Dependencies**: night-config fork `re.neotamia.night-config` 3.12.0, then the release holding
+spec 004 (assumed 3.13.0, R3 A7) for phase 4; NTSchema core `re.neotamia.schema:ntschema-core` 0.1.0 (added
+by B, `api` of `modules/core`): `Validator`, `ValidationOptions`, `ValidationReport`, `Anomaly`, `Category`,
+`Path`. Nothing new in the catalog before phase 4.
+
+**Storage**: files (the existing atomic write); C writes nothing new.
+
+**Testing**: JUnit Platform, Kotlin tests in `modules/core` (YAML, JSON and TOML fixtures read through the
+night-config test dependencies), the NTSchema report asserted through `anomalies()` (`path()`, `category()`,
+`severity()`, `expected()`), never the text of `format()`; a differential test of the unknown keys (R10); a
+budget test (R14); a manual console check ([quickstart.md](quickstart.md), SC-003).
+
+**Target Platform**: any JVM 21 (Minecraft servers, plain Java applications); no Kotlin at runtime.
+
+**Project Type**: library (multi-module Gradle).
+
+**Performance Goals**: SC-005, validation of 1,000 keys below 50 ms on a warm cache (R14).
+
+**Constraints**: no exhaustive `switch` over `Schema` outside `SchemaShapes` (B R12); never parse
+`format()`; only `DeclaredConstraints` touches the API of night-config 004 (R3); the save order of B
+unchanged; no Kotlin stdlib in a POM.
+
+**Scale/Scope**: about 10 package-private classes and 2 public types in `modules/core`, changes to
+`NTConfig`, `NTConfigWarning`, `Warnings`; `docs/configuration.md`, `README.md`, the demo.
+
+## Constitution Check
+
+*GATE: checked before Phase 0, checked again after Phase 1 (below).*
+
+| Principle | Check | Status |
+|---|---|---|
+| I. The model is the only source of truth | The report validates against the schema derived from the model by B; the constraints come from the declaration on the field, read once for the schema and the check (R16); the walk uses `ConfigKeys` as B (R7) | pass |
+| II. No data loss, no silent behaviour | Every anomaly reported with path, expected and found; no cascade but no masking of independent errors; a refused load writes nothing, a migrated file that fails is not rewritten (R13); unknown keys still removed only after a report and a backup (R10); a disagreeing night-config check is reported, not thrown bare (R4) | pass |
+| III. Java first, Kotlin optional | All API in Java in `core`; no Kotlin extension needed | pass |
+| IV. Minimal and optional dependencies | No new dependency (NTSchema comes with B); phase 4 bumps the existing night-config fork | pass |
+| V. Tests first | Every task of [tasks.md](tasks.md) starts with a failing test and ends with a "Done when" command; `./gradlew build` closes each phase | pass |
+| Technical constraints | Spotless, LF, `final`, Javadoc, typed accessors; night-config changes go through night-config spec 004 | pass |
+| Development flow | Branches from `dev` (stacked), conventional commits, `!` for the `NTConfigWarning` break (R11), documents in English, NTSchema owns the report format: NTConfig only adds `ntconfig:` categories | pass |
+
+No violation: Complexity Tracking lists only the accepted exceptions to the letter of principle V.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/002-config-validation/
+├── spec.md
+├── plan.md              # this file
+├── research.md          # R1 to R22, assumed contract of night-config 004 (R3)
+├── data-model.md        # entities, pipeline, rules
+├── quickstart.md        # validation guide
+├── contracts/
+│   ├── java-api.md          # public Java API
+│   └── report.md            # categories, severities per mode, messages, the console text
+├── checklists/requirements.md
+└── tasks.md             # /speckit-tasks
+```
+
+### Source Code (repository root)
+
+```text
+gradle/libs.versions.toml                     # phase 4: nightConfig bumped to the release of spec 004
+modules/core/src/main/java/re/neotamia/config/
+├── NTConfig.java                             # + validate, validation in every load path, cache clearing
+├── NTConfigWarning.java                      # + report component, Kind.VALIDATION (break, R11)
+├── NTConfigValidationException.java          # public: file, report
+├── NTConfigCategories.java                   # public: ntconfig: categories (R6)
+├── Warnings.java                             # one log record per anomaly of a VALIDATION warning
+├── ConfigValidation.java                     # the pipeline (R2)
+├── ValidationModels.java                     # cache, first-use checks (R14, R15)
+├── ReadTreeValues.java                       # read tree -> JSON value (R5)
+├── ModelValueWalker.java                     # tree paths paired with declared fields (R7)
+├── ValueChecks.java                          # precision, conversion probes, assertions (R8, R9)
+├── DeserializationBackstop.java              # night-config exception -> anomaly (R4)
+├── ReportMessages.java                       # message hints (R19)
+├── DeclaredConstraints.java                  # phase 4: the only reader of night-config 004 (R3, R16)
+├── TextConstraints.java                      # phase 4: length and pattern value (R16)
+├── SizeConstraints.java                      # phase 4: size value (R16)
+└── SchemaFieldContributors.java              # phase 4: + the declared-constraints contributor (from B)
+modules/core/src/test/kotlin/re/neotamia/config/              # unit tests of the package-private classes
+modules/core/src/test/kotlin/re/neotamia/config/validation/   # load, validate, receiver, strict, constraints
+modules/core/src/test/resources/validation/                   # fixtures (YAML, JSON, TOML)
+src/main/kotlin/Main.kt                        # demo: a refused file, a warning
+docs/configuration.md, README.md               # user documentation
+```
+
+**Structure Decision**: everything in `modules/core`, package-private beside `NTConfig` as B (R22); the
+format modules change nothing (their reference style already comes from B).
+
+## Phases of delivery
+
+Each phase is one PR, stacked with `gh stack` and merged into `dev` in order; [tasks.md](tasks.md) gives the
+tasks and their "Done when" commands. Phase 1 is based on the last branch of B's stack
+(`feat/001-editor-schema-7`) while B is open, on `dev` once B is merged.
+
+| Phase | PR content | Needs |
+|---|---|---|
+| 1. Foundations | read-tree bridge, walker, categories, exception, warning report component, cache with first-use check, message hints | B merged or below in the stack |
+| 2. US1 + US2 report and receiver | validation in every load path and `validate`, precision loss, probes, backstop, explicit null, migrations, `VALIDATION` warning, logging per anomaly, unknown keys from the report | 1 |
+| 3. US4 strict mode | strict severities for the implicit conversions, per-call override, list paths, suggestion, differential test of the unknown keys | 2 |
+| 4. US3 constraints | night-config bump, reconciliation of R3, `DeclaredConstraints`, contributors, first-use refusals, assertions evaluated, SC-002 | 3 and night-config spec 004 released |
+| 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 4 |
+
+If night-config 004 is late, phase 5 can be rebased below phase 4 (it touches no constraint code but its
+documentation section on constraints, which then waits for phase 4).
+
+## Post-design Constitution Check
+
+Re-checked against [data-model.md](data-model.md) and [contracts/](contracts/): unchanged, all pass. The
+design adds no module and no dependency, keeps `core` free of production Kotlin, refers to the NTSchema
+report without redefining it, and isolates the API of night-config 004 in one class.
+
+## Open points
+
+1. **night-config spec 004** (R3): the reading contract A1 to A8 is assumed. Reconcile when 004 is
+   planned: the kinds and values of a constraint, the code-point length and the searched pattern (A2), the
+   non-throwing evaluation of the assertions (A3: without it FR-005 stays partial, a question for the user),
+   the portable pattern rule (A5), constraints on adapter fields (A8), the release version (A7).
+2. **Interim assertions** (R9): from phase 2 to phase 4, a failed assertion is reported through the
+   backstop, first failure only. Recorded in the PR of phase 2.
+3. **Double precision of JSON numbers** (R20): a JSON number with more digits than a `double` holds is
+   already rounded by the parser before NTConfig sees it; NTConfig cannot report it. Documented.
+4. **`validate` and migrations** (R11): `validate` checks the file as it is against the current model; a
+   file at an older version reports the keys its migration would rename. `migrateAndLoad` gives the report
+   of the migrated content. Revisit if a migrating `validate` is asked for.
+5. **Save without migration** (B plan, open point 7): unchanged by C.
+
+## Complexity Tracking
+
+No constitution violation. Accepted exceptions to the letter of principle V, because they add no behaviour:
+
+| Exception | Why Needed | Simpler Alternative Rejected Because |
+|-----------|------------|-------------------------------------|
+| `UnknownKeysDifferentialTest` (phase 3) has no red state | It pins that the report and `UnknownKeyDetector` agree, after both exist | There is no behaviour to make red: both already exist when it is written |
+| `ValidationBudgetTest` (phase 5) has no red state | It measures SC-005 once the pipeline and the cache exist | A red budget would need a slowed implementation |
+| The reconciliation task of phase 4 (R3) is a review, not a test | It compares the released 004 with the assumed contract | Its outcome is the next tasks' tests |

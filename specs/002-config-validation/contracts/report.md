@@ -1,0 +1,61 @@
+# Contract: the validation report of NTConfig
+
+What a configuration report holds, per kind of anomaly, and how it reads in a console. The format of an
+anomaly, a path and a line of `format()` is the NTSchema contract
+([report-format.md](https://github.com/NeoTamia/NTSchema/blob/dev/specs/001-schema-model-validation/contracts/report-format.md));
+this file only says which categories NTConfig produces, with which severity per mode, and what NTConfig
+adds to the messages. Contractual: the category, the severity per mode, the path, `expected` and `found`.
+Not contractual: the text of the messages. Decisions: [research.md](../research.md).
+
+## Categories and severities
+
+| Situation (spec) | Category | Normal | Strict | `expected` (example) | `found` (example) |
+|---|---|---|---|---|---|
+| wrong type (US1-1) | `wrong-type` | ERROR | ERROR | `integer` | `"abc"` |
+| explicit null on a non-nullable field (edge case, R21) | `missing-value` | ERROR | ERROR | `integer` | `null` |
+| beyond the capacity of the type (FR-008, US1-7) | `out-of-range` | ERROR | ERROR | `>= -2147483648 and <= 2147483647` | `3000000000` |
+| value outside the enumeration (US1-4) | `not-in-enum` | ERROR | ERROR | `one of: "EASY", "NORMAL", "HARD"` | `"easy"` |
+| malformed date, time, instant, UUID, URI (FR-014) | `invalid-format` | ERROR | ERROR | `date (RFC 3339 full-date)` | `"2026-13-01"` |
+| malformed text for `Path`, `File`, `URL`, another temporal (FR-014, probe) | `invalid-format` | ERROR | ERROR | `OffsetDateTime text` | `"tomorrow"` |
+| non-numeric text for `BigInteger`/`BigDecimal` (R20) | `no-alternative-matches` | ERROR | ERROR | as NTSchema | `"abc"` |
+| unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
+| whole decimal for an integer (FR-010) | `decimal-for-integer` | WARNING | ERROR | `integer` | `25565.0` |
+| integer losing precision as a `double` (FR-011) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a double` | `9007199254740993` |
+| number a `float` cannot hold (probe) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217` |
+| type adapter refuses the value (edge case) | `ntconfig:adapter` | ERROR | ERROR | `value accepted by <adapter type>` | the value |
+| failed assertion (FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `assertion <kind>` | the value |
+| night-config refuses a value the report accepted (R4) | `ntconfig:deserialization` or `ntconfig:assertion` | ERROR | ERROR | `value night-config accepts` | the value, or `<unknown>` |
+| declared bound not met (US3-1, phase 4) | `out-of-range` | ERROR | ERROR | `>= 1 and <= 65535` | `70000` |
+| declared pattern not matched (US3-2) | `pattern-mismatch` | ERROR | ERROR | `match for ^[a-z]+$` | `"Abc"` |
+| declared text length not met | `invalid-length` | ERROR | ERROR | `length >= 1` | `""` |
+| declared collection size not met (US3-3) | `invalid-size` | ERROR | ERROR | `size <= 5` | `list (6 items)` |
+
+A numeric text or a number for `BigInteger`/`BigDecimal` gives no anomaly (former FR-013, withdrawn).
+
+## Messages NTConfig rewrites
+
+| Anomaly | Message adds |
+|---|---|
+| `missing-value` | `remove the key to use the default value, or accept null with @Nullable` |
+| `wrong-type`, expected `boolean`, found `"yes"`, `"no"`, `"on"`, `"off"` (any case) | `YAML 1.2 reads yes/no/on/off as text; write true or false` |
+| `ntconfig:adapter`, `ntconfig:assertion`, `ntconfig:deserialization` | the message of night-config or of the adapter |
+
+The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (case) come from NTSchema.
+
+## Console text
+
+The message of `NTConfigValidationException`, and what the default handler logs for a `VALIDATION` warning:
+
+```text
+config.yml is not a valid configuration: 3 error(s)
+ERROR $.servers[2].port [wrong-type] Expected integer, found "abc".
+ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "easy"; did you mean "EASY"?
+ERROR $.port [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+```
+
+```text
+WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
+WARNING: config.yml: WARNING $.ratio [decimal-for-integer] Expected integer, found 2.0 (accepted as 2).
+```
+
+The exact wording of the NTSchema messages is NTSchema's; the examples show the form.
