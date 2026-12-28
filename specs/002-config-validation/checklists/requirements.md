@@ -34,3 +34,7 @@
 - Spec C of `docs/roadmap.md`. Reuses the report format of NTSchema 001 without redefining it.
 - SC-003 assumes a small user test (server administrators); failing that, read it as a manual review criterion.
 - Iteration 1: all items pass.
+- Iteration 2 (2026-12-28, speckit-clarify): the constraints are declared with the serde constraint annotations of
+  night-config (spec 004, decision of the user), validation runs before deserialization, FR-013 is withdrawn, an
+  explicit null on a non-nullable field is an error (SC-004 names it). All items still pass; naming night-config 004
+  is a dependency, not an implementation detail.
