@@ -13,9 +13,10 @@ it links the specs, sets the order and the shared scope.
 | G | [`002-json-schema-coverage`](../../NTSchema/specs/002-json-schema-coverage/spec.md) | NTSchema | Full JSON Schema coverage: required keys, dependencies, logic (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`), constants, the remaining keywords, every format, the full pattern syntax, dynamic references and unevaluated keywords, the report of the alternatives; in phases | A |
 | H | [`003-schema-reading-registry`](../../NTSchema/specs/003-schema-reading-registry/spec.md) | NTSchema | Reading a JSON Schema, registry of documents (supplied, cache, HTTPS), versions and diff, time budget of the patterns | G |
 | B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schema for the editor (YAML first), schema reference on save, schemas per version | A, fix |
-| C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, declarative constraints, strict mode, warning receiver | A, B, fix |
+| C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, constraints read from night-config (004) and exported to the schema, strict mode, warning receiver | A, B, fix; I for its constraint phase |
 | D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | none |
 | F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Gson then Jackson engines in separate modules, metadata layer and naming bridge common to all the engines, access to the keys written and read by an engine | D (US1) |
+| I | `004-declarative-serde-constraints` (planned) | night-config | Declarative constraint annotations of the serde layer (numeric bounds, text pattern, text length, collection size), checked by night-config at deserialization and readable by another library (what is declared on a field, assertions evaluated without throwing); portable pattern rule between `java.util.regex` and ECMA-262 | D |
 | E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Integration of the Gson then Jackson engines: engine choice, NTConfig naming strategy applied to the engine, schema, report, unknown keys and migrations with the keys of the engine | F (US1 to US3 for Gson, US4 for Jackson), ideally B and C |
 
 The relative links assume the three repositories side by side in the same parent folder.
@@ -34,7 +35,9 @@ The relative links assume the three repositories side by side in the same parent
 2. **D**: delivered (in `dev` of night-config).
 3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
    **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21, then #22), and phase 3a (the `regex` format, #28).
-4. **B**, then **C** (C exports its constraints into the schema of B).
+4. **B**, then **C** (C exports the constraints into the schema of B). **I** is planned in parallel with C and released before the
+   constraint phase of C is implemented: C builds its report, strict mode and receiver first, against B alone, and writes its
+   constraint phase against an assumed reading contract of I (C research R3), reconciled once I is fixed.
 5. **E**, after F, and ideally after B and C.
 
 ## Shared contract
