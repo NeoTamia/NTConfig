@@ -64,7 +64,8 @@ version: 3
   and the model cannot have a reference (research R16). Otherwise:
 - On load, the root `$schema` is not given to the model, nor to a `Saveable`, and is never an unknown key
   (FR-026). On save, it is never an unknown key either (no warning, no backup, a strict save succeeds); it
-  is replaced when the model has a reference, kept as the file has it otherwise (research R16).
+  is replaced when the model has a reference; otherwise the value the caller's `FileConfig` holds in memory
+  is kept, else the value of the file (research R16).
 
 ## TOML (`SchemaReferenceStyle.rootKey("$schema")`)
 

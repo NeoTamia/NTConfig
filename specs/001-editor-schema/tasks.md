@@ -471,7 +471,9 @@ it reports nothing and backs nothing up.
   - save: a saved file has `$schema` as its first key (TOML: `"$schema" = ...`, before the tables), with the
     versioned reference; an existing `$schema` is replaced, one key after ten cycles; with no reference
     set, a hand-written `$schema` is kept unchanged; `save(FileConfig)` into a target loaded from a file
-    without `$schema` writes it first too;
+    without `$schema` writes it first too; with no reference set, a `$schema` the caller sets on its
+    `FileConfig` target in memory (absent from the file on disk) is written, and wins over a different
+    value of the file;
   - save of a file that already holds `$schema`: no `UNKNOWN_KEYS` warning, no backup file created, and a
     save with `Strictness` strict succeeds;
   - schema: the generated schema of a root-key format allows `$schema` at the root only (a nested
@@ -488,7 +490,7 @@ it reports nothing and backs nothing up.
   the `ignoredKeys` given to `UnknownKeyDetector.findUnknownPaths` by `findUnknownKeys` and
   `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the
   file tree and the in-memory target); the key put first into the rendered tree in `SchemaReferences.java`
-  (the reference, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
+  (the reference, else the in-memory value of the target, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
   entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java`;
   the view given to a `Saveable` without it; all of it only when the model does not declare `$schema`, and
   the refusal of a save with a reference when it does. **Done when**:

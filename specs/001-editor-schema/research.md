@@ -268,8 +268,13 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
     `UnknownKeyDetector.findUnknownPaths`, beside the version keys, for both the file tree and the
     in-memory target: a `$schema` in the file gives no `UNKNOWN_KEYS` warning, no backup, and does not
     fail a strict save. Then the key is put into the **rendered** tree, as its first entry, before
-    `writeTree` (which removes the target keys the rendered tree lacks): the reference when the model has
-    one, the value of the file when it has none (kept as written by hand), nothing otherwise. `writeTree`
+    `writeTree` (which removes the target keys the rendered tree lacks), taken in this order: the
+    reference when the model has one; else the value the caller's `FileConfig` target holds in memory
+    (`save(FileConfig)`), even when the file on disk has none; else the value of the file; else nothing. A
+    `$schema` the caller or the user put there is therefore never dropped silently: without the copy, the
+    ignore rule would hide it from the unknown-key report and `writeTree` would remove it (constitution
+    II). The in-memory value wins over the file because it is the newer one: a target loaded from the file
+    holds the same value unless the caller changed it. `writeTree`
     keeps it first also when `save(FileConfig)` writes into a loaded target, whose existing keys keep their
     position in its map: when the key is new or not first, the target entries are re-set in the rendered
     order.
