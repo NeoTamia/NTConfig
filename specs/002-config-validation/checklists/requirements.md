@@ -38,3 +38,7 @@
   night-config (spec 004, decision of the user), validation runs before deserialization, FR-013 is withdrawn, an
   explicit null on a non-nullable field is an error (SC-004 names it). All items still pass; naming night-config 004
   is a dependency, not an implementation detail.
+- Iteration 3 (2026-12-29, reconciliation with night-config 004 at 3a7c54b1): six kinds of constraints
+  (exclusive bounds, allowed values), every failed assertion through the evaluator of 004, not null and not
+  empty exported, adapted fields checked but not exported, inconsistent declarations refused by night-config,
+  FR-034 (a save of an invalid object). All items still pass.

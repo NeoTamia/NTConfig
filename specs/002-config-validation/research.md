@@ -494,6 +494,9 @@ reports no cascade; neither does NTConfig).
   not concern them: on an error the caller gets the exception and keeps the object it already had.
 - **Rationale**: the user of 004 chose atomicity for the constraints (004 R8b) precisely for a reload
   into a live object; C states what it can rely on instead of taking its own snapshot.
+- **Tests**: C does not test the restore itself (004 tests its rule C7); C tests that a
+  `SerdeConstraintException` of the deserialization becomes one anomaly per violation (T040), and that an
+  error found by the validation leaves a given instance untouched (T018).
 
 ## R25. Assertions in the schema
 
