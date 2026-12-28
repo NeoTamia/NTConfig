@@ -16,7 +16,7 @@ it links the specs, sets the order and the shared scope.
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, constraints read from night-config (004) and exported to the schema, strict mode, warning receiver | A, B, fix; I for its constraint phase |
 | D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | none |
 | F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Gson then Jackson engines in separate modules, metadata layer and naming bridge common to all the engines, access to the keys written and read by an engine | D (US1) |
-| I | `004-declarative-serde-constraints` (planned) | night-config | Declarative constraint annotations of the serde layer (numeric bounds, text pattern, text length, collection size), checked by night-config at deserialization and readable by another library (what is declared on a field, assertions evaluated without throwing); portable pattern rule between `java.util.regex` and ECMA-262 | D |
+| I | [`004-serde-constraints`](../../night-config/specs/004-serde-constraints/spec.md) (planned, under review) | night-config | Declarative constraint annotations of the serde layer (bounds, inclusive or exclusive; text length; collection size; pattern in a portable subset of ECMA-262; allowed text values), checked on read and on write with every violation collected; public reading of the declarations, a check of an object, and an evaluator that reports every failed `@SerdeAssert` and constraint without throwing | F (key description of the engines) |
 | E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Integration of the Gson then Jackson engines: engine choice, NTConfig naming strategy applied to the engine, schema, report, unknown keys and migrations with the keys of the engine | F (US1 to US3 for Gson, US4 for Jackson), ideally B and C |
 
 The relative links assume the three repositories side by side in the same parent folder.
@@ -36,8 +36,8 @@ The relative links assume the three repositories side by side in the same parent
 3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
    **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21, then #22), and phase 3a (the `regex` format, #28).
 4. **B**, then **C** (C exports the constraints into the schema of B). **I** is planned in parallel with C and released before the
-   constraint phase of C is implemented: C builds its report, strict mode and receiver first, against B alone, and writes its
-   constraint phase against an assumed reading contract of I (C research R3), reconciled once I is fixed.
+   constraint phase of C is implemented (I itself starts after F is merged): C builds its report, strict mode and receiver
+   first, against B alone; its constraint phase is written against the API of I (C research R3, reconciled on 2026-12-29).
 5. **E**, after F, and ideally after B and C.
 
 ## Shared contract
