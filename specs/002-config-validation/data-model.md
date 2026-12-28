@@ -103,8 +103,9 @@ field (R15). A field with a type adapter gets none of them (R26).
 | with `Size` | `invalid-size` | `size >= min`, `size <= max` | idem |
 | with `Pattern` | `pattern-mismatch` | `match for <source>` | idem |
 | with `AllowedValues` | `not-in-enum` | `one of: "a", "b"` | idem |
-| `AssertionFailure` | `ntconfig:assertion` | `@SerdeAssert(<conditions of its failed annotations>)` | idem, `null` for `NOT_NULL` |
+| `AssertionFailure` (one per failure, whatever condition or conditions it carries) | `ntconfig:assertion` | `@SerdeAssert(<the condition or conditions it carries>)` | idem, `null` for `NOT_NULL` |
 | another `SerdeException` (backstop, evaluation) | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
+| failures attached to an exception that stopped an evaluation (004 revision) | as the rows above, each | as above | as above |
 
 The path is the `List<Object>` of night-config (keys and indices) as a `JsonPath` (`Path.of(segments)`);
 the message is the one of night-config.

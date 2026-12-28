@@ -344,8 +344,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   inclusive; `name`: length 1 to 16 and the pattern source; `mode`: the two allowed values; `servers`: size
   max 5, no minimum; `tags`: minimum 1 from `NOT_EMPTY`; `motd`: not nullable from `NOT_NULL`); a field of
   `AdaptedBounded` gives no value and a `CONSTRAINT_NOT_EXPORTED` marker; a `ConstraintViolation` of each
-  kind, an `AssertionFailure` and a `SerdeConstraintException` of two violations map to the anomalies of
-  the mapping table (category, path `$.servers`, `expected`, `found`). **Expected red**: does not compile.
+  kind, an `AssertionFailure` (one anomaly per failure; two failures of one field, two anomalies), the
+  failures attached to an exception that stopped an evaluation (in the shape of the released 004, checked by
+  T037), and a `SerdeConstraintException` of two violations map to the anomalies of the mapping table (category, path `$.servers`, `expected`, `found`). **Expected red**: does not compile.
 - [ ] T041 [US3] Create `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java` (the only
   importer of the 004 API: reading, mapping, and later the validator and the evaluator),
   `TextConstraints.java` and `SizeConstraints.java`. **Done when**:
@@ -390,7 +391,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   of T002 with both fields empty gives two anomalies (`invalid-length` with the `(@SerdeAssert NOT_EMPTY)`
   hint, since `NOT_EMPTY` is now exported), and `AdapterAndBackstopTest` changes its interim expectation of
   T024 to them; `AdaptedBounded` with `0` gives `out-of-range` from the evaluation; a record model with an
-  assertion reports none (004 E9); an absent key is not evaluated; a context without evaluator (a test
+  assertion reports none (004 E9); a failed assertion in a nested section that carries only assertions is
+  at its real path (`$.section.field`); a conversion error that stops the evaluation keeps the assertion
+  failures collected before it in the report; an absent key is not evaluated; a context without evaluator (a test
   serde context with no key description) falls back to the backstop, first failure only (R3).
   **Expected red**: one assertion anomaly only (the backstop), and nothing for `AdaptedBounded`.
 - [ ] T047 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`

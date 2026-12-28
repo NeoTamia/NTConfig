@@ -84,7 +84,7 @@ What C uses:
 | Read the declarations of a field | `SerdeConstraints.of(Field)` and `of(RecordComponent)` return one `FieldConstraints` (`NONE` when empty) with six optional kinds: `Minimum(value, exclusive)`, `Maximum(value, exclusive)` (`BigDecimal`, trailing zeros stripped), `Length(min, max)`, `Size(min, max)` (`max == UNBOUNDED` for no maximum), `Pattern` (`source()`), `AllowedValues(values)` | export (R16) |
 | Refuse an inconsistent declaration | `ConstraintValidator.checkDeclarations(Type)` throws a `SerdeException` "Invalid constraint on field <Class>.<field>: <reason>" for the first one: type outside the family, two bounds on one side, a decimal bound not finite, an empty interval, an interval outside the type, a bad length or size range, a pattern outside the portable subset, bad allowed values | first use (R15) |
 | Every violation of a write | `ConstraintValidator.validate(Object)`: the violations a write would raise, defaults of the write resolved | first use (defaults, R15), save (R23) |
-| Every assertion and violation of a read | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s (`AssertionFailure`s then `ConstraintViolation`s), each with its path (`List<Object>` of keys and indices), its field, its value and its message; it raises neither `SerdeAssertException` nor `SerdeConstraintException`, and raises any other conversion error (E10) | assertions and constraints on load (R9) |
+| Every assertion and violation of a read (being revised after the review of 004, see "Revision of the evaluator" below) | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s (`AssertionFailure`s then `ConstraintViolation`s), each with its path (`List<Object>` of keys and indices), its field, its value and its message; it raises neither `SerdeAssertException` nor `SerdeConstraintException`, and raises any other conversion error (E10) | assertions and constraints on load (R9) |
 | Every violation of a write, with assertions | `evaluateWrite(Object)` | save (R23) |
 | Every violation in one exception | `SerdeConstraintException.getViolations()`, thrown by a read (after the conversion, C1) or a write (before anything is written, C2) | backstop (R4), save (R23) |
 | A read into an existing object | restored on a constraint error (C7, 004 R8b) | R24 |
@@ -102,6 +102,12 @@ Outcome of the first assumptions:
 | A7 | a fork release after 3.12.0 | not stated; 004 starts after night-config spec 003 is merged (key description), so the release holds both | phase 4 setup task |
 | A8 | a constraint on an adapted field applies to the Java value | as assumed, and accepted by 004 | checked at run time, not exported, a generation warning (R26); C no longer refuses it |
 
+- **Revision of the evaluator** (after the review of 004, decided, exact shapes to come): one
+  `AssertionFailure` per failed condition, with its annotation and condition; the failures collected before
+  an error that stops an evaluation attached to that exception (a partial `ModelEvaluation` or suppressed
+  exceptions); the real path for a nested section that carries only assertions. C maps every failure to one
+  anomaly and reads the attachment in `DeclaredConstraints` only, so the final shape changes that class and
+  its tests (T040, T046), nothing else.
 - **Availability of the evaluator**: `evaluator(SerdeContext)` and `validator(SerdeContext)` are empty for
   a context without key description (spec 003 of night-config). The default engine NTConfig uses has one
   once the fork holds spec 003. If they are empty anyway (a custom engine), C falls back to the interim of
@@ -226,19 +232,27 @@ reports no cascade; neither does NTConfig).
     conversion error (004 E10), so the values the report already refuses must not reach it, and an absent
     key is never an anomaly;
   - `evaluateRead(pruned tree, model type)` of the evaluator of the serde context of the format;
-  - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path (expected
-    `@SerdeAssert(<conditions>)` of the failed annotations, found the value, the message of night-config;
-    for a `CUSTOM` check that threw, its cause in the message); each `ConstraintViolation` gives one anomaly
+  - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path: expected
+    `@SerdeAssert(<condition>)` written from what the failure carries (its annotation and condition), found
+    the value, the message of night-config, for a `CUSTOM` check that threw its cause in the message. The
+    mapping is **one anomaly per failure, whatever the granularity of the failure**: the revision of the
+    evaluator after the review of 004 makes one `AssertionFailure` per failed condition (decided), and C
+    needs no other change for it; each `ConstraintViolation` gives one anomaly
     with the category of its kind (R6). The constraints exported to the schema were already checked by
     NTSchema, and their refused values pruned, so a violation found here is either a constraint not exported
     (R26) or a disagreement of the two engines, reported either way;
   - a `SerdeException` of the evaluation (a conversion error the report did not foresee): one
     `ntconfig:deserialization` anomaly when the report has no error yet; ignored otherwise (the load fails
-    with the errors already found, and the pruned tree may lack a key a record needs).
-  Several fields, several anomalies; several failed annotations of one field, one anomaly naming them. The
+    with the errors already found, and the pruned tree may lack a key a record needs). In both cases the
+    failures night-config collected before the error (decided by the revision of 004: attached to the raised
+    exception, as a partial `ModelEvaluation` or as suppressed exceptions, shape to be chosen) are mapped as
+    above and added to the report; `DeclaredConstraints` is the one place that reads that attachment.
+  Several fields, several anomalies; several failed conditions of one field, several anomalies. The
   result of the evaluation is not used: the deserialization of R2 fills the instance as today.
-- **Limits stated by 004**: no assertion is applied to a record on read (004 E9), so none is reported; an
-  instance the walk of night-config does not reach gets the path of its key alone at the root (004 E7).
+- **Limits stated by 004**: no assertion is applied to a record on read (004 E9), so none is reported. C
+  takes the path night-config gives as is (keys and indices to a `JsonPath`): the revision of 004 gives its
+  real path to a nested section that carries only assertions (decided), and an instance night-config still
+  cannot locate keeps the path night-config states for it (004 E7).
 - **Interim** (phases 2 and 3, and a context without evaluator, R3): an assertion is checked by night-config
   during the deserialization only and surfaces through the backstop (R4) as one `ntconfig:assertion`
   anomaly, first failure only: documented in the PR of phase 2 and in the plan (Complexity Tracking).
