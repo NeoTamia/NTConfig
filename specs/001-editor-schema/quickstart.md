@@ -64,7 +64,8 @@ Open `build/demo/` (it holds `config.yml` and `schemas/`) in VS Code with the YA
 3. Rename `name` to `nmae`: the key is underlined (property not allowed).
 4. Set `toto: 3000000000`: underlined (maximum of a 32-bit integer).
 5. Set `test: UWUX`: underlined, the completion offers `UWU` and `OWO`.
-6. Empty `toto:`: underlined; empty a nullable field: not underlined.
+6. Empty `toto:`: underlined. Then add a line `motd:` at the root (the only nullable key of the model; the
+   save omits it while it is null): not underlined.
 7. Remove the `decimals` key: no diagnostic (a missing key is filled with its default).
 
 ## 4. Versions (US2)
