@@ -79,7 +79,7 @@ deviation from principle II (assertions, phases 2 to 4) with its justification.
 specs/002-config-validation/
 ├── spec.md
 ├── plan.md              # this file
-├── research.md          # R1 to R26, the contract of night-config 004 C relies on (R3)
+├── research.md          # R1 to R28, the contract of night-config 004 C relies on (R3) (R3)
 ├── data-model.md        # entities, pipeline, rules
 ├── quickstart.md        # validation guide
 ├── contracts/
