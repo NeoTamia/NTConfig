@@ -86,8 +86,9 @@ Errors:
   key `$schema` (`@SerdeKey`, `@SerdeConfig(key)`) and serde does not ignore it
   (`ConfigKeys.isIgnoredBySerde`: static, synthetic, `transient`, `@SerdeSkip(ALWAYS)`): the model owns that
   key (research R16). An ignored field declares no key, so it is never a collision.
-- A save with a reference into a root-key format whose naming strategy turns a root field into `$schema`
-  fails with `NTConfigException`, nothing written.
+- A save with a reference into a root-key format fails with `NTConfigException`, nothing written, when the
+  model declares `$schema` in a way `setSchemaReference` cannot see: a naming strategy that turns a root
+  field into `$schema`, or a `Saveable` whose save writes a root `$schema` (research R16).
 - A generated schema describes the files of the format it was generated for (research R18): publish, under
   a base name, the schema generated for the format of the files that reference that base name.
 

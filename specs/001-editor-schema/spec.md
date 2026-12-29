@@ -72,7 +72,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 **Acceptance Scenarios**:
 
 1. **Given** a JSON configuration with the reference enabled, **When** it is saved, **Then** the file contains the schema reference key, and that key is not reported as unknown by the schema.
-2. **Given** a JSON configuration read back by NTConfig, **When** it is loaded, **Then** the reference key is neither passed to the model nor reported as an unknown key.
+2. **Given** a JSON configuration read back by NTConfig, **When** it is loaded, **Then** the reference key is neither passed to the fields of the model nor reported as an unknown key (a `Saveable`, which reads the configuration by key, sees it as before).
 3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the file contains a root `$schema` key holding the reference, read by Taplo (Even Better TOML), allowed by the schema, and, as in JSON, neither passed to the model nor reported as an unknown key on load.
 4. **Given** a TOML configuration, **When** the night-config TOML writer can write a `#:schema` directive verbatim (a change of the fork, through a spec of the night-config repository), **Then** the directive is written on the first line as well, for Tombi and the relative locations; until then the documentation explains the association in the editor settings for the tools that do not read `$schema`.
 
@@ -115,7 +115,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **FR-023**: The reference MUST point to the schema of the current version of the model that writes the file (the version of its default instance, the one of the schema file written for the release), after a migration as without one: the keys a save writes are always the ones of the current model.
 - **FR-024**: The schema file name MUST include the version when the model declares one.
 - **FR-025**: The schemas of earlier versions MUST be produced from the model as it was at that version (at release time), never rebuilt from the migrations.
-- **FR-026**: In JSON and TOML, the reference key MUST be allowed by the schema, ignored on load by the model and never reported as an unknown key, unless the model declares a key of that name: then the key belongs to the model (loaded, saved and described as any other) and the model cannot have a reference.
+- **FR-026**: In JSON and TOML, the reference key MUST be allowed by the schema, ignored on load by the model and never reported as an unknown key, unless the model declares a key of that name (a root field, or a `Saveable` whose save writes it): then the key belongs to the model (loaded, saved and described as any other) and the model cannot have a reference. A `Saveable` reads the configuration by key and sees the reference key on load as before.
 - **FR-027**: An existing reference MUST be replaced, never duplicated.
 
 ### Key Entities

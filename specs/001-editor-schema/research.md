@@ -270,8 +270,15 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
     `allowExtra`). Such a model cannot have a reference: `setSchemaReference` refuses it when the key is
     fixed (`@SerdeKey`, `@SerdeConfig(key)`, `ConfigKeys.hasFixedKey`), and a save with a reference into
     a root-key format whose naming strategy turns a field into `$schema` fails with nothing written.
-  - **On load**, when the model does not declare it, it is neither passed to the model (nor to a
-    `Saveable`) nor reported as unknown.
+  - **A `Saveable` or `SaveableCommented`** has no fields to read: it reads and writes the configuration
+    by key, and `load` hands it the whole tree today (`fileConfig.unmodifiable()` or the commented view).
+    It keeps that behaviour: on load it sees the root `$schema` like any other key, and reads it or not.
+    It **owns** the key when its save writes a root `$schema` (the tree rendered by its `save` holds one):
+    the value it writes is the one written, nothing is spliced, and a save with a reference fails with
+    nothing written, as for a declared field. When its save does not write it, the key is reserved as for
+    any model that does not declare it (the rules below).
+  - **On load**, when the model does not declare it, it is not passed to the fields of the model (the
+    deserializer reads only the declared keys) and is not reported as unknown.
   - **On save**, the unknown-key detection runs before the comment copy and the reference splice
     (`NTConfig.save`: render, `findUnknownKeys`, strict check, backup, report, then `copyUserComments` and
     `writeTree`). So the key goes through the existing `ignoredKeys` of
