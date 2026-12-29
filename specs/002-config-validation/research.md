@@ -92,9 +92,9 @@ What C uses:
 |---|---|---|
 | Read the declarations of a field | `SerdeConstraints.of(Field)` and `of(RecordComponent)` return one `FieldConstraints` (`NONE` when empty) with six optional kinds: `Minimum(value, exclusive)`, `Maximum(value, exclusive)` (`BigDecimal`, trailing zeros stripped), `Length(min, max)`, `Size(min, max)` (`max == UNBOUNDED` for no maximum), `Pattern` (`source()`), `AllowedValues(values)` | export (R16) |
 | Refuse an inconsistent declaration | `ConstraintValidator.checkDeclarations(Type)` throws a `SerdeException` "Invalid constraint on field <Class>.<field>: <reason>" for the first one: type outside the family, two bounds on one side, a decimal bound not finite, an empty interval, an interval outside the type, a bad length or size range, a pattern outside the portable subset, bad allowed values | first use (R15) |
-| Every violation of a write | `ConstraintValidator.validate(Object)`: the violations a write would raise, defaults of the write resolved | first use (defaults, R15), save (R23) |
+| Every violation of a write | not used by C: `ConstraintValidator.validate(Object)` gives the violations a write would raise without converting, which 004 (since f730082d) guarantees only for deterministic skip predicates and default providers; C uses `evaluateWrite` instead (row below), which runs the real write | none |
 | Every assertion and violation of a read | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(@NotNull source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s, on read the `AssertionFailure`s (post-order: the fields of a nested section before the field that holds it) then the `ConstraintViolation`s (pre-order), each with its path (`List<Object>` of keys and indices, empty only for an assertion failure whose instance is not located, E7), its field, its value and its message. One `AssertionFailure(path, field, assertion, condition, phase, value, cause, message)` per failed condition of one `@SerdeAssert`. It raises neither `SerdeAssertException` nor `SerdeConstraintException`; another error stops it with a `SerdeEvaluationException` whose cause is that error and whose `getPartialEvaluation()` holds what was collected before (E10) | assertions and constraints on load (R9) |
-| Every violation of a write, with assertions | `evaluateWrite(Object)`: constraints (pre-order) then assertions (pre-order); `null` gives an empty evaluation | save (R23) |
+| Every violation of a write, with assertions | `evaluateWrite(Object)`: constraints (pre-order) then assertions (pre-order); `null` gives an empty evaluation | first use (defaults, R15), save (R23) |
 | Every violation in one exception | `SerdeConstraintException.getViolations()`, thrown by a read (after the conversion, C1) or a write (before anything is written, C2) | backstop (R4), save (R23) |
 | A read into an existing object | restored on a constraint error (C7, 004 R8b) | R24 |
 
@@ -117,7 +117,9 @@ Outcome of the first assumptions:
   of a nested section that carries only assertions, an empty path only for an instance night-config cannot
   locate (an object built by a deserializer of the developer, and, with the default engine, every assertion
   failure of a read that stopped early: the walk that locates them needs the result), with a message naming
-  the class; since cd706e84 a section given by a write `@SerdeDefault` provider is located; a shared instance checked and reported at each of its paths (E11). Since
+  the class; whether a section given by a write `@SerdeDefault` provider is located is not settled in 004
+  (its message says so since cd706e84, its rule E7 still gives an empty path), so C works either way: a
+  real path is used, an empty one is anchored at `$` (R9); a shared instance checked and reported at each of its paths (E11). Since
   12498e49: the code of the developer that the engine runs during the evaluated conversion (default value
   providers, adapters, serializers, skip predicates, the value implied by `SkippedOnSave`) and that starts a
   conversion through a public entry point has the **assertion** failures of that conversion collected
@@ -137,8 +139,10 @@ Outcome of the first assumptions:
   - a write into an existing configuration (`serializeFields`) is restored on a constraint error with the
     default engine (a shallow snapshot of entries and comments; not for the conditional keys of Jackson's
     `@JsonInclude`);
-  - `ConstraintValidator.validate` and `evaluateWrite` agree with a real write only if the skip predicates
-    and the default providers of the model are deterministic (R15);
+  - since f730082d, 004 restricts its determinism limit to `ConstraintValidator.validate`, which C does not
+    use; `evaluateWrite` runs the engine. C keeps a limit of its own: an evaluation and a later conversion
+    (the render of the first use, the write of a save) are two conversions, which agree only if the skip
+    predicates and the default providers of the model are deterministic (R15, R23);
   - on read, the presence of a key follows the name actually in the file (alternate names), and the paths
     keep the written keys; the restore of a reload covers `@JsonMerge` nested objects and containers;
   - the error of a write default provider carries its cause.
@@ -627,8 +631,7 @@ reports no cascade; neither does NTConfig).
 ## R23. The write check: a save reports every violation
 
 - **Decision** (phase 4): night-config checks the constraints of a write itself, before anything is
-  written (004 C2), and `ConstraintValidator.validate(object)` gives the same verdict without throwing (004
-  C6). A save of a model whose walk plan holds an assertion (phase `SERIALIZING` or `BOTH`) or a constraint
+  written (004 C2), and `evaluateWrite` runs the same write without throwing. A save of a model whose walk plan holds an assertion (phase `SERIALIZING` or `BOTH`) or a constraint
   first evaluates the write (`evaluateWrite(object)`): a non-empty `ModelEvaluation` throws
   `NTConfigValidationException(file, report, SAVE)`, one anomaly per `FieldViolation` (R6, R9), **before** the
   existing save steps (render, unknown keys, backup, write), so nothing is written and no backup is taken.
@@ -637,8 +640,9 @@ reports no cascade; neither does NTConfig).
   evaluation, then its cause). The report of a save keeps the order of the write: constraints pre-order,
   then assertions pre-order; an object shared by several fields of the saved object is reported at each of
   its paths (004 E11), so the report may hold more entries than distinct objects. An empty path (an object
-  night-config cannot locate) is anchored at the root, as in R9; a section given by a write `@SerdeDefault`
-  provider has its real path since 004 cd706e84. **Completeness**: since 004 cd706e84 a normal write that
+  night-config cannot locate) is anchored at the root, as in R9, which covers a section given by a write
+  `@SerdeDefault` provider whether 004 locates it or not. The evaluation and the render of the save are two
+  conversions; with non-deterministic skip predicates or providers they may differ (R15). **Completeness**: since 004 cd706e84 a normal write that
   meets a failed assertion raises only the violations found before it, so the rendering alone can never
   give the complete list; FR-034 ("every violation") holds through `evaluateWrite`, run first. Without an
   evaluator (R3), the exception of the rendering is mapped, and the report may then be partial (stated in

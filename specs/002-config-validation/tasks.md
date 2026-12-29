@@ -22,8 +22,11 @@ released; phases 1 to 3 do not.
 ## Conventions (to read before any task)
 
 - **Branches**: one linear stack (`gh stack`), in phase order. Phase *n* is branch
-  `feat/002-config-validation-<n>`, created from the branch of phase *n-1*; phase 1 from the last branch of
-  B's stack (`feat/001-editor-schema-7`) while B is open, from `dev` once B is merged. The PRs merge into
+  `feature/002-config-validation-<n>`, created from the branch of phase *n-1*; phase 1 from the last branch of
+  B's stack (named `feat/001-editor-schema-7` in B's tasks; use the name B's branch actually has) while B is
+  open, from `dev` once B is merged. The names follow `CONTRIBUTING.md` (`feature/<name>`); every PR targets
+  `dev` (or the branch below it in the stack) and has a plain-sentence title, its commits stay
+  conventional. The PRs merge into
   `dev` in order. Never push from a task; the PR of a phase is a separate decision.
 - **Gate of a phase** (last task of each phase): `./gradlew spotlessApply` then `./gradlew build` exits with
   code 0 (Spotless, the tests of every module, JaCoCo, `checkNoProductionKotlin`, `checkNoKotlinRuntime`),
@@ -64,14 +67,14 @@ released; phases 1 to 3 do not.
 
 ---
 
-## Phase 1 (PR `feat/002-config-validation-1`): Foundations
+## Phase 1 (PR `feature/002-config-validation-1`): Foundations
 
 **Purpose**: the building blocks every story uses: the read tree as a JSON value, the walk of the model,
 the public report types, the warning change, the messages, the cache of the validation models.
 
 **Checkpoint**: no load behaviour changes yet; every class is unit-tested.
 
-- [ ] T001 Create branch `feat/002-config-validation-1` (base: see Conventions) and record the baseline:
+- [ ] T001 Create branch `feature/002-config-validation-1` (base: see Conventions) and record the baseline:
   `./gradlew build` exits with code 0 on the untouched tree and
   `grep -n "generateSchema" modules/core/src/main/java/re/neotamia/config/NTConfig.java` shows the method of
   B. **Done when**: both are observed.
@@ -171,7 +174,7 @@ the public report types, the warning change, the messages, the cache of the vali
 
 ---
 
-## Phase 2 (PR `feat/002-config-validation-2`): US1 and US2, the complete report and its receiver (P1)
+## Phase 2 (PR `feature/002-config-validation-2`): US1 and US2, the complete report and its receiver (P1)
 
 **Goal**: every load validates before deserializing and fails with every error; warnings reach the
 receiver once per load.
@@ -316,9 +319,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 
 ---
 
-## Phase 3 (PR `feat/002-config-validation-3`): US4, strict mode (P2)
+## Phase 3 (PR `feature/002-config-validation-3`): US4, strict mode (P2)
 
-**Goal**: strict mode turns every warning of the report into an error, globally or per call.
+**Goal**: strict mode turns the warnings of questionable content (unknown keys, implicit conversions) into
+errors, globally or per call; `ntconfig:default-filled` stays a warning (R27).
 
 **Independent Test**: `lenient.yml` loads with two warnings in normal mode and fails with two errors in
 strict mode.
@@ -351,7 +355,7 @@ strict mode.
 
 ---
 
-## Phase 4 (PR `feat/002-config-validation-4`): US3, constraints read from night-config (P2)
+## Phase 4 (PR `feature/002-config-validation-4`): US3, constraints read from night-config (P2)
 
 **Goal**: the constraints declared with night-config 004 are in the schema and in the report, from one
 declaration; every failed assertion is reported; a save of an invalid object reports every violation and
@@ -520,7 +524,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 ---
 
-## Phase 5 (PR `feat/002-config-validation-5`): Polish
+## Phase 5 (PR `feature/002-config-validation-5`): Polish
 
 **Purpose**: the budget, the documentation, the demo, the roadmap, the quickstart run.
 
@@ -601,10 +605,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 | Phase (PR) | Tasks | Based on | Uses from below in the stack |
 |---|---|---|---|
 | 1 Foundations | T001 to T017 | `feat/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
-| 2 US1 + US2 | T018 to T034 | `feat/002-config-validation-1` | every foundation |
-| 3 US4 | T035 to T038 | `feat/002-config-validation-2` | the pipeline, the receiver |
-| 4 US3 | T039 to T052 | `feat/002-config-validation-3` | B's contributor seam; night-config 003 and 004 released |
-| 5 Polish | T053 to T059 | `feat/002-config-validation-4` | everything |
+| 2 US1 + US2 | T018 to T034 | `feature/002-config-validation-1` | every foundation |
+| 3 US4 | T035 to T038 | `feature/002-config-validation-2` | the pipeline, the receiver |
+| 4 US3 | T039 to T052 | `feature/002-config-validation-3` | B's contributor seam; night-config 003 and 004 released |
+| 5 Polish | T053 to T059 | `feature/002-config-validation-4` | everything |
 
 If night-config 004 is late, phase 5 may be rebased under phase 4 (`gh stack`), its documentation of the
 constraints moved to phase 4.
