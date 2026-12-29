@@ -66,8 +66,9 @@ version: 3
   else.
 - On load, the root `$schema` is not given to the model, nor to a `Saveable`, and is never an unknown key
   (FR-026). On save, it is never an unknown key either (no warning, no backup, a strict save succeeds); it
-  is replaced when the model has a reference; otherwise the value the caller's `FileConfig` holds in memory
-  is kept, else the value of the file (research R16).
+  is replaced when the model has a reference (FR-027, no report); otherwise the value of the file is kept,
+  else the value the caller's `FileConfig` holds in memory; a value the caller holds in memory and the save
+  does not write is reported (`NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN`, research R16).
 
 ## TOML (`SchemaReferenceStyle.rootKey("$schema")`)
 

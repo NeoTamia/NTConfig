@@ -165,8 +165,9 @@ save(model, file)
                   "<prefix><resolve(version)>"; else nothing (the header of the file, a hand-written
                   reference included, is written back unchanged)
     root key:     (model not declaring "$schema") put "$schema" first in the rendered tree, the
-                  first of: resolve(version) if the model has a reference; the value the caller's
-                  FileConfig target holds in memory; the value of the file; else nothing
+                  first of: resolve(version) if the model has a reference; the value of the file;
+                  the value the caller's FileConfig target holds in memory; else nothing. A target value
+                  that differs from the one written is reported (SCHEMA_REFERENCE_NOT_WRITTEN)
     none:         nothing
   write tree                         -> "$schema" stays first, also into a loaded target (R16)
   write (existing atomic write)

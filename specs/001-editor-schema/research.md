@@ -278,13 +278,25 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
     `UnknownKeyDetector.findUnknownPaths`, beside the version keys, for both the file tree and the
     in-memory target: a `$schema` in the file gives no `UNKNOWN_KEYS` warning, no backup, and does not
     fail a strict save. Then the key is put into the **rendered** tree, as its first entry, before
-    `writeTree` (which removes the target keys the rendered tree lacks), taken in this order: the
-    reference when the model has one; else the value the caller's `FileConfig` target holds in memory
-    (`save(FileConfig)`), even when the file on disk has none; else the value of the file; else nothing. A
-    `$schema` the caller or the user put there is therefore never dropped silently: without the copy, the
-    ignore rule would hide it from the unknown-key report and `writeTree` would remove it (constitution
-    II). The in-memory value wins over the file because it is the newer one: a target loaded from the file
-    holds the same value unless the caller changed it. `writeTree`
+    `writeTree` (which removes the target keys the rendered tree lacks), taken in this order:
+    1. the reference, when the model has one: replacing an existing value is the contract (FR-027), so a
+       reference written by an earlier release or by hand is replaced without a report;
+    2. else the value of the file, as read before the write: the file wins, as its comments and its header
+       do (R15, `UserComments`), so a value the user edited by hand is never overwritten;
+    3. else the value the caller's `FileConfig` target holds in memory (`save(FileConfig)`), when the file
+       has none;
+    4. else nothing.
+
+    When the target holds in memory a value the save does not write (case 2 with a different value), it is
+    reported through the warning handler, with the new kind `NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN`
+    (path `$['$schema']`, `removing` false, both values in the message), as the existing report does for
+    the keys that only the caller's configuration holds in memory. The file loses nothing in any case, so no
+    backup is needed. A `$schema` the caller or the user put there is therefore never dropped silently:
+    without these rules, the ignore rule would hide it from the unknown-key report and `writeTree` would
+    remove or replace it (constitution II). The file wins over the target because the save cannot tell
+    which one is newer: a target loaded from the file holds the same value unless the caller changed it, and
+    the file may have been edited since that load; keeping the file and reporting the other value loses
+    nothing. `writeTree`
     keeps it first also when `save(FileConfig)` writes into a loaded target, whose existing keys keep their
     position in its map: when the key is new or not first, the target entries are re-set in the rendered
     order.

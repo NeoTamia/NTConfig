@@ -60,6 +60,18 @@ public class NTConfig {
 
     // Existing: registerFormat(ConfigFormat, String...) registers with SchemaReferenceStyle.none().
 }
+
+public record NTConfigWarning(/* unchanged */) {
+    public enum Kind {
+        UNKNOWN_KEYS, UNREADABLE_FILE, MIGRATION_HOOK_FAILED,           // existing
+        /**
+         * The caller's configuration held in memory a root {@code $schema} that the save did not write,
+         * because the file holds another one (research R16). {@code unknownKeys} is {@code ["$['$schema']"]},
+         * {@code removing} is false; the message gives both values.
+         */
+        SCHEMA_REFERENCE_NOT_WRITTEN
+    }
+}
 ```
 
 Errors:

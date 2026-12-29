@@ -480,8 +480,10 @@ it reports nothing and backs nothing up.
     versioned reference; an existing `$schema` is replaced, one key after ten cycles; with no reference
     set, a hand-written `$schema` is kept unchanged; `save(FileConfig)` into a target loaded from a file
     without `$schema` writes it first too; with no reference set, a `$schema` the caller sets on its
-    `FileConfig` target in memory (absent from the file on disk) is written, and wins over a different
-    value of the file;
+    `FileConfig` target in memory (absent from the file on disk) is written; with no reference set and a
+    file whose `$schema` differs from the one the target holds (the user edited the file after the load),
+    the file value is written and one `SCHEMA_REFERENCE_NOT_WRITTEN` warning gives both values, with no
+    backup created;
   - save of a file that already holds `$schema`: no `UNKNOWN_KEYS` warning, no backup file created, and a
     save with `Strictness` strict succeeds;
   - schema: the generated schema of a root-key format allows `$schema` at the root only (a nested
@@ -498,7 +500,8 @@ it reports nothing and backs nothing up.
   the `ignoredKeys` given to `UnknownKeyDetector.findUnknownPaths` by `findUnknownKeys` and
   `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the
   file tree and the in-memory target); the key put first into the rendered tree in `SchemaReferences.java`
-  (the reference, else the in-memory value of the target, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
+  (the reference, else the value of the file, else the in-memory value of the target, and the
+  `SCHEMA_REFERENCE_NOT_WRITTEN` kind added to `NTConfigWarning.java` for a target value not written); `writeTree` keeping it first in a loaded target (re-set the
   entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java` (only when the model does not declare `$schema`);
   the view given to a `Saveable` without it; all of it only when the model does not declare `$schema`, and
   the refusal of a save with a reference when it does. **Done when**:
