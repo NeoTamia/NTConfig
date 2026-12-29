@@ -142,6 +142,8 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **An assertion failure night-config cannot locate** (a section built by a default provider or by a custom deserializer): reported at the root, with a message naming the field and its class.
 - **A check of night-config that fires although the report had no error** (the two checks disagree): reported as an error at the path of the field, with the message of night-config, never as a bare exception.
 - **64-bit integer too large for a double-precision decimal**: "loss of precision" anomaly, warning in normal mode and error in strict mode, like the other implicit conversions.
+- **Number a single-precision field cannot hold exactly** (`16777217` for a `float`): "loss of precision" error in every mode, since the fork refuses the conversion.
+- **Load with migration that replaces the file by the defaults** (merge strategy "override"): the content of the file is not loaded, so it is not validated; the file is replaced after a backup, as today.
 - **Model dictionaries** (free keys): their keys are never "unknown".
 - **Schema reference key in JSON**: never reported as unknown.
 - **Fields converted by an adapter**: the conversion error of the adapter is reported as an anomaly at the path of the field, with the message of the adapter.
@@ -171,7 +173,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-010**: A decimal with a zero fractional part provided for an integer MUST produce an "integer expected, decimal found" anomaly.
 - **FR-011**: An integer whose conversion to a decimal loses precision MUST produce a "loss of precision" anomaly.
 - **FR-014**: A malformed text for a date, a time, an instant or another type read from text MUST produce an "invalid format" error indicating the expected format.
-- **FR-012**: Those anomalies MUST be warnings in normal mode and errors in strict mode. "Integer expected, decimal found" is an NTSchema category, warning by default, which NTConfig turns into an error in strict mode; "loss of precision" is an NTConfig category (`ntconfig:precision-loss`). A numeric text read for an arbitrary-precision number is not an implicit conversion (the form the fork writes): no anomaly, and the documentation says so (former FR-013, withdrawn).
+- **FR-012**: The anomalies of FR-010 and FR-011 MUST be warnings in normal mode and errors in strict mode, except a number that a single-precision field cannot hold exactly, which is an error in every mode (the load cannot convert it). "Integer expected, decimal found" is an NTSchema category, warning by default, which NTConfig turns into an error in strict mode; "loss of precision" is an NTConfig category (`ntconfig:precision-loss`). A numeric text read for an arbitrary-precision number is not an implicit conversion (the form the fork writes): no anomaly, and the documentation says so (former FR-013, withdrawn).
 
 **Warnings**
 

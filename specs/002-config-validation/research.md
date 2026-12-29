@@ -393,6 +393,13 @@ reports no cascade; neither does NTConfig).
   migration took stays). The merge of the existing flow (`mergeWithDefaults` for the load,
   `mergeMissingOnly` before the save) then finds no absent key left in the tree it loads; with
   `MERGE_MISSING_ONLY` the save writes the filled keys into the file, as today.
+- **`MergeStrategy.OVERRIDE`**: the existing flow loads the template and ignores the content of the file
+  (`mergedForLoad = templateConfig`), then saves the template over it after a backup. C neither validates
+  nor fills that content (a file that is not loaded is not refused) and delivers no `VALIDATION` warning
+  for it; the template is valid by the first-use checks (R15). The migration chain still runs (its hooks
+  and backup unchanged).
+- **Backstop on both paths**: `migrateAndLoad` deserializes through `loadFromMergedConfig`, the other loads
+  through `loadFromConfig`; the backstop of R4 wraps both.
 - **Rationale**: no data loss (constitution II): a migrated file that does not validate is not rewritten.
 
 ## R14. Cache and the 50 ms budget (SC-005)

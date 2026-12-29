@@ -273,12 +273,16 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (FR-006, US1 scenario 8, R13): a `LegacyV1` file migrated by `migrateAndLoad` to `CurrentV2` gives no
   `unknown-key` for the renamed key; a V1 file with a wrong type in a key the migration keeps fails with
   `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards; a
-  key that neither the V1 file nor the migration provides is filled and warned once;
+  key that neither the V1 file nor the migration provides is filled and warned once; with
+  `MergeStrategy.OVERRIDE` a V1 file with a wrong type is not refused (not loaded, replaced by the template
+  after a backup, no `VALIDATION` warning); a night-config error of the merged load is reported by the
+  backstop like the others;
   `loadAndUpdate` behaves the same; a migration with warnings only delivers one `VALIDATION` warning and
   saves as before. **Expected red**: the migrated file with an error is rewritten, or fails with the
   first exception.
 - [ ] T031 [US1] Fill (T023) and validate the migrated tree in `NTConfig.migrateAndLoad` (private overload)
-  after `migrateRaw` and `moveLegacyVersion`, before the merge, throwing before any save (R13). **Done when**:
+  after `migrateRaw` and `moveLegacyVersion`, before the merge, throwing before any save, except with
+  `MergeStrategy.OVERRIDE` (R13); wrap `loadFromMergedConfig` in the backstop (T027). **Done when**:
   `./gradlew :modules:core:test --tests 'MigrationValidationTest'` and `./gradlew test`.
   **Commit (T030, T031)**: `feat(core): validate the migrated content and write nothing when it fails`.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`
