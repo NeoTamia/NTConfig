@@ -291,10 +291,13 @@ reports no cascade; neither does NTConfig).
       not evaluated);
     - a value of a map: the same rule, the enclosing map replaced otherwise;
     - a value below a replaced one: replaced with it;
-    the defaults of fresh instances are checked at first use (R15 step 7), and an anomaly of the evaluation
-    at or below a replaced path is **dropped** (that path already holds its error, and a value of a
-    template or an instance the caller passes is not checked by R15), so a replacement never adds an
-    anomaly;
+    a fresh default that step 7 of R15 recorded as invalid is used all the same for a replacement (the path
+    already holds its error), and an anomaly of the evaluation at or below a replaced path is **dropped**
+    (that path already holds its error, and a value of a template or an instance the caller passes is not
+    checked by R15), so a replacement never adds an anomaly. When the evaluation stops (a
+    `SerdeEvaluationException`) while the tree holds a replaced value, the failures of its partial
+    evaluation that have an empty path (anchored at `$`) are dropped too: night-config cannot tell where
+    they come from, and a replaced value may be their cause;
   - `evaluateRead(replaced tree, model type)` of the evaluator of the serde context of the format;
   - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path: expected
     `@SerdeAssert(<condition>)` (`@SerdeAssert(NOT_EMPTY)`, `@SerdeAssert(CUSTOM <check name>)`), found the
@@ -499,10 +502,11 @@ reports no cascade; neither does NTConfig).
   7. the **defaults of the classes a fill or a replacement builds** (R27, R9): for every class reachable
      from the model as an item of a list, a set or an array, a value of a map, or a section whose default
      is `null` or skipped, and which has a public no-argument constructor, its fresh instance goes through
-     steps 2, 5 and 6, validated against the shape of its occurrence (found with B's `SchemaShapes`); an
-     error names the class and the path pattern of the occurrence (`$.servers[*].host`). `Server()` with
-     `host = ""` under `@SerdeLength(min = 1)` is refused here, not reported at a path of a file that never
-     held it.
+     steps 2, 5 and 6, validated against the shape of its occurrence (found with B's `SchemaShapes`). This
+     step **refuses nothing**: it records, per class and per key, whether the fresh default is valid, with
+     its anomalies. `Item(@SerdeAssert(NOT_EMPTY) host: String = "")` is a valid model (every file that
+     gives `host` loads today, SC-004); only a fill or a replacement that would use the invalid default
+     reports it (R27, R9). Steps 1 to 6 throw; step 7 only records.
   An error at any step throws `NTConfigException` naming the field (its path) and the anomaly or the
   violation; a failed check leaves no cache entry, so every use fails the same way.
 - **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
@@ -755,7 +759,9 @@ reports no cascade; neither does NTConfig).
     write): the rendered default of a fresh instance of the class of that section, as B R4 does (a public
     no-argument constructor: NTConfig never opens another one); a key with no default this way (a class
     without such a constructor, a record) is not filled: one NTSchema `missing-key` anomaly, ERROR, at its
-    path (the section cannot be built);
+    path (the section cannot be built); a key whose fresh default step 7 of R15 recorded as invalid is not
+    filled either: one `missing-key` anomaly, ERROR, at its path, with the message `the default of Item is
+    invalid: <its anomaly>` (the file must give that key);
   - a field that the render omits by design is **left to night-config and not reported**: a key skipped on
     save by a condition, which night-config reads back as its implied value (`SkippedOnSave`,
     `docs/configuration.md`), and a field skipped on write `ALWAYS` but read: NTConfig never writes them,

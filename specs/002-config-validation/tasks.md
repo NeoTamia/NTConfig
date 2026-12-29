@@ -386,7 +386,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   @SerdePattern("^[a-z][a-z0-9_]*$") name = "server"`, `@SerdeAllowedValues("survival", "creative") mode =
   "survival"`; `Sized`: `@SerdeSize(max = 5) servers: List<String> = listOf("a")`, `@SerdeSize(min = 1)
   names: Map<String, String> = mapOf("a" to "b")`; `BadItem`: a list of `Item` whose fresh `Item()` has
-  `host = ""` under `@SerdeLength(min = 1)`;
+  `@SerdeAssert(NOT_EMPTY) @SerdeLength(min = 1) host: String = ""`;
   `Asserted` (every default valid, R15): `@SerdeAssert(NOT_NULL) motd: String? = "hello"`,
   `@SerdeAssert(NOT_EMPTY) tags: List<String> = listOf("a")`, a `CUSTOM` check `even` on an `Int` with
   default `2`, a `CUSTOM` check that throws for a negative value with default `1`,
@@ -461,8 +461,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   message holds the one of night-config (`Invalid constraint on field`, the class and the field); of
   `UncheckablePattern`, one naming the field and the pattern; of `BadDefault`, one naming `$.port` and the
   bound (step 2 of R15, before B's render); a model whose default fails a read-phase `CUSTOM` assertion
-  (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) names its path (step 6); `BadItem` throws one
-  naming `Item` and `$.items[*].host` (step 7, the defaults of a fresh item); each throws also when the
+  (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) names its path (step 6); `BadItem` is **not**
+  refused (step 7 only records): a file whose items all give `host` loads with no anomaly, and a file with
+  an item without `host` gives one `missing-key` error at `$.items[0].host` whose message names `Item` and
+  its invalid default; each refused model throws also when the
   file does not exist (nothing read nor written); `validate` throws the same. **Expected red**: the
   inconsistent model fails with the bare `SerdeException` or an `InvalidSchemaException`, and `BadDefault`
   fails with the `SerdeConstraintException` of B's render.
@@ -488,7 +490,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   indices kept, R9); an adapter that starts a nested conversion violating a constraint stops the evaluation,
   the assertion failures collected before it kept and the violation reported by kind; an absent key is
   filled (R27) and its default fails nothing; a refused value replaced by a template value that the
-  evaluation would refuse adds no anomaly (dropped under the replaced path, R9); a model with neither a
+  evaluation would refuse adds no anomaly (dropped under the replaced path, R9); a stopped evaluation on a
+  tree with a replaced value drops the empty-path failures of its partial evaluation (no spurious `$`
+  anomaly); a model with neither a
   declared no-argument constructor nor a record shape (loaded with `load(path, instance)`) skips the
   evaluation and reports its first assertion through the backstop, while one with a private no-argument
   constructor is evaluated (night-config's rule);
