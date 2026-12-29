@@ -81,8 +81,9 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
 - **Decision**: the shape of each key comes from the declared Java type (reflection on the fields, with
   the generic arguments resolved through the owner type). The **key names, the default values and the
   comments come from the tree NTConfig renders for the default instance** (the same `renderModel` as the
-  save, header included). Where an occurrence has no rendered value (items of an empty list, values of a
-  map, a field skipped at serialization by a condition, a null default), the keys come from
+  save, header included). Where an occurrence has no rendered value of its own (the items of a list and
+  the values of a map, written or not, since one item shape describes every entry; a field skipped at
+  serialization by a condition; a null default), the keys come from
   `ConfigKeys.keyOf`, the comments from `@SerdeComment` / `@SerdeConfig(comments)`, and the defaults from
   a rendered fresh instance of the class when it has a public no-argument constructor, none otherwise.
   Every generation ends with an **invariant check**: every key path of the rendered default tree is
@@ -108,13 +109,21 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
   an occurrence without a rendered value: its child defaults are those of a fresh instance (R4: public
   no-argument constructor, none otherwise), and inside it every occurrence of a class on the descent
   stack is a reference.
-- **FR-007**: every key the default instance writes, at every depth, gets the default it is written with.
-  A definition only describes values the default instance does not write, exactly as the items of a list
-  do (R4), so no written default is lost or replaced.
+- **FR-007**: every section the default instance writes through a field, at every depth, is inlined with
+  the per-key defaults it is written with. A list or a map is one key whose default is the whole written
+  collection (its entries included, exact); its items share one shape, a reference to the definition when
+  the class is recursive, whose per-key defaults come from a fresh instance (R4). FR-007 says so
+  explicitly; no written value is lost or replaced.
+- **Collections, decision**: the written entries of a list or a map are not given schemas of their own.
+  The default of the whole key already holds them; per-entry schemas (`prefixItems`, or one property per
+  written map key) would describe entries by position or by name, which the editors do not use to
+  complete a new item, and which would turn the free keys of a map into fixed properties. This applies to
+  every collection of model classes, recursive or not.
 - **Rationale**: FR-007 asks for the defaults actually written, per key. NTSchema writes the metadata of
   a reference correctly in both dialects (`allOf: [{"$ref": ...}]` plus neighbours in draft-07). Recursion
   terminates (edge case): the inlining follows a finite tree, and the descent stack stops the rest.
-- **Alternatives considered**: a definition per class (smaller file, wrong nested defaults); a definition
+- **Alternatives considered**: a definition per class (smaller file, wrong nested defaults); per-entry
+  schemas for the written items of a collection (see "Collections, decision"); a definition
   for every occurrence of a recursive class with no defaults on its child keys (loses the per-key
   defaults of the written sections, against FR-007); inlining with a depth limit (arbitrary cut).
 

@@ -281,8 +281,9 @@ the key-superset test passes for every test model.
   **Commit (T030, T031)**: `feat(core): describe dates, identifiers and big numbers`.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
   (FR-002, FR-003, FR-007, R5): a nested class is inlined and closed; two fields of the same class keep
-  their own defaults; a record is described from its components; the items of an empty list of a class
-  with a public no-argument constructor get the defaults of a fresh instance, none otherwise; a section
+  their own defaults; a record is described from its components; the items of a list of a class (empty or not:
+  the written items are the default of the list key) with a public no-argument constructor get the
+  defaults of a fresh instance, none otherwise; a section
   whose default is null is nullable with no nested defaults; `Holder<String>` resolves its type variable.
   **Expected red**: nested sections are `any()` (the fallback of T025).
 - [ ] T033 [US1] Implement the model-class row (inlining, fresh-instance defaults, type-variable
@@ -303,7 +304,10 @@ the key-superset test passes for every test model.
   per-key defaults (two occurrences with different values keep different defaults); the levels the
   default instance does not write (a null `next`, the items of a `children` list) reference one definition
   per recursive class, whose child defaults are those of a fresh instance, none without a public
-  no-argument constructor; the key-superset invariant holds; two recursive
+  no-argument constructor; with a default instance whose `children` list holds two items with different
+  values, the `children` key has exactly those two items as its default, its item shape references the
+  definition with the fresh-instance child defaults, and no `prefixItems` is written (R5 "Collections,
+  decision", FR-007); the key-superset invariant holds; two recursive
   classes with the same simple name get distinct definition names, stable across runs. **Expected red**:
   `StackOverflowError` (or a timeout of 10 s set on the test).
 - [ ] T037 [US1] Implement the descent stack and the definitions in `SchemaGenerator.java`. **Done when**:
