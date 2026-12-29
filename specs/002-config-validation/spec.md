@@ -117,7 +117,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 **Why this priority**: Lets demanding developers (and tests) refuse any questionable file, without imposing that behaviour by default.
 
-**Independent Test**: Load a file containing `prot: 25565` (typo for `port`) and `ratio: 2.0` for an integer, in normal mode then in strict mode. `port` is absent, so it takes its default value with a warning in both modes.
+**Independent Test**: Load a file that holds every key of the model, plus an unknown key `prot: 25565` and `ratio: 2.0` for an integer, in normal mode then in strict mode: two warnings in normal mode, two errors in strict mode. (A file where `prot` replaces `port` also gives the warning of `port` filled with its default, in both modes: see the edge case of a typo.)
 
 **Acceptance Scenarios**:
 

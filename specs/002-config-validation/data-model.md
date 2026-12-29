@@ -170,7 +170,8 @@ save(path or FileConfig, object) of a model with model.evaluates
    the current version; keys NTConfig never writes are left to night-config, unreported.
 5. **Severity by mode** (FR-012, FR-041): normal: `unknown-key`, `decimal-for-integer` and
    `ntconfig:precision-loss` (double) are warnings; strict: errors. `ntconfig:default-filled` is a warning
-   in both modes (R27). Everything else is an error in both modes.
+   in both modes (R27), and so is the `ntconfig:assertion` of a `validate` whose assertions cannot be
+   evaluated (R9, a model night-config cannot build). Everything else is an error in both modes.
 6. **Arbitrary-precision numbers** (R20): a numeric text or a number gives no anomaly.
 7. **Explicit null** (R21): `missing-value` error for every field B R8 does not make nullable, and for every
    field with a read-phase `@SerdeAssert(NOT_NULL)` (R25); no anomaly for a field whose read replaces or
