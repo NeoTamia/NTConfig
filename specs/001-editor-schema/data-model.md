@@ -130,7 +130,8 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
 
 1. **Closed sections** (FR-003): every object built from a model class is closed. A schema is generated
    for one format and describes the files of that format only (R18). The root also allows
-   the root key of the reference style of the format, if any (FR-026).
+   the root key of the reference style of the format, if any, when the model does not declare that key
+   (FR-026); a declared `$schema` is an ordinary property (R16).
 2. **Key superset** (FR-008): every key path of the rendered default tree is a property path of the
    schema, a map value, or a list item path. Checked at the end of every generation through
    `SchemaShapes`; a violation throws `NTConfigException` with the path (R4).

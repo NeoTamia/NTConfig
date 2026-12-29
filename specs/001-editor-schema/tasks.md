@@ -497,7 +497,7 @@ it reports nothing and backs nothing up.
   `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the
   file tree and the in-memory target); the key put first into the rendered tree in `SchemaReferences.java`
   (the reference, else the in-memory value of the target, else the value of the file); `writeTree` keeping it first in a loaded target (re-set the
-  entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java`;
+  entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java` (only when the model does not declare `$schema`);
   the view given to a `Saveable` without it; all of it only when the model does not declare `$schema`, and
   the refusal of a save with a reference when it does. **Done when**:
   `./gradlew :modules:core:test --tests 'RootKeySchemaReferenceTest'` and the
