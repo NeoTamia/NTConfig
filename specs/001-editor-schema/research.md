@@ -95,26 +95,28 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
 - **Alternatives considered**: reflection only (recomputes defaults, forbidden); rendered tree only
   (loses the types, the enumerations and the bounds, and knows nothing about empty lists).
 
-## R5. Nested sections: inlined per occurrence, definitions for recursive classes only
+## R5. Nested sections: inlined wherever the default instance writes them, definitions below
 
-- **Decision**: a model class reached through a field is **inlined** at each occurrence, with the
-  defaults of that occurrence. A class that reaches itself (directly or through other classes) becomes a
-  definition, named after its simple name (collisions get a numeric suffix in discovery order), and every
-  occurrence is a `RefSchema` carrying the description and the default of that occurrence. The default
-  of an occurrence is the whole rendered section (its keys and nested values), so it is exact for that
-  occurrence. The **definition holds no default on its child keys**: it is shared by every occurrence,
-  and a default there could only describe one of them (or a fresh instance that none of them is).
-- **Limitation against FR-007**: inside a recursive section, the per-key defaults are only available
-  through the default of the section, on its reference: an editor shows that object default when
-  hovering the parent key, but completion of a child key inserts no default. Every written default
-  stays exact; only the per-key detail is missing, and only for recursive classes. Documented.
-- **Rationale**: FR-007 asks for the defaults actually written. With one definition per class, the keys
-  inside the definition could only carry the defaults of one instance, while two fields of the same class
-  may have different defaults. NTSchema writes the metadata of a reference correctly in both dialects
-  (`allOf: [{"$ref": ...}]` plus neighbours in draft-07). Recursion still terminates (edge case), since a
-  class on the descent stack is referenced.
-- **Alternatives considered**: a definition per class (smaller file, wrong nested defaults); inlining
-  everything with a depth limit (never terminates exactly, arbitrary cut).
+- **Decision**: a model class reached through an occurrence that has its **own rendered value** (a field
+  whose section the default instance writes) is **inlined** there, with the per-key defaults of that
+  occurrence, recursive classes included: the rendered default tree is finite, so following it
+  terminates, and two occurrences with different values keep their own defaults. Where an occurrence has
+  no rendered value of its own (a null or skipped default, an item of a list, a value of a map, R4) and
+  its class is already on the descent stack, it is a `RefSchema` to a **definition** of that class,
+  named after its simple name (collisions get a numeric suffix in discovery order), carrying the
+  description and the default of the occurrence, if any. A definition is built once, from the class, as
+  an occurrence without a rendered value: its child defaults are those of a fresh instance (R4: public
+  no-argument constructor, none otherwise), and inside it every occurrence of a class on the descent
+  stack is a reference.
+- **FR-007**: every key the default instance writes, at every depth, gets the default it is written with.
+  A definition only describes values the default instance does not write, exactly as the items of a list
+  do (R4), so no written default is lost or replaced.
+- **Rationale**: FR-007 asks for the defaults actually written, per key. NTSchema writes the metadata of
+  a reference correctly in both dialects (`allOf: [{"$ref": ...}]` plus neighbours in draft-07). Recursion
+  terminates (edge case): the inlining follows a finite tree, and the descent stack stops the rest.
+- **Alternatives considered**: a definition per class (smaller file, wrong nested defaults); a definition
+  for every occurrence of a recursive class with no defaults on its child keys (loses the per-key
+  defaults of the written sections, against FR-007); inlining with a depth limit (arbitrary cut).
 
 ## R6. Mapping of the Java types
 

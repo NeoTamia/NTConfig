@@ -109,7 +109,7 @@ section).
 | `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |
 | `Map<String, V>` | `map(<V>)` | free keys |
 | `Map<K, V>`, `K` not `String` | `any()` | warning `NON_TEXT_MAP_KEY` |
-| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per declared field not ignored by serde (`ConfigKeys.isIgnoredBySerde`) | inlined; a recursive class is a definition plus `ref` (R5) |
+| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per declared field not ignored by serde (`ConfigKeys.isIgnoredBySerde`) | inlined where the occurrence has its own rendered value; below that, a class on the descent stack is a definition plus `ref` (R5) |
 | interface, abstract class, `Object` | `any()` | warning `ABSTRACT_TYPE` |
 | type variable or wildcard left unresolved | `any()` | warning `UNRESOLVED_TYPE` |
 | type with an adapter | written form of the rendered default (R10) | warning `ADAPTER_FORM_UNKNOWN` when unknown |
@@ -120,7 +120,7 @@ section).
 |---|---|
 | `description` | the comment, line breaks kept (R9) |
 | `markdownDescription` | the comment, CommonMark punctuation escaped, hard line breaks (R9) |
-| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Float` through `Float.toString`, `Character` to a one-character text; absent when the occurrence has no rendered value and no fresh instance (R4), and on the child keys of the definition of a recursive class, whose default is the whole section on each reference (R5) |
+| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Float` through `Float.toString`, `Character` to a one-character text; absent when the occurrence has no rendered value and no fresh instance (R4); inside the definition of a recursive class, the defaults of a fresh instance, as for any occurrence without a rendered value (R5) |
 | `nullable` | rule R8 |
 
 No `required` anywhere (FR-004), no `const` and no `enum` on the version field (FR-005), no
@@ -140,9 +140,9 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
    `IS_NULL`, `IS_EMPTY` or `CUSTOM`, or `@SerdeSkipSerializingIf` with any condition) is present: another
    instance may write it, and the load reads it. Its `default` follows FR-007: the rendered value when the
    default instance writes it, none when the default instance skips it.
-4. **Termination** (FR-009): a class already on the descent stack is referenced, never descended again.
-   Its definition carries no default on its child keys; each reference carries the default of its
-   occurrence (R5).
+4. **Termination** (FR-009): an occurrence with its own rendered value is inlined (the rendered tree is
+   finite); an occurrence without one whose class is already on the descent stack is referenced, never
+   descended again. Every written key keeps its written default (R5).
 5. **Determinism**: the same input gives the same document: properties in the rendered order, then the
    declared order for keys not rendered; definitions in discovery order.
 6. **Bounds** (FR-011): the bounds of a numeric key are a `NumericBounds` value (below) that the field
