@@ -378,7 +378,7 @@ fixtures with the NTSchema validator against the generated schema.
   **Commit (T045, T046)**: `feat(core): register schema reference styles and references`.
 - [ ] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
   after `YamlModule.register(ntConfig)` and after `registerYaml()`, the style of `YamlFormat` is
-  `headerLine("yaml-language-server: $schema=")`. **Expected red**: the style is `none()`.
+  `headerLine("yaml-language-server: \$schema=")`. **Expected red**: the style is `none()`.
 - [ ] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
   **Done when**: `./gradlew :modules:yaml:test --tests 'YamlModuleSchemaStyleTest'`.
   **Commit (T047, T048)**: `feat(yaml): write schema references as a header line`.
@@ -461,19 +461,19 @@ it reports nothing and backs nothing up.
 
 - [ ] T058 [US3] Write `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonModuleSchemaStyleTest.kt`:
   after `JsonModule.register(ntConfig)` and after `registerJson()`, the style of the JSON format is
-  `rootKey("$schema")`. **Expected red**: `none()`.
+  `rootKey("\$schema")`. **Expected red**: `none()`.
 - [ ] T059 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
   **Done when**: `./gradlew :modules:json:test --tests 'JsonModuleSchemaStyleTest'`.
   **Commit (T058, T059)**: `feat(json): write schema references as a $schema key`.
 - [ ] T060 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
   after `TomlModule.register(ntConfig)` and after `registerToml()`, the style of `TomlFormat` is
-  `rootKey("$schema")`. **Expected red**: `none()`.
+  `rootKey("\$schema")`. **Expected red**: `none()`.
 - [ ] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
   **Done when**: `./gradlew :modules:toml:test --tests 'TomlModuleSchemaStyleTest'`.
   **Commit (T060, T061)**: `feat(toml): write schema references as a root $schema key`.
 - [ ] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
   (FR-026, FR-027, R16, contract schema-reference "JSON" and "TOML"), parameterized over JSON and TOML, each
-  registered with `rootKey("$schema")`:
+  registered with `rootKey("\$schema")`:
   - save: a saved file has `$schema` as its first key (TOML: `"$schema" = ...`, before the tables), with the
     versioned reference; an existing `$schema` is replaced, one key after ten cycles; with no reference
     set, a hand-written `$schema` is kept unchanged; `save(FileConfig)` into a target loaded from a file
