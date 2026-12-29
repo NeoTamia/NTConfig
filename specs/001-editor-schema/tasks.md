@@ -44,6 +44,8 @@ branch and one PR, mergeable on its own: it ends on a green gate.
   `./gradlew spotlessApply` after each code task.
 - **Sealed hierarchy** (R12): no `switch` over NTSchema's `Schema`, and no `instanceof` of a shape
   class, outside `SchemaShapes.java`. The generator only builds shapes.
+- **Kotlin strings**: the tests are Kotlin, where `"$schema"` interpolates a variable: write the key
+  `"\$schema"` in a Kotlin string literal (`@SerdeKey("\$schema")`), as the tasks do.
 - **Report API**: never read `ValidationReport.format()` in code or in an assertion; assert on
   `anomalies()` (`path()`, `category()`).
 - **References**: "R n" is [research.md](research.md); "data-model.md `Entity.field`" is the canonical rule
@@ -484,7 +486,7 @@ it reports nothing and backs nothing up.
     `$schema` is `unknown-key`, through `SchemaTestAccess.kt`), the YAML one does not allow it;
   - load: no unknown key reported for it (warning handler), in normal and strict mode; a
     `SaveableCommented` model does not see it; a migration keeps it;
-  - a model that declares `$schema` (R16): with `@SerdeKey("$schema")`, and no reference, its field is
+  - a model that declares `$schema` (R16): with `@SerdeKey("\$schema")`, and no reference, its field is
     loaded from the file, saved from the field, described as a plain property by `generateSchema` (no
     `allowExtra`); a field that a naming strategy turns into `$schema` makes a save with a reference fail
     with nothing written.
