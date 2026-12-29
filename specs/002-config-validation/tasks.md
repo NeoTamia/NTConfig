@@ -545,7 +545,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   normal write of night-config would raise only part of them, 004 cd706e84, R23); a save into a loaded
   `FileConfig` that is refused leaves its entries unchanged; an object whose write stops on a conversion
   error of a later field (an adapter that throws), after a violated constraint on an earlier field, gives
-  the earlier `out-of-range` and one `ntconfig:adapter` or `ntconfig:deserialization` for the stopping error,
+  the earlier `out-of-range` and one `ntconfig:deserialization` for the stopping error (R9 mapping by kind),
   nothing written; a valid object
   saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
