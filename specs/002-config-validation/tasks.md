@@ -438,9 +438,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at its path; `WideNumber` gets `minimum: 1`/`maximum: 65535` on
   the integer member of its `anyOf`, none on the text member, one warning, and `big: "70000"` passes the
   schema and gives `out-of-range` from the evaluation; `ReplacedOnRead` exports neither `minLength` nor the
-  non-nullability and marks `motd` nullable (and `name` too, as its read replaces an empty value only, it
-  keeps B's nullability), warns twice, and `name: ""` and `motd: null` load with the night-config defaults
-  and no `missing-value`;
+  non-nullability; `motd` (`@SerdeDefault(IS_NULL)` with `NOT_NULL`) is nullable, `NULLABLE` winning over
+  `NOT_NULL`, while `name` (`IS_EMPTY`) keeps B's nullability; it warns twice, and `name: ""` and
+  `motd: null` load with the night-config defaults and no `missing-value`; a primitive field with
+  `@SerdeSkipDeserializingIf(IS_EMPTY)` stays non-nullable (an explicit null is a `missing-value`), and one
+  with a `CUSTOM` read skip is nullable;
   `EmptySection` exports no `minProperties`, warns, and `inner: {}` loads; `EmptyAllowed` writes
   `"enum": ["a"]`; for each constraint, a value just inside loads and
   a value just outside gives the matching category with the expected of NTSchema; a file with two bounds

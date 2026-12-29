@@ -613,8 +613,7 @@ reports no cascade; neither does NTConfig).
 ## R21. Explicit null
 
 - **Decision**: the schema of B marks nullable exactly the fields of B R8, minus those with a read-phase
-  `@SerdeAssert(NOT_NULL)` from phase 4 (R25), plus those whose read replaces or skips a null (a read-phase
-  `@SerdeDefault(IS_NULL)`, a conditional read skip, R28); NTSchema reports
+  `@SerdeAssert(NOT_NULL)` from phase 4 (R25), plus those whose read replaces or skips a null (a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip, R28; this wins over `NOT_NULL`); NTSchema reports
   `missing-value` for an explicit null elsewhere; the report is an error in every mode (no severity option
   for it), with the message of R19. SC-004 is tested on the corpus of the existing test fixtures
   (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails.
@@ -828,11 +827,19 @@ reports no cascade; neither does NTConfig).
     `@SerdeSkip`): night-config replaces or ignores the value of the file before it checks it, so a rule
     on that value would be stricter than the load: none of the constraints and read-phase assertions of the
     field are exported (`@SerdeDefault(IS_NULL)` with `NOT_NULL`, `@SerdeDefault(IS_EMPTY)` with
-    `NOT_EMPTY` or `@SerdeLength(min = 1)`, `@SerdeSkipDeserializingIf(IS_EMPTY)` with a size), **and the
-    field is nullable** in the schema whatever B R8 says (a primitive or a non-null default included): an
-    explicit null is turned into the value of the provider (`IS_NULL`) or skipped by night-config, so the
-    file loads today, and a `missing-value` error (R21) would break SC-004. This is the nullability
-    override of the seam (plan "Changes to spec B", item 0 and item 3);
+    `NOT_EMPTY` or `@SerdeLength(min = 1)`, `@SerdeSkipDeserializingIf(IS_EMPTY)` with a size);
+  - **nullability** (narrower than the rule above, as night-config reads a null): the field is **nullable**
+    in the schema whatever B R8 says (a primitive or a non-null default included) only when night-config
+    accepts an explicit null there: a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip (its predicate is unknown, so C stays
+    permissive). For a `NULL_OBJECT`, `findDefaultValueSupplier` takes the `IS_NULL` branch only, never
+    `IS_EMPTY`, and the `IS_EMPTY` and `IS_MISSING` skips do not skip a `NULL_OBJECT` (`v != null &&
+    Util.isEmpty(v)`, `Objects::isNull`, `AnnotationProcessor`): those fields keep the nullability of B R8,
+    and a primitive with `@SerdeSkipDeserializingIf(IS_EMPTY)` stays non-nullable (night-config would hit
+    its `NullPointerException` gap, 004 E10). For a nullable field an explicit null is turned into the
+    value of the provider or skipped, so the file loads today, and a `missing-value` error (R21) would break
+    SC-004. `NULLABLE` **wins** over the `NOT_NULLABLE` of a `@SerdeAssert(NOT_NULL)` on the same field
+    (night-config replaces or skips the null before it asserts). This is the nullability override of the
+    seam (plan "Changes to spec B", items 0 and 3);
   - **`NOT_EMPTY` on a model section** (R25).
 - **Rationale**: SC-004 (a file the load accepts must not be refused by the schema of the editor, and the
   report must not refuse what night-config accepts) and SC-002, whose exceptions are exactly these cases.

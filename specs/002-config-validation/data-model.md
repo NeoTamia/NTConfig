@@ -170,7 +170,7 @@ save(path or FileConfig, object) of a model with model.evaluates
 6. **Arbitrary-precision numbers** (R20): a numeric text or a number gives no anomaly.
 7. **Explicit null** (R21): `missing-value` error for every field B R8 does not make nullable, and for every
    field with a read-phase `@SerdeAssert(NOT_NULL)` (R25); no anomaly for a field whose read replaces or
-   skips a null (`@SerdeDefault(IS_NULL)`, a conditional read skip, R28), whatever B R8 says.
+   skips a null (a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip, R28), whatever B R8 says, `NOT_NULL` included.
 8. **Reserved keys**: the version keys are never unknown. The root `$schema` of a root-key format is never
    unknown when the model does not declare it (the schema of B allows it); a model that declares it owns
    it, and its value is validated as the declared field (B R16).
