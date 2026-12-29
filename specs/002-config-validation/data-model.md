@@ -22,8 +22,8 @@ One per (model class, format class) and per `NTConfig` instance, built on first 
 | evaluates | `boolean` | true when the plan holds an assertion or a constraint and the serde context has an evaluator (R3, R9); the evaluation of the read and the write check run only then |
 
 Immutable. Built only when the model passes the first-use checks (R15), from the default instance of the
-public no-argument constructor, or from the instance of the first load when the class has none (R14; the
-checks of the values of such an instance are recorded per key, never thrown, R15);
+public no-argument constructor, or from the instance of the call when the class has none (R14, keyed by
+its validating signature; the values of such an instance are never checked at first use, R15);
 cleared by `registerTypeAdapter`, `setNamingStrategy` (both), `clearNamingStrategy`, `registerFormat`
 (both): the state of the instance the generation reads (B plan, Performance Goals).
 
@@ -124,7 +124,7 @@ of night-config. One anomaly per failure: the failures of one field are never gr
 load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
   parse                                         unreadable: existing behaviour (exception, nothing written)
   migrate in memory (migrating calls only)
-  model = ValidationModels.get(class, format)   first use: build schema, check model, validate defaults (R15)
+  model = ValidationModels.get(class, format)   first use: declarations, constraints of built defaults, schema (R15)
   tree  = DefaultFiller.fill(copy of tree)      absent keys -> defaults; one ntconfig:default-filled each (R27)
   json  = ReadTreeValues.toJson(tree)
   base  = (strict ? model.strict : model.normal).validate(json)

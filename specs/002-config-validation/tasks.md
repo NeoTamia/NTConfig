@@ -90,7 +90,7 @@ the public report types, the warning change, the messages, the cache of the vali
   (`names: List<String?> = listOf("a", null)`: the item type is nullable in Kotlin so it compiles, and the
   schema of B, which reads no Kotlin nullability, refuses the null item), a
   `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `SchemaOwnerModel` (a
-  root `String` field with `@SerdeKey("$schema")`, B R16). Fixtures
+  root `String` field with `@SerdeKey("\$schema")`, the `$` escaped in the Kotlin string, B R16). Fixtures
   under `modules/core/src/test/resources/validation/`: `valid.yml` (every key of `Root`, valid),
   `three-errors.yml` (every key of `Root`, with `servers[2].port: "abc"`, `difficulty: easy`,
   `port: 3000000000`), `lenient.yml` (every key of `Root`, valid, plus `prot: 25565` and with
@@ -163,13 +163,14 @@ the public report types, the warning change, the messages, the cache of the vali
   data-model.md `Validation model.schema`, `.normal`, `.strict`): two gets of (`Root`, YAML) return the same
   entry; (`Root`, JSON) another; each of `registerTypeAdapter`, both `setNamingStrategy`,
   `clearNamingStrategy`, both `registerFormat` makes the next get build a new entry; `normal` reports an
-  unknown key as WARNING, `strict` as ERROR; the first get of `BadDefaultModel` throws `NTConfigException`
-  whose message names `$.names[1]` and the class, and a second get throws again (no entry kept).
+  unknown key as WARNING, `strict` as ERROR; the first get of `BadDefaultModel` builds an entry and throws
+  nothing (its null list item is not a first-use error, R15: a file that gives `names` loads; T022 checks
+  that a file without it reports `$.names[1]` with the hint `(from the defaults of BadDefaultModel)`).
   **Expected red**: does not compile.
 - [ ] T016 Create `modules/core/src/main/java/re/neotamia/config/ValidationModels.java` (data-model.md
   `Validation model.plan`, filled with the fields, keys and probe kinds of `ModelValueWalker`; per instance,
-  `ConcurrentHashMap` keyed by model class and format class; the default validated with the strict
-  options through `ReadTreeValues` of the rendered default) and call its `clear()` from the six `NTConfig`
+  `ConcurrentHashMap` keyed by model class and format class, plus the validating signature of R14 from
+  T023; no check of the default values, R15) and call its `clear()` from the six `NTConfig`
   mutators. **Done when**: `./gradlew :modules:core:test --tests 'ValidationModelsTest'`.
   **Commit (T015, T016)**: `feat(core): cache the validation model of a configuration class`.
 - [ ] T017 Gate of phase 1 (see Conventions).
@@ -246,8 +247,14 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   first and a `missing-value` with the second (R14 validating signature); a class without a public
   no-argument constructor whose instance holds a write-invalid value (phase 4: a `@SerdeMax(10)` field at
   99; any phase: a write `CUSTOM` assertion that fails) loads, at its first use, a file that gives every
-  key (R15 records the checks of an instance the caller passed instead of throwing), and a file without
-  that key gives one `missing-key` error at it naming the invalid value. **Expected red**:
+  key (R15 never checks the values of an instance the caller passes), and a file without that key gets
+  the value filled and reported at its path with the hint `(from the given instance)`; a second instance of
+  that class with the same validating signature but a valid value, loaded after it, fills that key with no
+  anomaly (nothing of the first instance is kept); a root model with `@SerdeAssert(NOT_EMPTY) name = ""`
+  (a public no-argument constructor) loads a file that gives `name`, and a file without it reports `name`
+  with the hint `(from the defaults of <class>)`; `BadDefaultModel` with a file without `names` reports
+  `$.names[1]` (a `missing-value` for the null item) with the hint `(from the defaults of BadDefaultModel)`,
+  and with a file that gives `names` loads. **Expected red**:
   the load fails with "Missing configuration entry" at the first absent key.
 - [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
   tree; the values of the absent keys read lazily from the fill source of the call, field by field, or
@@ -368,7 +375,7 @@ strict mode.
   every model of T002 and a file with unknown keys at the root, in a section, in a list item and in a map
   of sections, the `unknown-key` paths of `validate` equal `UnknownKeyDetector.findUnknownPaths` on the
   same tree, including a JSON file with a root `$schema` for a model that does not declare it (neither
-  reports it) and for `SchemaOwnerModel` of T002 (a root field with `@SerdeKey("$schema")`: neither reports
+  reports it) and for `SchemaOwnerModel` of T002 (a root field with `@SerdeKey("\$schema")`: neither reports
   it, and a number there is `wrong-type` in the report, B R16); a normal load then a save of that file gives one `VALIDATION` warning, then one
   `UNKNOWN_KEYS` warning with `removing` true and a backup that holds the original bytes; a strict save
   writes nothing. **Done when**: `./gradlew :modules:core:test --tests 'UnknownKeysDifferentialTest'`
@@ -404,7 +411,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   @SerdePattern("^[a-z][a-z0-9_]*$") name = "server"`, `@SerdeAllowedValues("survival", "creative") mode =
   "survival"`; `Sized`: `@SerdeSize(max = 5) servers: List<String> = listOf("a")`, `@SerdeSize(min = 1)
   names: Map<String, String> = mapOf("a" to "b")`; `BadItem`: a list of `Item` whose fresh `Item()` has
-  `@SerdeAssert(NOT_EMPTY) @SerdeLength(min = 1) host: String = ""`;
+  `@SerdeAssert(NOT_EMPTY) host: String = ""` (an assertion only, so first use does not refuse it);
   `Asserted` (every default valid, R15): `@SerdeAssert(NOT_NULL) motd: String? = "hello"`,
   `@SerdeAssert(NOT_EMPTY) tags: List<String> = listOf("a")`, a `CUSTOM` check `even` on an `Int` with
   default `2`, a `CUSTOM` check that throws for a negative value with default `1`,
@@ -480,19 +487,20 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   (FR-032, US3 scenarios 4 and 5, R15): the first `load` of `MinAboveMax` throws `NTConfigException` whose
   message holds the one of night-config (`Invalid constraint on field`, the class and the field); of
   `UncheckablePattern`, one naming the field and the pattern; of `BadDefault`, one naming `$.port` and the
-  bound (step 2 of R15, before B's render); a model whose default fails a read-phase `CUSTOM` assertion
-  (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) names its path (step 6); `BadItem` is **not**
-  refused (step 7 only records): a file whose items all give `host` loads with no anomaly, and a file with
-  an item without `host` gives one `missing-key` error at `$.items[0].host` whose message names `Item` and
-  its invalid default; each refused model throws also when the
+  bound (step 2 of R15, before B's render); a fresh item class whose default violates a constraint
+  (`@SerdeLength(min = 1) host = ""` in an item) throws one naming `$.items[*].host` (step 2); a model whose
+  default fails a read-phase `CUSTOM` assertion (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) is
+  **not** refused and loads a file that gives that key; `BadItem` (an assertion only) is **not** refused:
+  a file whose items all give `host` loads with no anomaly, and a file with an item without `host` gives an
+  error at `$.items[0].host` with the hint `(from the defaults of Item)`; each refused model throws also when the
   file does not exist (nothing read nor written); `validate` throws the same. **Expected red**: the
   inconsistent model fails with the bare `SerdeException` or an `InvalidSchemaException`, and `BadDefault`
   fails with the `SerdeConstraintException` of B's render.
 - [ ] T047 [US3] In `ValidationModels.java`, run the steps of R15 in order through `DeclaredConstraints`
-  (`checkDeclarations`, `evaluateWrite(default instance)` before B's generation, the mapping of a render
-  error, the schema build, the strict validation, `evaluateRead` of the rendered defaults), wrapping every
-  refusal into `NTConfigException` naming the field, before the file is read, except for a default instance
-  the caller passed, whose value checks are recorded per key (R15). **Done when**:
+  (`checkDeclarations`; `evaluateWrite` of the default NTConfig builds and of every fresh item, map-value
+  and section class, its constraint violations only; B's generation with its fallback when the render
+  throws; the schema build), wrapping every refusal into `NTConfigException` naming the field, before the
+  file is read; nothing is checked of an instance the caller passed (R15). **Done when**:
   `./gradlew :modules:core:test --tests 'ConstraintFirstUseTest'`. **Commit (T046, T047)**: `feat(core):
   refuse an inconsistent constraint at the first use of the model`.
 - [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`
@@ -567,9 +575,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 - [ ] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
   (SC-005, R14; accepted exception, plan Complexity Tracking: no red): a model of 1,000 keys (10 sections of
-  90 keys, a list of 10 sections of 10 keys), its saved file validated 5 times to warm up, then the median
-  of 20 `validate` calls below 50 ms. **Done when**: `./gradlew :modules:core:test --tests
-  'ValidationBudgetTest'` passes on first run; the measured median goes in the PR description.
+  90 keys, a list of 10 sections of 10 keys), its saved file loaded once (the first load, outside the
+  budget), then loaded 20 more times with `load(Path, Class)`; for **each** of the 20 loads, the time spent
+  in the validation (read through a package-private timing hook of `ConfigValidation`) is below 50 ms (R14).
+  **Done when**: `./gradlew :modules:core:test --tests 'ValidationBudgetTest'` passes on first run; the 20
+  validation times and the whole load times go in the PR description.
   **Commit**: `test(core): measure the validation of 1000 keys`.
 - [ ] T054 [P] Document in `docs/configuration.md` a "Validation" section (contract report): the report and
   the filling of the absent keys with one `ntconfig:default-filled` warning each (R27: replace the sentence of

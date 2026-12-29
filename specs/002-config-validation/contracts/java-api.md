@@ -174,6 +174,7 @@ public record NTConfigWarning(
 
     public enum Kind {
         UNKNOWN_KEYS, UNREADABLE_FILE, MIGRATION_HOOK_FAILED,
+        SCHEMA_REFERENCE_NOT_WRITTEN,                  // added by spec B (#59), unchanged by C
         /** The warnings of one successful load, in {@link #report()}. */
         VALIDATION
     }

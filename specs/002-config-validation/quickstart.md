@@ -31,7 +31,7 @@ Expected: every test passes, among them:
 | `modules/core` `StrictValidationTest`, `UnknownKeysDifferentialTest` | strict severities, per-call override, list paths, suggestion, report and detector agree (US4) |
 | `modules/core` `DeclaredConstraintsTest`, `ConstraintSchemaParityTest`, `ConstraintFirstUseTest`, `AssertionReportTest`, `SaveViolationTest` | constraints in the report and in the schema (exclusive bounds, allowed values, exported assertions), adapted fields warned, first-use refusals through night-config, every assertion, a save of an invalid object refused (US3, SC-002, FR-005, FR-034) |
 | every module, the existing suites, and `ExplicitNullTest` | files that loaded before still load in normal mode, but the explicit null one (SC-004) |
-| `modules/core` `ValidationBudgetTest` | 1,000 keys validated in less than 50 ms on a warm cache (SC-005) |
+| `modules/core` `ValidationBudgetTest` | on each of 20 loads after the first, validating 1,000 keys adds less than 50 ms (SC-005) |
 
 ## 2. The demo, by hand
 

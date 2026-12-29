@@ -297,13 +297,14 @@ reports no cascade; neither does NTConfig).
     - a value of a map: the default of a fresh instance of the value class when it has one, otherwise the
       refused entry is left out of the map the evaluation sees (its key is in the path, nothing to remap);
     - a value below a replaced one: replaced with it;
-    a fresh default that step 7 of R15 recorded as invalid is used all the same for a replacement (the path
-    already holds its error), and an anomaly of the evaluation at or below a replaced path is **dropped**
-    (that path already holds its error, and a value of a template or an instance the caller passes is not
-    checked by R15), so a replacement never adds an anomaly. When the evaluation stops (a
-    `SerdeEvaluationException`) while the tree holds a replaced value, the failures of its partial
-    evaluation that have an empty path (anchored at `$`) are dropped too: night-config cannot tell where
-    they come from, and a replaced value may be their cause;
+    an anomaly of the evaluation at or below a replaced path is **dropped** (that path already holds its
+    error, and the replacing value, from the fill source or a fresh instance, is not the value of the
+    file), so a replacement never adds an anomaly. A failure with an **empty path** (anchored at `$`, its
+    message naming its field and class) is dropped only when its field belongs to a class that a replaced
+    value holds: the class of a replaced value, or a class reachable from it through sections (the walk plan
+    of R7 knows the declared type at each replaced path). Any other empty-path failure (an unrelated
+    `CUSTOM` assertion of another class, in a partial evaluation too) is independent of the replacements
+    and **kept**;
   - `evaluateRead(replaced tree, model type)` of the evaluator of the serde context of the format;
   - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path: expected
     `@SerdeAssert(<condition>)` (`@SerdeAssert(NOT_EMPTY)`, `@SerdeAssert(CUSTOM <check name>)`), found the
@@ -447,6 +448,15 @@ reports no cascade; neither does NTConfig).
   for the filled keys, as today. The version key is filled from the template too (R27), as
   `mergeWithDefaults` does today; the migration manager has read the version of the file before (its
   `getDefaultVersion` for an absent one, unchanged).
+- **The template is checked before it is rendered**: the existing flow renders `currentTemplate` into
+  `templateConfig` (`serializeToConfig`) before it reads the file, for every merge strategy; with 004 that
+  render checks the constraints and the write assertions of the template (C2), and `serializeToConfig`
+  would wrap a failure into a plain `NTConfigException`. So, from phase 4, a migrating call first evaluates
+  the write of the template (`evaluateWrite(currentTemplate)`, R23): a non-empty evaluation throws
+  `NTConfigValidationException(file, report, SAVE)`, one anomaly per failure, before the render, the
+  migration and any write (the template is the object that would be written: with `OVERRIDE` as a whole,
+  with `MERGE_MISSING_ONLY` for its filled keys). A `SerdeException` of the render itself is mapped the same
+  way (R4), never thrown bare. Before phase 4, a render error keeps the existing `NTConfigException`.
 - **`MergeStrategy.OVERRIDE`**: the existing flow loads the template and ignores the content of the file
   (`mergedForLoad = templateConfig`), then saves the template over it after a backup. C neither validates
   nor fills that content (a file that is not loaded is not refused) and delivers no `VALIDATION` warning
@@ -485,9 +495,14 @@ reports no cascade; neither does NTConfig).
   schema (B R16: the root `$schema` is allowed whether a reference is set or not), so `setSchemaReference`
   does not clear the cache.
 - **Budget**: SC-005 is measured on a warm cache (the spec says so since speckit-clarify): the first load of
-  a model generates its schema, outside the budget. `ValidationBudgetTest` builds a model of 1,000 keys
-  (sections and lists), validates its saved file 5 times to warm the JIT, then takes the median of 20
-  validations, and asserts it is below 50 ms. Expected well below (NTSchema validates in one pass, the
+  a model generates its schema, outside the budget. SC-005 is about the time validation **adds to a load**,
+  for **every** load after the first, so `ValidationBudgetTest` measures that: it builds a model of 1,000
+  keys (sections and lists), loads its saved file once (the first load, outside the budget), then loads it
+  20 more times with `load(Path, Class)`, and for each of those loads reads the time spent in the
+  validation of R2 (fill, NTSchema, checks, evaluation) through a package-private timing hook of
+  `ConfigValidation` (`System.nanoTime` around the pipeline, read by the test, nothing logged); it asserts
+  that **each** of the 20 is below 50 ms, and records the 20 values and the whole load times. A JIT warm-up
+  is not excluded beyond the first load, since SC-005 does not exclude it. Expected well below (NTSchema validates in one pass, the
   checks touch only probed fields). The evaluation of R9 runs only for a model whose walk plan holds an
   assertion or a constraint (one more conversion of the file); the budget model has none, and a second
   budget case with constraints on 100 keys is measured and recorded, not asserted.
@@ -498,56 +513,54 @@ reports no cascade; neither does NTConfig).
 
 ## R15. First use of a model (FR-032)
 
-- **Decision**: filling the cache entry of a model checks it before any file is read, in this order (the
-  order matters: B's generation renders the default instance, and that render already asserts on write,
-  since `@SerdeAssert` defaults to the phase `BOTH`, and, with 004, checks the constraints of the write, C2;
-  a check placed after the render would never run, and the render would throw the first exception of
-  night-config instead):
+- **What first use may refuse**: only what FR-032 names and what no file could ever load: an inconsistent
+  declaration, and a default value **that NTConfig builds itself** which violates a night-config
+  constraint (004 is new, so no model with such a constraint loaded before, and no file can make such a
+  default valid). Everything else about a default value (a failed `@SerdeAssert`, which exists today; a
+  shape the strict schema refuses, such as a `null` list item; any value of an instance the caller passes)
+  **never refuses the model**: a load whose file gives every key never uses the default, and it loads
+  today (SC-004). Such a value is checked only where a load uses it, together with the file (R27).
+- **Decision**: filling the cache entry of a model runs, before any file is read, in this order (B's
+  generation renders the default instance, and that render already asserts on write, since `@SerdeAssert`
+  defaults to the phase `BOTH`, and, with 004, checks the constraints of the write, C2; so the checks come
+  before the render, and the render never throws bare):
   1. **phase 4**: `checkDeclarations(model class)` of the validator of the serde context: night-config
      refuses an inconsistent declaration itself (R3), and C reports its refusal as an `NTConfigException`
-     naming the class and the field (the message of night-config) instead of checking those rules again;
-  2. **phase 4**: `evaluateWrite(default instance)`: every constraint violation and every write-phase
-     assertion failure of the defaults, mapped as in R9: a non-empty evaluation throws `NTConfigException`
-     whose message lists them with their paths (`$.port`) (US3 scenario 5). `evaluateWrite` runs the real
-     write of the engine (004), so its verdict is the one of a write; the limit is C's own: this evaluation
-     and the render of step 3 are two conversions, so a model whose skip predicates or default providers
-     are not deterministic (time, randomness) is checked on the values of this evaluation, which the render
-     may not reproduce;
-  3. B's generation, which renders the default instance: a `SerdeException` of that render (before phase 4,
-     or a disagreement) is mapped the same way (R4 for its path) into the `NTConfigException`, never
-     thrown bare;
+     naming the class and the field (the message of night-config). **Throws**;
+  2. **phase 4**, for a default instance NTConfig builds itself (a public no-argument constructor), and for
+     the fresh instance of every class a fill or a replacement builds (R27, R9: an item of a list, a set or
+     an array, a value of a map, a section whose default is `null` or skipped, with a public no-argument
+     constructor): `evaluateWrite(instance)`. Its **constraint violations throw** `NTConfigException`,
+     whose message lists them with their paths (`$.port`, `$.servers[*].host` for a fresh item) (US3
+     scenario 5); its assertion failures are ignored here. `evaluateWrite` runs the real write of the
+     engine (004), so its verdict is the one of a write; the limit is C's own: this evaluation and the
+     render of step 3 are two conversions, so a model whose skip predicates or default providers are not
+     deterministic (time, randomness) is checked on the values of this evaluation;
+  3. B's generation, which renders the default instance (the one NTConfig built, or the instance the
+     caller passed, R14): when that render throws (a write assertion, a value night-config refuses), the
+     generation runs as for an occurrence with no rendered value (B R4: keys from `ConfigKeys`, no
+     `default` metadata, an adapted field described permissively with B's `ADAPTER_FORM_UNKNOWN`
+     warning). **Never throws** for a value;
   4. building the schema refuses what only C can refuse: a declared pattern of the portable subset that the
      NTSchema builder refuses (`InvalidSchemaException`, R17), with the field and the pattern; an empty
      `NumericBounds` intersection cannot happen for a declaration night-config accepted (it refuses an
-     interval outside the type), so it is an internal error naming the field;
-  5. the rendered default tree is validated against the schema with the strict options (every phase);
-  6. **phase 4**: `evaluateRead(rendered default tree, model type)`: the read-phase assertion failures of
-     the defaults;
-  7. the **defaults of the classes a fill or a replacement builds** (R27, R9): for every class reachable
-     from the model as an item of a list, a set or an array, a value of a map, or a section whose default
-     is `null` or skipped, and which has a public no-argument constructor, its fresh instance goes through
-     steps 2, 5 and 6, validated against the shape of its occurrence (found with B's `SchemaShapes`). This
-     step **refuses nothing**: it records, per class and per key, whether the fresh default is valid, with
-     its anomalies. `Item(@SerdeAssert(NOT_EMPTY) host: String = "")` is a valid model (every file that
-     gives `host` loads today, SC-004); only a fill or a replacement that would use the invalid default
-     reports it (R27, R9). Steps 1 to 6 throw; step 7 only records.
-  - **A default instance the caller passed** (a class without a public no-argument constructor, R14: the
-    instance given to `load(Path, T)` or `validate(Path, T)`, which is also the destination of the load):
-    steps 2, 3, 5 and 6 concern the **values** of that instance, not the model, so they **record instead of
-    throwing**, as step 7 does: a write-invalid destination (a field over its `@SerdeMax`, a write
-    assertion that fails) must not refuse a file that gives every key. Their anomalies are kept per key and
-    reported only where a value of that instance is used: a fill of an absent key (one `missing-key`
-    anomaly, ERROR, at that key, whose message names the invalid value of the instance and its anomaly)
-    or a replacement of a refused value (R9, dropped under the replaced path as any replacement). When the
-    render of step 3 fails, B's generation runs as for an occurrence with no rendered value (B R4: keys
-    from `ConfigKeys`, no `default` metadata, an adapted field described permissively with B's
-    `ADAPTER_FORM_UNKNOWN` warning). Steps 1 and 4 concern the declarations of the class and keep
-    throwing. A default instance NTConfig builds itself (a public no-argument constructor) keeps steps 1 to
-    6 throwing: its values are those of the model.
-  An error at steps 1 to 6 (but the recorded steps of an instance the caller passed) throws `NTConfigException` naming the field (its path) and the anomaly or the
-  violation; a failed check leaves no cache entry, so every use fails the same way.
-- **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
-  declarations (FR-032 holds through it).
+     interval outside the type), so it is an internal error naming the field. **Throws**.
+  No other check of the defaults runs at first use, and the cache holds nothing that depends on the values
+  of one instance besides the schema of its validating signature (R14).
+- **Where an invalid default surfaces**: a value of the fill source or of a fresh instance that a load
+  uses (a fill, R27) is part of the filled tree, so the validation of R2 checks it with the file, per call
+  (NTSchema, the checks of R8, the evaluation of R9). An anomaly at or below a filled key gets the hint of
+  R19 naming the source: "(the value was filled from the template)", "(from the given instance)", "(from the
+  defaults of Root)", "(from the defaults of Item)". A replacement of a refused value is dropped under its
+  path (R9). So `Item(@SerdeAssert(NOT_EMPTY) host: String = "")` is a valid model; a file whose items all
+  give `host` loads with no anomaly, and an item without `host` gives an error at `$.items[0].host` saying
+  the value came from the defaults of `Item`.
+- An error at steps 1, 2 or 4 throws `NTConfigException` naming the field (its path) and the violation; a
+  failed check leaves no cache entry, so every use fails the same way.
+- **Rationale**: US3 scenarios 4 and 5 and FR-032 ("before any file read") for what can never load; SC-004
+  for the rest; checking the used values per call keeps the cache free of instance-specific results, so two
+  instances of a class without a public no-argument constructor with the same signature never share a
+  verdict on their values.
 
 ## R16. Exporting the declared constraints (FR-031, FR-033), and the changes to B's seam
 
@@ -615,6 +628,9 @@ reports no cascade; neither does NTConfig).
 - **Decision**: a `Saveable` or `SaveableCommented` root is not validated on load (its schema is inferred
   permissively, B R21, and its keys are its own business, as the strict load of today). `validate` on such
   a model returns an empty report with no check. Documented in the Javadoc and `docs/configuration.md`.
+  B passes the root `$schema` to a `Saveable` on load (it no longer hides it, B R16, and a `Saveable` whose
+  `save` writes the key declares it); C relies on no hiding: it neither validates a `Saveable` nor reports
+  its keys on load, and the save keeps `UnknownKeyDetector` with B's rule for the key (R10).
 
 ## R19. Messages
 
@@ -637,8 +653,9 @@ reports no cascade; neither does NTConfig).
     with the same rule, the message never carries two different "did you mean". The rule is computed on
     the paths and the keys of the model (never on the text of an NTSchema message), and kept simple: a pair
     it does not link still has both anomalies, each with its own message;
-  - an anomaly at a path whose value was filled from a template or an instance the caller passed (R27):
-    "(the value was filled from the template)" or "(from the given instance)" appended.
+  - an anomaly at or below a filled key (R27): its source appended, "(the value was filled from the
+    template)", "(from the given instance)", "(from the defaults of <class>)" for a default NTConfig built,
+    a fresh instance of an item or section class included.
 - **Rationale**: SC-003 (an administrator fixes the file from the console alone); messages are not
   contractual in NTSchema, the categories are.
 
@@ -813,9 +830,9 @@ reports no cascade; neither does NTConfig).
     write): the rendered default of a fresh instance of the class of that section, as B R4 does (a public
     no-argument constructor: NTConfig never opens another one); a key with no default this way (a class
     without such a constructor, a record) is not filled: one NTSchema `missing-key` anomaly, ERROR, at its
-    path (the section cannot be built); a key whose fresh default step 7 of R15 recorded as invalid is not
-    filled either: one `missing-key` anomaly, ERROR, at its path, with the message `the default of Item is
-    invalid: <its anomaly>` (the file must give that key);
+    path (the section cannot be built); a fresh default whose values a check refuses (a failed assertion, a
+    shape the schema refuses) is filled all the same, and the validation reports it at that key with the
+    hint naming the class it came from (R15, R19);
   - a field that a save omits by design is **left to night-config and not reported**: a field whose write
     skip applies to the value of the fill source (a conditional skip whose predicate holds, which
     night-config reads back as its implied value, `SkippedOnSave`, `docs/configuration.md`), and a field
@@ -841,9 +858,11 @@ reports no cascade; neither does NTConfig).
     strict mode refuses questionable content, not absent content. "One warning per filled key" is one
     anomaly per filled key in the `VALIDATION` warning of the load (R11: one receiver call per load,
     FR-020), which the default handler logs as one record per anomaly;
-  - a filled value goes through the same validation as the file; a value from a template or an instance
-    the caller passes (not checked by R15) that the validation refuses is reported at its path with the
-    hint "(the value was filled from the template)" or "(from the given instance)" (R19);
+  - a filled value goes through the same validation as the file, per call; one that the validation refuses
+    is reported at its path with the hint naming its source: "(the value was filled from the template)",
+    "(from the given instance)", "(from the defaults of Root)", "(from the defaults of Item)" (R15, R19).
+    This is the only place an invalid default surfaces: first use refuses only declarations and
+    constraint violations of the defaults NTConfig builds (R15);
   - **unknown keys** are independent, but a typo is linked (R19): a typo (`prot` for `port`) gives an
     `unknown-key` warning and a `ntconfig:default-filled` warning for `port`, in the same `VALIDATION`
     warning, each message naming the other; the next save removes `prot` after a backup (existing policy)
