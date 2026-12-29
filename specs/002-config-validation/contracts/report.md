@@ -26,6 +26,7 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | number a `float` cannot hold (probe) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217` |
 | type adapter refuses the value (edge case) | `ntconfig:adapter` | ERROR | ERROR | `value accepted by <adapter type>` | the value |
 | failed assertion the schema does not express (`CUSTOM`, or not yet found by NTSchema; FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `@SerdeAssert(CUSTOM)` | the value |
+| `validate` of a model night-config cannot build (no declared no-argument constructor, not a record): its assertions are not checked (R9) | `ntconfig:assertion` | WARNING | WARNING | `assertions checked` | `<not checked>` |
 | failed `@SerdeAssert(NOT_NULL)` (exported, R25) | `missing-value` | ERROR | ERROR | `integer` | `null` |
 | failed `@SerdeAssert(NOT_EMPTY)` (exported, R25) | `invalid-length` or `invalid-size` | ERROR | ERROR | `length >= 1` | `""` |
 | night-config refuses a value the report accepted (R4) | the category of the kind of each constraint violation, else `ntconfig:deserialization` or `ntconfig:assertion` | ERROR | ERROR | `value night-config accepts` | the value, or `<unknown>` |
@@ -77,9 +78,9 @@ ERROR $.port [missing-value] Expected integer, found null; remove the key to use
 ```
 
 ```text
-WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
+WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"? "port" took its default value 25565.
 WARNING: config.yml: WARNING $.ratio [decimal-for-integer] Expected integer, found 2.0 (accepted as 2).
-WARNING: config.yml: WARNING $.port [ntconfig:default-filled] Key "port" is missing; the default value 25565 is used.
+WARNING: config.yml: WARNING $.port [ntconfig:default-filled] Key "port" is missing; the default value 25565 is used; "prot" may be a typo of it.
 ```
 
 The exact wording of the NTSchema messages is NTSchema's; the examples show the form.

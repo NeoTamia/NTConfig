@@ -15,7 +15,9 @@ code of this branch (`NTConfig`, `NTConfigWarning`, `NTConfigWarningHandler`, `W
 spec 004 on branch `spec/004-serde-constraints` at 3a7c54b1, then its reviewed evaluator at dfca1ec4, then
 12498e49 (nested entries, open types, partial evaluations), then cd706e84 (the review of
 NeoTamia/night-config#57: writes checked at the field hook, restore on write, located write defaults; no
-change of the public API)
+change of the public API), then 0906377a (a uniform restore of a destination on a constraint error with the
+three engines; the only new method, a `planWrite(source, destination)` overload of the metadata layer of
+night-config spec 003, is for engine authors and not used by C)
 (`contracts/constraints-api.md` sections 1 to 10, rules E1 to E11, `contracts/constraint-annotations.md`, `contracts/pattern-subset.md`, `data-model.md` with 5b, its
 research R8b and R19), before its final review: small adjustments remain possible.
 
@@ -92,7 +94,7 @@ What C uses:
 |---|---|---|
 | Read the declarations of a field | `SerdeConstraints.of(Field)` and `of(RecordComponent)` return one `FieldConstraints` (`NONE` when empty) with six optional kinds: `Minimum(value, exclusive)`, `Maximum(value, exclusive)` (`BigDecimal`, trailing zeros stripped), `Length(min, max)`, `Size(min, max)` (`max == UNBOUNDED` for no maximum), `Pattern` (`source()`), `AllowedValues(values)` | export (R16) |
 | Refuse an inconsistent declaration | `ConstraintValidator.checkDeclarations(Type)` throws a `SerdeException` "Invalid constraint on field <Class>.<field>: <reason>" for the first one: type outside the family, two bounds on one side, a decimal bound not finite, an empty interval, an interval outside the type, a bad length or size range, a pattern outside the portable subset, bad allowed values | first use (R15) |
-| Every violation of a write | not used by C: `ConstraintValidator.validate(Object)` gives the violations a write would raise without converting, which 004 (since f730082d) guarantees only for deterministic skip predicates and default providers; C uses `evaluateWrite` instead (row below), which runs the real write | none |
+| Every violation of a write | not used by C: `ConstraintValidator.validate(Object)` gives the violations a write would raise without converting, which 004 guarantees only when no assertion fails and the skip predicates and default providers are deterministic; C uses `evaluateWrite` instead (row below), which runs the real write | none |
 | Every assertion and violation of a read | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(@NotNull source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s, on read the `AssertionFailure`s (post-order: the fields of a nested section before the field that holds it) then the `ConstraintViolation`s (pre-order), each with its path (`List<Object>` of keys and indices, empty only for an assertion failure whose instance is not located, E7), its field, its value and its message. One `AssertionFailure(path, field, assertion, condition, phase, value, cause, message)` per failed condition of one `@SerdeAssert`. It raises neither `SerdeAssertException` nor `SerdeConstraintException`; another error stops it with a `SerdeEvaluationException` whose cause is that error and whose `getPartialEvaluation()` holds what was collected before (E10) | assertions and constraints on load (R9) |
 | Every violation of a write, with assertions | `evaluateWrite(Object)`: constraints (pre-order) then assertions (pre-order); `null` gives an empty evaluation | first use (defaults, R15), save (R23) |
 | Every violation in one exception | `SerdeConstraintException.getViolations()`, thrown by a read (after the conversion, C1) or a write (before anything is written, C2) | backstop (R4), save (R23) |
@@ -136,15 +138,16 @@ Outcome of the first assumptions:
     if any, else the assertion error; with no failed assertion it raises every violation at the end. A
     normal write therefore reports **part** of the violations when an assertion fails: the complete list
     comes only from `evaluateWrite` (R23);
-  - a write into an existing configuration (`serializeFields`) is restored on a constraint error with the
-    default engine (a shallow snapshot of entries and comments; not for the conditional keys of Jackson's
-    `@JsonInclude`);
-  - since f730082d, 004 restricts its determinism limit to `ConstraintValidator.validate`, which C does not
-    use; `evaluateWrite` runs the engine. C keeps a limit of its own: an evaluation and a later conversion
+  - since 0906377a, with any of the three engines (default, Gson, Jackson), a read into an existing object
+    or a write into an existing configuration that ends with a constraint error, or with an inconsistent
+    declaration met late, leaves the destination as it was, nested objects and containers updated in place
+    included;
+  - 004 limits `ConstraintValidator.validate` to the case where no assertion fails and the skip predicates
+    and default providers are deterministic; C does not use it, and `evaluateWrite` runs the engine. C keeps a limit of its own: an evaluation and a later conversion
     (the render of the first use, the write of a save) are two conversions, which agree only if the skip
     predicates and the default providers of the model are deterministic (R15, R23);
   - on read, the presence of a key follows the name actually in the file (alternate names), and the paths
-    keep the written keys; the restore of a reload covers `@JsonMerge` nested objects and containers;
+    keep the written keys;
   - the error of a write default provider carries its cause.
   C reads all of it in `DeclaredConstraints` only (T042, T048).
 - **Outside an evaluation**: `@SerdeAssert` behaves as in 3.12.0, except that the error of a static
@@ -286,10 +289,12 @@ reports no cascade; neither does NTConfig).
     replacement of a value at a path:
     - a field of a section: the value of that field in the fill source of the call (R27);
     - an item of a list, a set or an array: the rendered default of a fresh instance of the item class
-      when it has one (R27), so the indices of the following items do not shift; otherwise the whole
-      enclosing collection is replaced by the value of its field in the fill source (its items are then
-      not evaluated);
-    - a value of a map: the same rule, the enclosing map replaced otherwise;
+      when it has one (R27), so the indices of the following items do not shift; otherwise the refused item
+      is **left out** of the list the evaluation sees, and the indices of the paths night-config gives for
+      the following items are mapped back to their indices in the file (an evaluation index `k` is the
+      `k`-th item kept), so the other items are still evaluated and reported at their own paths;
+    - a value of a map: the default of a fresh instance of the value class when it has one, otherwise the
+      refused entry is left out of the map the evaluation sees (its key is in the path, nothing to remap);
     - a value below a replaced one: replaced with it;
     a fresh default that step 7 of R15 recorded as invalid is used all the same for a replacement (the path
     already holds its error), and an anomaly of the evaluation at or below a replaced path is **dropped**
@@ -341,9 +346,17 @@ reports no cascade; neither does NTConfig).
   - **models night-config cannot build**: `evaluateRead` builds a new instance of the model class. When the
     root class is neither a record nor a class with a declared no-argument constructor of any visibility
     (the rule of night-config, `ConfigToPojoDeserializer`; R14 supports such a model, with the instance of
-    its first load as defaults), the evaluation is skipped (`evaluates` is false
-    for it) and the assertions surface through the backstop, first failure only, as in the interim below;
-    the constraints exported to the schema are still checked by NTSchema. Documented, and tested in T048.
+    its first load as defaults), the evaluation is skipped (`evaluates` is false for it). Its checks are
+    then made field by field, so that a constraint the schema cannot express (R28) is still checked, on
+    `validate` as on a load: for each field that carries a non-exported constraint, its value, probed alone
+    as in R8 (`SerdeContext.deserialize(Object, Type)`), is checked with `FieldConstraints.violatedBy` of
+    night-config (through `DeclaredConstraints`), one anomaly per violated constraint with the category of
+    its kind (R6); a `@SerdeAssert` cannot be checked without an instance (night-config evaluates them only
+    during a conversion), so on a load the assertions surface through the backstop, first failure only, as
+    in the interim below, and `validate` adds one `ntconfig:assertion` **warning** at `$`, "the assertions of
+    <class> are not checked: night-config cannot build it without a no-argument constructor", so that a
+    report cannot look complete when it is not. The constraints exported to the schema are checked by
+    NTSchema as for any model. Documented, and tested in T048.
   Several fields, several anomalies; several failed conditions of one field, several anomalies. The
   result of the evaluation is not used: the deserialization of R2 fills the instance as today.
 - **Limits stated by 004**: no component of a record is asserted on read (004 E9), so none is reported (a
@@ -455,8 +468,15 @@ reports no cascade; neither does NTConfig).
   well as (model, defaults, format), and that a cache of C keys on that state or is dropped when it
   changes: C drops it. The default instance of the validation model is not in the key: it comes from the
   public no-argument constructor, or, for a class without one, from the instance of the first load
-  (`load(Path, T)`). It gives only the `default` metadata of the schema, the written form of an adapter (B
-  R10) and the first-use checks (R15); the same class keeps the same rules for every later load. It is
+  (`load(Path, T)`). It gives the `default` metadata of the schema, the written form of an adapter (B
+  R10), the nullability of a reference field with a null default (B R8) and the first-use checks (R15).
+  For a class with a public no-argument constructor that instance never changes. For a class without one,
+  two instances may give two schemas that **validate differently** (a field null in one is nullable, not in
+  the other; an adapted field written in another form): the cache key then also holds the **validating
+  signature** of the instance given to the call (for every reference field reachable through sections,
+  whether its default is null, and for every adapted field, the kind of its written form), so an instance
+  whose signature differs gets its own validation model, and instances with the same signature share one
+  (only the `default` metadata may then differ, which changes no verdict). It is
   **never** the source of a fill or of a replacement: those come from the fill source of each call (R27)
   and from fresh instances, so a later `load(path, otherInstance)` fills from `otherInstance`. A schema reference does not change the
   schema (B R16: the root `$schema` is allowed whether a reference is set or not), so `setSchemaReference`
@@ -665,7 +685,9 @@ reports no cascade; neither does NTConfig).
 ## R24. A read into an existing object is restored on a constraint error
 
 - **Decision**: C relies on 004 C7 (R8b): a read into an existing object that ends with a
-  `SerdeConstraintException` restores the non-static fields of the destination before throwing. Hence,
+  `SerdeConstraintException`, or with an inconsistent declaration met late, leaves the destination as it
+  was, with any of the three engines since 004 0906377a, nested objects and containers updated in place
+  included. Hence,
   for the paths that deserialize into an object the caller holds (`load(Path, T)` and its overloads, the
   reload of a live configuration):
   - an error found by the validation of R2 (NTSchema, the checks of R8, the evaluation of R9): nothing is
@@ -741,17 +763,24 @@ reports no cascade; neither does NTConfig).
   `loadAndUpdate`) and in `validate`, after the migrations and before the validation, a package-private
   `DefaultFiller` fills, **in a copy** of the read tree, every key of the model that the file lacks, from
   the **fill source of the call**.
-- **Fill source of a call** (the rendered tree the absent keys are taken from, rendered with the conversion
-  of the format, as the save renders):
+- **Fill source of a call** (the object the values of the absent keys come from):
   | Call | Fill source |
   |---|---|
-  | `migrateAndLoad`, `loadAndUpdate` | the render of `currentTemplate` the caller passes: the `templateConfig` the existing flow already renders for `mergeWithDefaults`, so the values the caller passed are the ones filled, warned and, with `MERGE_MISSING_ONLY`, saved |
-  | `load(Path, T instance)` and its `String` and `Strictness` overloads | the render of the instance given to **this** call (an absent key keeps the value the instance holds, its default for a fresh instance), never the instance of an earlier call |
-  | `load(Path, Class)`, `load(FileConfig, Class)` | the render of the instance these overloads already create (`clazz.getDeclaredConstructor().newInstance()`), that is the defaults of the class |
-  | `validate(Path, Class)` | the render of the default instance of the validation model (public no-argument constructor); a class without one throws `NTConfigException` naming the class and pointing at `validate(Path, T)`, after the `Saveable` check of R18 (a `Saveable` root gives the empty report first) |
-  | `validate(Path, T defaults)` | the render of the instance given to this call, as `load(Path, T)`; for a model without a public no-argument constructor |
-  The render of the fill source is made once per call (it is the render the save of B already makes; for
-  `migrateAndLoad` it is reused). The default instance of the validation model (R14) still gives the
+  | `migrateAndLoad`, `loadAndUpdate` | `currentTemplate`, through the `templateConfig` the existing flow already renders for `mergeWithDefaults` (a render of the template the caller passes, as today), so the values the caller passed are the ones filled, warned and, with `MERGE_MISSING_ONLY`, saved |
+  | `load(Path, T instance)` and its `String` and `Strictness` overloads | the instance given to **this** call (an absent key keeps the value the instance holds, its default for a fresh instance), never the instance of an earlier call |
+  | `load(Path, Class)`, `load(FileConfig, Class)` | the instance these overloads already create (`clazz.getDeclaredConstructor().newInstance()`), that is the defaults of the class |
+  | `validate(Path, Class)` | the default instance of the validation model (public no-argument constructor); a class without one throws `NTConfigException` naming the class and pointing at `validate(Path, T)`, after the `Saveable` check of R18 (a `Saveable` root gives the empty report first) |
+  | `validate(Path, T defaults)` | the instance given to this call, as `load(Path, T)`; for a model without a public no-argument constructor |
+  An object fill source (every call but the migrating ones) is **never rendered as a whole**, and nothing is
+  read from it before the file is read: rendering it would run the write checks of night-config (004 C2,
+  the write assertions), so a live instance holding a write-invalid value would fail a load whose file
+  gives every key. The filler reads it lazily, only for the keys the file lacks: the value of that field
+  in the source object, converted alone with the serde context of the format (`SerdeContext.serialize`,
+  the key from `ConfigKeys` as B R4 does); a load whose file gives every key reads nothing of it. A
+  conversion error of such a value is one `missing-key` anomaly, ERROR, at that key, whose message names
+  the source and the error of night-config (the file must give that key). The migrating calls keep the
+  render of `currentTemplate` that the existing flow already makes before reading the file (unchanged
+  behaviour). The default instance of the validation model (R14) still gives the
   `default` metadata of the schema and the first-use checks (R15), not the values of a fill.
 - **Rules of the fill**:
   - "absent" means the key is not in its section (`contains`), never an explicit null (an explicit null
@@ -766,11 +795,11 @@ reports no cascade; neither does NTConfig).
     path (the section cannot be built); a key whose fresh default step 7 of R15 recorded as invalid is not
     filled either: one `missing-key` anomaly, ERROR, at its path, with the message `the default of Item is
     invalid: <its anomaly>` (the file must give that key);
-  - a field that the render omits by design is **left to night-config and not reported**: a key skipped on
-    save by a condition, which night-config reads back as its implied value (`SkippedOnSave`,
-    `docs/configuration.md`), and a field skipped on write `ALWAYS` but read: NTConfig never writes them,
-    so their absence is the normal state of a file NTConfig saved, and a warning on every load would be
-    noise;
+  - a field that a save omits by design is **left to night-config and not reported**: a field whose write
+    skip applies to the value of the fill source (a conditional skip whose predicate holds, which
+    night-config reads back as its implied value, `SkippedOnSave`, `docs/configuration.md`), and a field
+    skipped on write `ALWAYS` but read: NTConfig never writes them, so their absence is the normal state of
+    a file NTConfig saved, and a warning on every load would be noise;
   - a field with a read-phase `@SerdeDefault(IS_MISSING)` is not filled by NTConfig (the provider of
     night-config applies, as today), but is reported like a filled key;
   - **the version key** (models with an `@ConfigVersion` field only) is filled like any key, with the

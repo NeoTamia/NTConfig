@@ -28,7 +28,10 @@ public class NTConfig {
 
     /**
      * Validates {@code path} against the current model {@code type}, in the strict mode of the instance,
-     * without migrating, deserializing or writing anything, and without notifying the warning handler.
+     * without migrating, without filling any object the caller holds, without writing anything, and
+     * without notifying the warning handler. Validating converts values all the same (the conversion
+     * probes, and from phase 4 the evaluation of the read by night-config, research R8 and R9): the type
+     * adapters, custom deserializers, default providers and custom checks of the model may run.
      * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}
      * fills them, and reported as {@code ntconfig:default-filled} warnings (research R27).
      * @throws NTConfigException also when {@code type} has no public no-argument constructor and is not a

@@ -18,6 +18,7 @@ One per (model class, format class) and per `NTConfig` instance, built on first 
 | normal | NTSchema `Validator` | options: `unknown-key -> WARNING` (R12) |
 | strict | NTSchema `Validator` | options: defaults plus `decimal-for-integer -> ERROR` (R12) |
 | plan | walk plan | per field: key, declared type, adapter flag, probe kind, read and write assertions, `FieldConstraints` (R7, R8, R9, R23) |
+| signature | the validating signature (R14) | only for a class without a public no-argument constructor: which reference fields have a null default, the written form of each adapted field; part of the cache key |
 | evaluates | `boolean` | true when the plan holds an assertion or a constraint and the serde context has an evaluator (R3, R9); the evaluation of the read and the write check run only then |
 
 Immutable. Built only when the model passes the first-use checks (R15), from the default instance of the
@@ -57,7 +58,9 @@ is never assigned to the instance.
 | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | ERROR |
 | `DEFAULT_FILLED` | `ntconfig:default-filled` | WARNING | WARNING |
 
-A `FLOAT` probe failure is built with severity ERROR explicitly (`Anomaly.Builder.severity`).
+A `FLOAT` probe failure is built with severity ERROR explicitly (`Anomaly.Builder.severity`); the
+`ntconfig:assertion` of a `validate` whose assertions cannot be evaluated (R9, a model night-config
+cannot build) is built with severity WARNING.
 
 ### NTConfigValidationException (public)
 

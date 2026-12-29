@@ -232,18 +232,25 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `typo.yml` gives one `unknown-key` (`$.prot`, suggesting `"port"`) and one `ntconfig:default-filled`
   (`$.port`) in the same warning; a list item of `ItemWithoutDefault` without a key gives one `missing-key`
   error at its path; an explicit null is not filled (`explicit-null.yml` still gives `missing-value`);
-  `validate(missing.yml, Root)` holds the same three warnings; `load(path, instance)` with an instance whose
+  (the same file through `validate` is checked in T032, which adds `validate`); `load(path, instance)` with an instance whose
   `port` is 1234 fills `port` with 1234 (the instance of this call), and a second call with another
   instance fills with that one's value (R27 fill source); a file without the version key, on a plain load
   of a model whose `@ConfigVersion(defaultVersion = "1")` field is at version 3, loads with the version 1
   and one `ntconfig:default-filled` warning at the version key, never the current version 3; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
   with an empty default), absent from the file, gives no warning and its implied value; a present section
-  whose default is null gets its missing child keys from a fresh instance of its class; `validate` on a
-  class without a public no-argument constructor throws `NTConfigException` naming it. **Expected red**:
+  whose default is null gets its missing child keys from a fresh instance of its class; a live instance
+  holding a write-invalid value (a `@SerdeMax(10)` field at 99, phase 4 only, or a write `CUSTOM` assertion
+  that fails) loads a file that gives every key, since nothing of the source is read then (R27 lazy fill
+  source); two instances of a class without a public no-argument constructor, one with a null `motd` and
+  one with `motd = "x"`, give each its own validation model: an explicit `motd: null` is accepted with the
+  first and a `missing-value` with the second (R14 validating signature). **Expected red**:
   the load fails with "Missing configuration entry" at the first absent key.
 - [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
-  tree; values from the fill source of the call and from fresh instances of section classes; the version
-  key and the keys NTConfig never writes left out, R27) and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
+  tree; the values of the absent keys read lazily from the fill source of the call, field by field, or
+  from fresh instances of section classes; the version key filled from the template on a migrating call
+  and from `@ConfigVersion.defaultVersion()` on a plain load; the keys NTConfig never writes left out, R27)
+  and the validating signature of R14 in the cache key of `ValidationModels.java` for classes without a
+  public no-argument constructor, and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
   with the serde context of the format; add `DEFAULT_FILLED` to `NTConfigCategories.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'DefaultFillTest' --tests 'NTConfigCategoriesTest'` and
   `./gradlew test`. **Commit (T022, T023)**: `feat(core)!: fill the absent keys with their default value
@@ -318,6 +325,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `lenient.yml` unsuccessful; a `Saveable` root gives an empty report, also one without a public
   no-argument constructor; `validate(missing.yml, Root)` fills `port` with the class default while
   `validate(missing.yml, rootWithPort1234)` fills it with 1234 and leaves `rootWithPort1234` unchanged;
+  `validate(missing.yml, Root)` holds the three `ntconfig:default-filled` warnings of T022;
   `validate(path, NoDefaultCtorModel::class.java)` throws `NTConfigException` naming `validate(Path, T)`,
   and `validate(path, NoDefaultCtorModel(...))` validates. **Expected red**: does not compile (`validate`
   absent).
@@ -500,10 +508,14 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   filled (R27) and its default fails nothing; a refused value replaced by a template value that the
   evaluation would refuse adds no anomaly (dropped under the replaced path, R9); a stopped evaluation on a
   tree with a replaced value drops the empty-path failures of its partial evaluation (no spurious `$`
-  anomaly); a model with neither a
-  declared no-argument constructor nor a record shape (loaded with `load(path, instance)`) skips the
-  evaluation and reports its first assertion through the backstop, while one with a private no-argument
-  constructor is evaluated (night-config's rule);
+  anomaly); a list whose item 1 has a wrong type, whose item class has no default instance, and whose item
+  2 fails an assertion reports both, the failure of item 2 at `[2]` (the refused item left out of the
+  evaluated list and the index mapped back, R9); a model with neither a declared no-argument constructor
+  nor a record shape (loaded with `load(path, instance)` and checked with `validate(path, instance)`)
+  skips the evaluation: a `"70000"` for its `@SerdeMax(65535) BigInteger` is still `out-of-range` in both
+  (the field-by-field check through `FieldConstraints.violatedBy`), the load reports its first assertion
+  through the backstop, and `validate` holds one `ntconfig:assertion` warning at `$` saying its assertions
+  are not checked; one with a private no-argument constructor is evaluated (night-config's rule);
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a context without evaluator falls back to the backstop, first failure only (R3), through the test seam of
   `DeclaredConstraints`: a package-private constructor taking the evaluator lookup
@@ -578,8 +590,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   "Contract changes announced to NTConfig", nothing unless the NTSchema version changed during C. **Done
   when**: `grep -n "| C |" docs/roadmap.md` shows **delivered**. **Commit**: `docs(roadmap): mark spec C as
   delivered`.
-- [ ] T058 Run [quickstart.md](quickstart.md) sections 1 to 5; record the console check of section 3
-  (SC-003) in the PR description. **Done when**: every expected outcome of the quickstart is observed.
+- [ ] T058 Run [quickstart.md](quickstart.md) sections 1 to 5; run the console check of section 3 (SC-003)
+  on its ten files and record in the PR description how many were fixed on the first attempt. **Done
+  when**: every expected outcome of the quickstart is observed, and at least 9 of the 10 files were fixed
+  (otherwise improve the messages, R19, and run it again).
 - [ ] T059 Gate of phase 5 (see Conventions).
 
 ---
@@ -611,9 +625,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 | SC-001 | T018 |
 | SC-002 | T044 |
 | SC-003 | T058 |
-| SC-004 | the existing suites at every gate, T028 (the named exception) |
+| SC-004 | the existing suites at every gate, T022 (files with absent keys now load), T028 (the named exception), T044 (nullability where night-config accepts a null), T046 (fresh defaults only where used) |
 | SC-005 | T015, T016 (cache), T053 |
-| Edge cases | absent key filled T022; adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
+| Edge cases | absent key filled T022 (fill source T022, T030; version key T022, T030, T048; keys never written T022; lazy source T022); model night-config cannot build T048; read that replaces a null T044; typo link T013, T022; single-precision T024; override merge T030; adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
 
 ## Dependencies & Execution Order
 

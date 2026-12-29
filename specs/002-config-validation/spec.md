@@ -133,6 +133,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 ### Edge Cases
 
 - **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A load with migration takes the values of the template it is given; a load into an existing object keeps the value that object holds. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path. The version key, when absent, takes the template of a load with migration, and on a plain load the default version the model declares for an absent version (never the current version, so a later migration still runs).
+- **A model that night-config cannot build** (no constructor without arguments): its constraints are still checked one field at a time; its assertions are reported on load at the first failure only, and a validation without loading says that they were not checked.
 - **Keys NTConfig never writes** (skipped on save by a condition, or always skipped on save but read): absent from the file, they are not reported and night-config gives them their usual value.
 - **Explicit null on a field whose read replaces or skips a null** (a default value provider for null, a skip whose condition is null, or a custom skip): accepted, as today, even with a "not null" assertion; a default or a skip for empty values does not concern a null.
 - **Explicit null value** for a field that does not accept it (a primitive, or a reference type that is neither `@Nullable` nor null by default, the rule of spec `001-editor-schema`): "missing value" error in every mode, with a message that tells to remove the key or to accept null.
@@ -152,6 +153,8 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **Keys removed by a migration**: do not appear as unknown after migration.
 - **YAML 1.2 booleans** (`yes`/`on` are strings): reported as "wrong type", with an indication in the message.
 - **Enumerations**: case matters; a value that differs only by case is reported with a suggestion.
+- **A typo of a key** (`prot` written for `port`): the unknown key and the key filled with its default are both reported, and each message names the other.
+- **A value filled from the template or the object of the load that the validation refuses**: reported at its path, with a message saying where the value came from.
 
 ## Requirements *(mandatory)*
 
@@ -163,7 +166,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-002**: Validation MUST be active on every load; it replaces the failure at the first error with a complete report. The read tree (after migration, if any) is validated before it is deserialized, and a tree whose report holds an error is not deserialized.
 - **FR-003**: The report MUST contain every detected anomaly (type, missing value, type capacity, format, enumeration, constraints, assertions, unknown keys, implicit conversions, adapter errors), each with full path, category, severity, expected, found and message.
 - **FR-004**: Loading a file whose report contains at least one error MUST fail with an error carrying the complete report. An exception of the deserialization that the report did not foresee (a check of night-config that disagrees with the report) MUST be reported as an anomaly at the path of the field.
-- **FR-005**: The assertions already declarable on fields (`@SerdeAssert` of night-config) MUST appear in the report with the path of the field, every failed one, instead of interrupting the load at the first one. Those JSON Schema can express (not null, not empty) MUST also be exported to the schema.
+- **FR-005**: The assertions already declarable on fields (`@SerdeAssert` of night-config) MUST appear in the report with the path of the field, every failed one, instead of interrupting the load at the first one. Those JSON Schema can express (not null, not empty) MUST also be exported to the schema, except where FR-031 leaves a constraint out of the schema.
 - **FR-006**: On a load with migration, validation MUST apply to the migrated content.
 - **FR-007**: The report MUST have a readable text representation, one line per anomaly, suited to a server console.
 - **FR-008**: A value exceeding the capacity of the numeric type of the field MUST be an "out of bounds" error indicating the bounds of the type.
@@ -213,7 +216,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **SC-002**: Constraints are identical (same bounds, same pattern) in the schema and in the validation behaviour for 100% of the test cases, except the constraints FR-031 leaves out of the schema, each of which has a warning of the schema generation.
 - **SC-003**: In a user test, an administrator fixes an invalid file from the console report alone, without opening the code or the documentation, in 9 cases out of 10.
 - **SC-004**: In normal mode, 100% of the files that the previous version loaded successfully still load (with warnings where applicable), except a file holding an explicit null for a field that does not accept it, which now fails with a "missing value" error (see Clarifications).
-- **SC-005**: Validating a configuration of 1,000 keys adds less than 50 ms to the load, once the schema of the model has been generated by a first load of the same NTConfig instance.
+- **SC-005**: Validating a configuration of 1,000 keys adds less than 50 ms to every load of that configuration after the first one in the same application run.
 
 ## Assumptions
 

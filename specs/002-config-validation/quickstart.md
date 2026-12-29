@@ -49,10 +49,12 @@ lines with their paths, as in [contracts/report.md](contracts/report.md#console-
 
 ## 3. Console check (SC-003)
 
-Give `build/demo/broken.yml` and the console output of section 2 to someone who does not know the code
-(an administrator); they fix the file from the output alone, then `./gradlew runDemo` loads it without an
-error (the demo does not rewrite an existing `broken.yml`; delete it to start again). Record the outcome in the PR of phase 5; 9 fixes out of 10 files is the target of SC-003 when the test
-runs on several files.
+Prepare ten independent broken files, each with errors of other kinds (wrong types, bounds, enumeration
+values, an explicit null, a typo of a key, a list item), from `build/demo/broken.yml` and nine variants
+under `build/demo/sc003/`. For each one, give the file and the console output of its load to someone who
+does not know the code (an administrator), who fixes it from the output alone; then load it again (the demo
+does not rewrite an existing `broken.yml`; delete it to start again). Record in the PR of phase 5 the
+number of files fixed on the first attempt: SC-003 is met at 9 out of 10 or more.
 
 ## 4. Strict mode
 
