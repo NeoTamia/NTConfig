@@ -99,6 +99,7 @@ modules/core/src/main/java/re/neotamia/config/
 ├── Warnings.java                             # one log record per anomaly of a VALIDATION warning
 ├── ConfigValidation.java                     # the pipeline (R2)
 ├── ValidationModels.java                     # cache, first-use checks (R14, R15)
+├── DefaultFiller.java                        # absent keys filled with their default, warned (R27)
 ├── ReadTreeValues.java                       # read tree -> JSON value (R5)
 ├── ModelValueWalker.java                     # tree paths paired with declared fields (R7)
 ├── ValueChecks.java                          # precision, conversion probes, assertions (R8, R9)
@@ -131,7 +132,7 @@ tasks and their "Done when" commands. Phase 1 is based on the last branch of B's
 | Phase | PR content | Needs |
 |---|---|---|
 | 1. Foundations | read-tree bridge, walker, categories, exception, warning report component, cache with first-use check, message hints | B merged or below in the stack |
-| 2. US1 + US2 report and receiver | validation in every load path and `validate`, precision loss, probes, backstop, explicit null, migrations, `VALIDATION` warning, logging per anomaly, unknown keys from the report | 1 |
+| 2. US1 + US2 report and receiver | absent keys filled and warned, validation in every load path and `validate`, precision loss, probes, backstop, explicit null, migrations, `VALIDATION` warning, logging per anomaly, unknown keys from the report | 1 |
 | 3. US4 strict mode | strict severities for the implicit conversions, per-call override, list paths, suggestion, differential test of the unknown keys | 2 |
 | 4. US3 constraints | night-config bump, check of R3 against the release, `DeclaredConstraints`, exclusive bounds and allowed values in B's seam, assertions exported, first use through night-config, evaluation of the read, write check on save, adapted fields, SC-002 | 3 and night-config specs 003 and 004 released |
 | 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 4 |
@@ -151,7 +152,7 @@ report without redefining it, and isolates the API of night-config 004 in one cl
    dfca1ec4 (one `AssertionFailure` per failed condition, `SerdeEvaluationException` with its partial
    evaluation, real paths for sections that carry only assertions, an empty path for an instance that cannot
    be located, shared instances reported per path). **C depends on that final evaluator**; it is getting a
-   last verify pass, and any change of it changes `DeclaredConstraints` and its tests only (T040, T046). The
+   last verify pass, and any change of it changes `DeclaredConstraints` and its tests only (T042, T048). The
    first task of phase 4 checks R3 against the release. The release version is not fixed (004 needs
    night-config spec 003 first).
 2. **Interim assertions** (R9): from phase 2 to phase 4, a failed assertion is reported through the
@@ -194,4 +195,4 @@ letter of principle V, because they add no behaviour:
 | `UnknownKeysDifferentialTest` (phase 3) has no red state | It pins that the report and `UnknownKeyDetector` agree, after both exist | There is no behaviour to make red: both already exist when it is written |
 | `ValidationBudgetTest` (phase 5) has no red state | It measures SC-005 once the pipeline and the cache exist | A red budget would need a slowed implementation |
 | The first task of phase 4 (R3) is a review, not a test | It compares the released 004 with R3 | Its outcome is the next tasks' tests |
-| Principle II ("a report lists all the anomalies"), between phases 2 and 4: failed assertions are reported first failure only, through the backstop (R9) | Every assertion needs the evaluator of night-config 004 (`SerdeEvaluator`, R3), not released before phase 4 | Copying the assertion resolution of night-config into NTConfig (R9) duplicates a night-config feature; the interim is no worse than today (the first exception) and is lifted by T046 and T047 |
+| Principle II ("a report lists all the anomalies"), between phases 2 and 4: failed assertions are reported first failure only, through the backstop (R9) | Every assertion needs the evaluator of night-config 004 (`SerdeEvaluator`, R3), not released before phase 4 | Copying the assertion resolution of night-config into NTConfig (R9) duplicates a night-config feature; the interim is no worse than today (the first exception) and is lifted by T048 and T049 |

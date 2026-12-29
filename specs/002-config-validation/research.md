@@ -32,6 +32,9 @@ research R8b and R19), before its final review: small adjustments remain possibl
   NTConfig": it is an example, not a contract, and NTConfig never registers it.
 - **Explicit null** on a field that does not accept null: a `missing-value` error in every mode (R19);
   SC-004 names it as its only exception.
+- **Absent keys** (2026-12-29, after the review of C): on every load path, a key of the model that the file
+  lacks takes the default value of the model, and NTConfig warns for each filled key; a load does not
+  modify the file (R27).
 
 ## R2. The pipeline of a load
 
@@ -43,15 +46,17 @@ research R8b and R19), before its final review: small adjustments remain possibl
   parse the file                                   -> unchanged (unreadable file: existing behaviour)
   migrate (migrateAndLoad, loadAndUpdate)           -> unchanged, in memory
   validation model of (class, format)               -> cache (R14); first use checks the model (R15)
-  read tree -> JSON value                           -> ReadTreeValues (R5)
+  fill the absent keys, in a copy of the tree       -> DefaultFiller (R27): one warning per filled key
+  filled tree -> JSON value                         -> ReadTreeValues (R5)
   NTSchema Validator on the schema of B             -> report, normal or strict options (R12)
   NTConfig checks on the values the report accepts  -> precision, conversion probes (R8)
-  phase 4: evaluation of the read by night-config   -> assertions and constraints, on the tree pruned of
-                                                       the values already refused (R9)
+  phase 4: evaluation of the read by night-config   -> assertions and constraints, on the filled tree
+                                                       where every value already refused is replaced by
+                                                       its default (R9)
   merge, severities of the mode, messages           -> one ValidationReport (R6, R12, R19)
   report has an error?
     yes -> throw NTConfigValidationException(file, report): nothing deserialized, nothing written
-    no  -> deserialize as today; an exception of night-config becomes anomalies (R4)
+    no  -> deserialize the filled tree; an exception of night-config becomes anomalies (R4)
   report has warnings? -> one VALIDATION warning to the receiver, with the file (R11)
   ```
 
@@ -62,8 +67,9 @@ research R8b and R19), before its final review: small adjustments remain possibl
   FR-006. Validating before deserializing makes a refused load leave the instance untouched in every mode,
   which the strict load of today obtains only through a scratch instance.
 - **Alternatives considered**: validating the deserialized object (the Java value no longer carries what
-  was in the file: `25565.0` and `25565` are the same `int`); validating after the merge with the defaults
-  (the merged keys are not in the file, and an absent key is never an anomaly).
+  was in the file: `25565.0` and `25565` are the same `int`); validating the tree with its holes (the
+  evaluation of night-config stops on a missing entry, 004 E10, and the deserialization fails on it, so
+  every check after the first hole is lost).
 
 ## R3. The contract of night-config spec 004 that C relies on (reconciled)
 
@@ -109,7 +115,7 @@ Outcome of the first assumptions:
   locate (a write `@SerdeDefault` section, an object built by a deserializer of the developer), with a
   message naming the class; a shared instance checked and reported at each of its paths (E11); a normal
   conversion that a default provider or an adapter starts during an evaluation collected into it (E1). C
-  reads all of it in `DeclaredConstraints` only (T040, T046).
+  reads all of it in `DeclaredConstraints` only (T042, T048).
 - **Outside an evaluation**: `@SerdeAssert` behaves as in 3.12.0, except that the error of a static
   `CUSTOM` check now carries the exception of the check in its cause chain (a fix of two upstream lines of
   `AnnotationProcessor`). C relies on nothing more: the backstop (R4) keeps the message of night-config.
@@ -171,6 +177,7 @@ Outcome of the first assumptions:
   | `ASSERTION` | `ntconfig:assertion` | ERROR | a failed `@SerdeAssert` that the schema does not express (R9, R25), or a `SerdeAssertException` of the backstop (R4) |
   | `ADAPTER` | `ntconfig:adapter` | ERROR | the type adapter of the field refuses the value (R8) |
   | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | the backstop (R4) |
+  | `DEFAULT_FILLED` | `ntconfig:default-filled` | WARNING | a key of the model absent from the file, filled with its default (R27); a warning in strict mode too |
 
   The other anomalies are NTSchema categories: `wrong-type`, `missing-value`, `out-of-range` (type
   capacity, FR-008, and the declared bounds), `invalid-format` (temporals, UUID, URI, and the conversion
@@ -232,11 +239,20 @@ reports no cascade; neither does NTConfig).
 - **Decision** (phase 4): after the NTSchema validation and the checks of R8, when the walk plan of the
   model holds an assertion (`@SerdeAssert`, `@SerdeConfig.asserts`, phase `DESERIALIZING` or `BOTH`) or a
   constraint, NTConfig asks night-config for the evaluation of the read:
-  - the source is the read tree **pruned** of every value at or below a path that already holds an ERROR
-    anomaly (the key removed, as if absent): the evaluation runs the real conversion and stops at a
-    conversion error (004 E10), so the values the report already refuses must not reach it, and an absent
-    key is never an anomaly;
-  - `evaluateRead(pruned tree, model type)` of the evaluator of the serde context of the format;
+  - the source is the **filled** tree (R27) in which every value at a path that already holds an ERROR
+    anomaly (of NTSchema or of the checks of R8: adapter, float and text-type probes included) is
+    **replaced by its default value**, never removed: the evaluation runs the real conversion and stops at
+    a conversion error (004 E10), so a refused value must not reach it, and a removed key would stop it on
+    a missing entry, losing every assertion failure and every constraint violation after it (FR-005). The
+    replacement of a value at a path:
+    - a field of a section: the default of that field (the rendered default tree of R27);
+    - an item of a list, a set or an array: the rendered default of a fresh instance of the item class
+      when it has one (R27), so the indices of the following items do not shift; otherwise the whole
+      enclosing collection is replaced by the default of its field (its items are then not evaluated);
+    - a value of a map: the same rule, the enclosing map replaced otherwise;
+    - a value below a replaced one: replaced with it;
+    the replaced values are the defaults the first use already checked (R15), so they add no anomaly;
+  - `evaluateRead(replaced tree, model type)` of the evaluator of the serde context of the format;
   - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path: expected
     `@SerdeAssert(<condition>)` (`@SerdeAssert(NOT_EMPTY)`, `@SerdeAssert(CUSTOM <check name>)`), found the
     value, the message of night-config, for a `CUSTOM` check that threw its cause in the message. **One
@@ -251,13 +267,13 @@ reports no cascade; neither does NTConfig).
     not be the one checked;
   - each `ConstraintViolation` gives one anomaly
     with the category of its kind (R6). The constraints exported to the schema were already checked by
-    NTSchema, and their refused values pruned, so a violation found here is either a constraint not exported
+    NTSchema, and their refused values replaced, so a violation found here is either a constraint not exported
     (R26) or a disagreement of the two engines, reported either way;
   - a `SerdeEvaluationException` (the evaluation stopped on another error): its `getPartialEvaluation()`
     is mapped as above and added to the report in every case; its cause (the conversion error the report did
     not foresee, a `RuntimeException` of the engine included) gives one `ntconfig:deserialization` anomaly at
     `getConfigPath()` (else `$`) when the report has no error yet, and is dropped otherwise (the load fails
-    with the errors already found, and the pruned tree may lack a key a record needs);
+    with the errors already found);
   - an inconsistent declaration raises its `SerdeException` before any conversion; it cannot happen here,
     since the first use already ran `checkDeclarations` (R15);
   - **order**: the anomalies of the evaluation keep the order of `all()` (assertions post-order, then
@@ -276,8 +292,9 @@ reports no cascade; neither does NTConfig).
   anomaly, first failure only: documented in the PR of phase 2 and in the plan (Complexity Tracking).
 - **Rationale**: FR-005 ("instead of interrupting the load at the first one"), US1 scenario 6; the collecting
   mode of 004 runs the real conversion, so the verdict is the one of the deserialization.
-- **Alternatives considered**: evaluating the unpruned tree (stops at the first wrong type, so a file with a
-  wrong type and two failed assertions would report the wrong type only); NTConfig resolving `@SerdeAssert`
+- **Alternatives considered**: evaluating the tree as read (stops at the first wrong type, so a file with a
+  wrong type and two failed assertions would report the wrong type only); removing the refused values
+  instead of replacing them (stops on the first missing entry, and shifts the indices of a list); NTConfig resolving `@SerdeAssert`
   itself (duplicate rules); using `ModelEvaluation.result()` instead of deserializing (saves one conversion
   for a load into a new instance, but a load into a given instance still needs the deserialization, and two
   paths would differ).
@@ -336,12 +353,16 @@ reports no cascade; neither does NTConfig).
 
 ## R13. Migrations
 
-- **Decision**: `migrateAndLoad` and `loadAndUpdate` validate the migrated tree, after the whole chain and
-  before the merge with the defaults, so a key removed or renamed by a migration is not unknown and the
-  paths are those of the current version (FR-006, US1 scenario 8). With an error, the call throws
+- **Decision**: `migrateAndLoad` and `loadAndUpdate` run, in this order: the whole migration chain, the
+  filling of the absent keys (R27, a copy of the migrated tree), the validation (R2) of the filled tree,
+  then, without an error, the existing flow (merge with the template, load, save when changed, which
+  reports and removes unknown keys after a backup). The keys removed or renamed by a migration are
+  therefore not unknown, the paths are those of the current version (FR-006, US1 scenario 8), and the
+  keys a migration does not provide are filled and warned once. With an error, the call throws
   `NTConfigValidationException` and **writes nothing** (the file keeps its old content; a backup the
-  migration took stays). Without an error, the flow is unchanged (merge, save when changed, which reports
-  and removes unknown keys after a backup).
+  migration took stays). The merge of the existing flow (`mergeWithDefaults` for the load,
+  `mergeMissingOnly` before the save) then finds no absent key left in the tree it loads; with
+  `MERGE_MISSING_ONLY` the save writes the filled keys into the file, as today.
 - **Rationale**: no data loss (constitution II): a migrated file that does not validate is not rewritten.
 
 ## R14. Cache and the 50 ms budget (SC-005)
@@ -457,7 +478,8 @@ reports no cascade; neither does NTConfig).
 - **Decision**: a package-private `ReportMessages` rewrites the message of some anomalies (path, category,
   severity, expected and found unchanged, through `Anomaly.builder`):
   - `missing-value`: "... is null; remove the key to use the default value, or accept null with
-    `@Nullable`";
+    `@Nullable`" (true since R27: an absent key takes the default value, with a `ntconfig:default-filled`
+    warning);
   - `wrong-type` with expected `boolean` and found `"yes"`, `"no"`, `"on"`, `"off"` (any case): "... YAML 1.2
     reads yes/no/on/off as text; write true or false" (edge case).
   - an anomaly of an exported assertion (R25): "(@SerdeAssert NOT_NULL)" or "(@SerdeAssert NOT_EMPTY)"
@@ -485,7 +507,7 @@ reports no cascade; neither does NTConfig).
 
 - **Decision**: public types `NTConfigValidationException` and `NTConfigCategories` in `re.neotamia.config`
   (beside `NTConfigException` and `NTConfigWarning`); the implementation package-private beside them:
-  `ConfigValidation` (the pipeline of R2), `ValidationModels` (R14, R15), `ReadTreeValues` (R5),
+  `ConfigValidation` (the pipeline of R2), `ValidationModels` (R14, R15), `DefaultFiller` (R27), `ReadTreeValues` (R5),
   `ModelValueWalker` (R7), `ValueChecks` (R8, R9), `DeserializationBackstop` (R4), `ReportMessages` (R19),
   and in phase 4 `DeclaredConstraints` (R3, R9, R15, R16, R23, R25, R26: the only importer of the API of
   004), `TextConstraints`, `SizeConstraints`. Tests in Kotlin,
@@ -531,7 +553,7 @@ reports no cascade; neither does NTConfig).
 - **Rationale**: the user of 004 chose atomicity for the constraints (004 R8b) precisely for a reload
   into a live object; C states what it can rely on instead of taking its own snapshot.
 - **Tests**: C does not test the restore itself (004 tests its rule C7); C tests that a
-  `SerdeConstraintException` of the deserialization becomes one anomaly per violation (T040), and that an
+  `SerdeConstraintException` of the deserialization becomes one anomaly per violation (T042), and that an
   error found by the validation leaves a given instance untouched (T018).
 
 ## R25. Assertions in the schema
@@ -572,4 +594,49 @@ reports no cascade; neither does NTConfig).
   refusing the declaration (the first plan of C; refuses what night-config accepts); exporting it on the
   written form (wrong when the adapter changes the shape, `Duration` written as `"PT5S"` with a
   `@SerdeMin` on the Java value).
+
+## R27. Absent keys: filled with the default value, one warning per filled key (decision of the user)
+
+- **Today**: a plain `load` deserializes the file as it is (`deserializeFields`, no merge), so a key of the
+  model that the file lacks fails with "Missing configuration entry" of night-config, at the first one,
+  unless a `@SerdeDefault(IS_MISSING)` applies; `docs/configuration.md` documents it (the version key
+  paragraph). Only `migrateAndLoad` and `loadAndUpdate` merge with the template (`mergeWithDefaults`). The
+  schema of B has no `required`, so the editor accepts such a file.
+- **Decision** (user, 2026-12-29): on every load path (every `load` overload, `migrateAndLoad`,
+  `loadAndUpdate`) and in `validate`, after the migrations and before the validation, a package-private
+  `DefaultFiller` fills, **in a copy** of the read tree, every key of the model that the file lacks:
+  - "absent" means the key is not in its section (`contains`), never an explicit null (an explicit null
+    stays the `missing-value` of R21);
+  - the default value of a field reachable from the root through sections is the one of the rendered
+    default tree of the validation model (R14: the default instance of the public no-argument constructor,
+    or the instance of the first load); a whole absent section is one filled key, not one per child;
+  - inside an item of a list, a set or an array, or a value of a map, that is a section: the rendered
+    default of a fresh instance of its class (public no-argument constructor, as B R4); a key with no
+    default this way (an item class without such a constructor, a record) is not filled: one NTSchema
+    `missing-key` anomaly, ERROR, at its path (the item cannot be built);
+  - a field with a read-phase `@SerdeDefault(IS_MISSING)` is not filled by NTConfig (the provider of
+    night-config applies, as today), but is reported like a filled key;
+  - the version key is filled like any key (a plain load of a file without version gets the current
+    version), and reported;
+  - each filled key gives one `ntconfig:default-filled` anomaly (R6): path of the key, expected
+    `key "<name>"`, found `<absent>`, message `Key "port" is missing; the default value 25565 is used.`
+    (the value through `Anomaly.render`; a section: `the default section is used`). It is a **warning in
+    strict mode too**: the file is valid (the schema of B has no `required`), and the strict mode refuses
+    questionable content, not absent content. "One warning per filled key" is one anomaly per filled key in
+    the `VALIDATION` warning of the load (R11: one receiver call per load, FR-020), which the default
+    handler logs as one record per anomaly;
+  - **unknown keys** are independent: a typo (`prot` for `port`) gives an `unknown-key` warning with its
+    suggestion and a `ntconfig:default-filled` warning for `port`, in the same `VALIDATION` warning; the
+    next save removes `prot` after a backup (existing policy) and writes `port`;
+  - the file is **not modified** by a load, nor the `FileConfig` a caller gives (`load(FileConfig, Class)`):
+    the copy is validated and deserialized, with the serde context of the format attached; `migrateAndLoad`
+    with `MERGE_MISSING_ONLY` writes the filled keys on its save, as today.
+  Every later step sees the filled tree: the NTSchema validation, the checks of R8, the evaluation of R9,
+  the deserialization and its backstop (R4). None of them sees a hole.
+- **Rationale**: the decision of the user; the schema of B accepts a file without a key, the runtime must
+  too (constitution I), and a hole that is filled silently would break constitution II.
+- **Alternatives considered**: NTSchema `missing-key` errors for every absent key (refuses files the
+  schema and the editor accept); filling silently (constitution II); writing the filled keys into the file
+  on load (a load never writes, constitution II and the existing policy); one `NTConfigWarning` per filled
+  key (several receiver calls for one load, against FR-020 and US2 scenario 1).
 

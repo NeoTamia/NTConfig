@@ -48,7 +48,7 @@ released; phases 1 to 3 do not.
   `FieldConstraints`, `ConstraintValidator`, `ConstraintViolation`, `SerdeConstraintException`,
   `SerdeEvaluator`, `ModelEvaluation`, `FieldViolation`, `AssertionFailure`. Tests use its annotations
   (`@SerdeMin`, `@SerdeMax`, `@SerdeDecimalMin`, `@SerdeDecimalMax`, `@SerdeLength`, `@SerdeSize`,
-  `@SerdePattern`, `@SerdeAllowedValues`). Names as of 004 at 3a7c54b1; T037 checks them against the
+  `@SerdePattern`, `@SerdeAllowedValues`). Names as of 004 at 3a7c54b1; T039 checks them against the
   release.
 - **Style**: Java 21, `final` wherever possible, Javadoc on every public member, no production Kotlin in
   `core`. Run `./gradlew spotlessApply` after each code task.
@@ -84,10 +84,14 @@ the public report types, the warning change, the messages, the cache of the vali
   `@SerdeAssert(NOT_EMPTY)`), `BadDefaultModel` (`names: List<String> = listOf("a", null)`), a
   `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `SchemaOwnerModel` (a
   root `String` field with `@SerdeKey("$schema")`, B R16). Fixtures
-  under `modules/core/src/test/resources/validation/`: `valid.yml`, `three-errors.yml`
-  (`servers[2].port: "abc"`, `difficulty: easy`, `port: 3000000000`), `lenient.yml` (`prot: 25565`,
-  `ratio: 2.0`), `conversions.yml`, `explicit-null.yml` (`port:`), and the JSON and TOML twins of
-  `valid` and `three-errors`. **Done when**: `./gradlew :modules:core:compileTestKotlin` exits 0.
+  under `modules/core/src/test/resources/validation/`: `valid.yml` (every key of `Root`, valid),
+  `three-errors.yml` (every key of `Root`, with `servers[2].port: "abc"`, `difficulty: easy`,
+  `port: 3000000000`), `lenient.yml` (every key of `Root`, valid, plus `prot: 25565` and with
+  `ratio: 2.0`), `typo.yml` (`valid.yml` with `port` renamed `prot`), `missing.yml` (`valid.yml` without
+  `port`, without the section of `names`, and with a server item without `port`), `conversions.yml`,
+  `explicit-null.yml` (every key of `NullableModel`, the one with default 25565 written `port:`), and the
+  JSON and TOML twins of `valid` and `three-errors`; `ItemWithoutDefault` (a list of a record item type)
+  for the `missing-key` case. **Done when**: `./gradlew :modules:core:compileTestKotlin` exits 0.
   **Commit**: `test(core): add the models and fixtures of the validation`.
 - [ ] T003 Write `modules/core/src/test/kotlin/re/neotamia/config/ReadTreeValuesTest.kt` (R5): a parsed YAML
   tree becomes a `LinkedHashMap` in file order (nested too), lists stay lists, `NullObject` and `null`
@@ -111,7 +115,8 @@ the public report types, the warning change, the messages, the cache of the vali
   `./gradlew :modules:core:test --tests 'ModelValueWalkerTest'`.
   **Commit (T005, T006)**: `feat(core): pair the read values with the fields of the model`.
 - [ ] T007 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigCategoriesTest.kt`
-  (data-model.md `NTConfigCategories` table): the four codes and default severities; `Category.of` of the
+  (data-model.md `NTConfigCategories` table): the codes and default severities of the first four (T023
+  adds `DEFAULT_FILLED` and its case); `Category.of` of the
   same code equals the constant. **Expected red**: does not compile.
 - [ ] T008 Create `modules/core/src/main/java/re/neotamia/config/NTConfigCategories.java` (contract
   java-api). **Done when**: `./gradlew :modules:core:test --tests 'NTConfigCategoriesTest'`.
@@ -173,7 +178,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `not-in-enum` (expected lists `"EASY"`, `"NORMAL"`, `"HARD"`, message contains `"EASY"`, the case
   suggestion), `$.port` `out-of-range` (expected the
   bounds of `int`); `load(path, instance)` leaves every field of the instance at its default;
-  `valid.*` loads, and `validate` would be empty (asserted in T030). **Expected red**: the load throws the
+  `valid.*` loads, and `validate` would be empty (asserted in T032). **Expected red**: the load throws the
   night-config `NTConfigException` of the first error, not an `NTConfigValidationException`.
 - [ ] T019 [US1] Create `modules/core/src/main/java/re/neotamia/config/ConfigValidation.java` (R2: model
   from `ValidationModels`, `ReadTreeValues`, the validator of the mode, merge) and call it in
@@ -205,7 +210,25 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   **Done when**: `./gradlew :modules:core:test --tests 'ValidationWarningTest' --tests
   'WarningsLogLinesTest'` and `./gradlew test`. **Commit (T020, T021)**: `feat(core)!: send the warnings of
   a load to the receiver as one report`.
-- [ ] T022 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
+- [ ] T022 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/DefaultFillTest.kt`
+  (FR-009, US2 scenario 5, R27, data-model.md "Rules" 4): loading `missing.yml` as `Root`, in normal and in
+  strict mode, succeeds; `port` has its default value, the section of `names` its default, the item server
+  its default `port`; the `VALIDATION` warning holds exactly three `ntconfig:default-filled` warnings at
+  `$.port`, `$.names`, `$.servers[1].port`, whose messages contain the default value; the bytes of the file
+  are unchanged; `load(fileConfig, Root::class.java)` leaves the caller's `FileConfig` without `port`;
+  `typo.yml` gives one `unknown-key` (`$.prot`, suggesting `"port"`) and one `ntconfig:default-filled`
+  (`$.port`) in the same warning; a list item of `ItemWithoutDefault` without a key gives one `missing-key`
+  error at its path; an explicit null is not filled (`explicit-null.yml` still gives `missing-value`);
+  `validate(missing.yml, Root)` holds the same three warnings. **Expected red**: the load fails with
+  "Missing configuration entry" at the first absent key.
+- [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
+  tree; defaults from the rendered default tree of the validation model and from fresh instances of item
+  classes, R27) and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
+  with the serde context of the format; add `DEFAULT_FILLED` to `NTConfigCategories.java`. **Done when**:
+  `./gradlew :modules:core:test --tests 'DefaultFillTest' --tests 'NTConfigCategoriesTest'` and
+  `./gradlew test`. **Commit (T022, T023)**: `feat(core)!: fill the absent keys with their default value
+  and warn`.
+- [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
   (FR-010, FR-011, FR-014, R8, R20, data-model.md `Probe kind`, contract report rows): `ratio: 2.0` gives
   `decimal-for-integer` WARNING and loads `2`; `precise: 9007199254740993` gives
   `ntconfig:precision-loss` WARNING and loads; `small: 16777217` gives `ntconfig:precision-loss` ERROR;
@@ -213,55 +236,56 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `no-alternative-matches`; `day: "2026-13-01"` gives `invalid-format`; `moment: "tomorrow"` gives
   `invalid-format` expected `OffsetDateTime text`; a TOML native date for `day` gives no anomaly.
   **Expected red**: no `ntconfig:precision-loss` anomaly, and `moment`/`small` fail through night-config.
-- [ ] T023 [US1] Create `modules/core/src/main/java/re/neotamia/config/ValueChecks.java` (precision loss and
+- [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/ValueChecks.java` (precision loss and
   the `FLOAT` and `TEXT_TYPE` probes through `SerdeContext.deserialize(Object, Type)`, only on values with no
   ERROR at or above their path) and run it from `ConfigValidation`. **Done when**:
-  `./gradlew :modules:core:test --tests 'ImplicitConversionTest'`. **Commit (T022, T023)**:
+  `./gradlew :modules:core:test --tests 'ImplicitConversionTest'`. **Commit (T024, T025)**:
   `feat(core): report the implicit conversions of a load`.
-- [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AdapterAndBackstopTest.kt`
+- [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AdapterAndBackstopTest.kt`
   (R4, R8, edge case "fields converted by an adapter"): `AdaptedModel` with both fields `"bad"` gives two
   `ntconfig:adapter` errors at their paths with the message of the adapter; `AssertedModel` with both fields
   empty fails with `NTConfigValidationException` holding one `ntconfig:assertion` anomaly at the path of
-  the first field (interim state, R9; T046 changes it); a test deserializer registered for a type that
+  the first field (interim state, R9; T048 changes it); a test deserializer registered for a type that
   always throws gives `ntconfig:deserialization`; no test sees a bare `SerdeException` or a plain
   `NTConfigException`. **Expected red**: the adapter error is a plain `NTConfigException` of the first
   field.
-- [ ] T025 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
+- [ ] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
   `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (path from the field chain of
   the exception, as `SerdeErrorFormatter`), wrapping `loadFromConfig` in the validated load paths.
-  **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T024,
-  T025)**: `feat(core): report adapter errors and a refused deserialization at their path`.
-- [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
+  **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T026,
+  T027)**: `feat(core): report adapter errors and a refused deserialization at their path`.
+- [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
   edge case, SC-004 exception): `explicit-null.yml` on `NullableModel` gives one `missing-value` error at
   `$.port` whose message contains `remove the key to use the default value`; a JSON `null` for an `int`
   gives `missing-value`; null for the `@Nullable` field and for the null-default field gives no anomaly;
-  the absence of `port` gives no anomaly; `valid.yml`, `lenient.yml` and `conversions.yml` (files the previous
+  the absence of `port` gives one `ntconfig:default-filled` warning and no error; `valid.yml`, `lenient.yml` and `conversions.yml` (files the previous
   version loads) load in normal mode (SC-004). **Expected red**: the message has no hint (`ReportMessages` is not
   in the pipeline).
-- [ ] T027 [US1] Apply `ReportMessages` to the merged report in `ConfigValidation.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 'ExplicitNullTest' --tests 'LoadReportTest'`. **Commit (T026,
-  T027)**: `feat(core): tell how to fix a null value`.
-- [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/MigrationValidationTest.kt`
+- [ ] T029 [US1] Apply `ReportMessages` to the merged report in `ConfigValidation.java`. **Done when**:
+  `./gradlew :modules:core:test --tests 'ExplicitNullTest' --tests 'LoadReportTest'`. **Commit (T028,
+  T029)**: `feat(core): tell how to fix a null value`.
+- [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/MigrationValidationTest.kt`
   (FR-006, US1 scenario 8, R13): a `LegacyV1` file migrated by `migrateAndLoad` to `CurrentV2` gives no
   `unknown-key` for the renamed key; a V1 file with a wrong type in a key the migration keeps fails with
-  `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards;
+  `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards; a
+  key that neither the V1 file nor the migration provides is filled and warned once;
   `loadAndUpdate` behaves the same; a migration with warnings only delivers one `VALIDATION` warning and
   saves as before. **Expected red**: the migrated file with an error is rewritten, or fails with the
   first exception.
-- [ ] T029 [US1] Validate the migrated tree in `NTConfig.migrateAndLoad` (private overload) after
-  `migrateRaw` and `moveLegacyVersion`, before the merge, throwing before any save. **Done when**:
+- [ ] T031 [US1] Fill (T023) and validate the migrated tree in `NTConfig.migrateAndLoad` (private overload)
+  after `migrateRaw` and `moveLegacyVersion`, before the merge, throwing before any save (R13). **Done when**:
   `./gradlew :modules:core:test --tests 'MigrationValidationTest'` and `./gradlew test`.
-  **Commit (T028, T029)**: `feat(core): validate the migrated content and write nothing when it fails`.
-- [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`
+  **Commit (T030, T031)**: `feat(core): validate the migrated content and write nothing when it fails`.
+- [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`
   (FR-001, contract java-api `validate`, R18): `validate(valid.yml, Root)` is empty and successful;
   `validate(three-errors.yml, Root)` has the three errors of T018 and throws nothing; no warning is
   delivered; the file is unchanged; a missing file throws `NTConfigException`; `Strictness.STRICT` makes
   `lenient.yml` unsuccessful; a `Saveable` root gives an empty report. **Expected red**: does not compile
   (`validate` absent).
-- [ ] T031 [US1] Add `validate(Path, Class)` and `validate(Path, Class, Strictness)` to `NTConfig.java`
+- [ ] T033 [US1] Add `validate(Path, Class)` and `validate(Path, Class, Strictness)` to `NTConfig.java`
   (Javadoc of the contract). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
-  **Commit (T030, T031)**: `feat(core): validate a file without loading it`.
-- [ ] T032 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
+  **Commit (T032, T033)**: `feat(core): validate a file without loading it`.
+- [ ] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
   (R9, plan open point 2).
 
 ---
@@ -273,7 +297,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 **Independent Test**: `lenient.yml` loads with two warnings in normal mode and fails with two errors in
 strict mode.
 
-- [ ] T033 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/StrictValidationTest.kt`
+- [ ] T035 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/StrictValidationTest.kt`
   (US4 scenarios 2 to 4 and 6, FR-040, FR-041, FR-043, R12, contract report "Strict" column):
   `setStrictMode(true)` and `lenient.yml` plus `precise: 9007199254740993` fail with three errors
   (`unknown-key`, `decimal-for-integer`, `ntconfig:precision-loss`), nothing written, the instance
@@ -282,12 +306,12 @@ strict mode.
   server is at `$.servers[1].nmae` and its message contains `"host"` or the closest known key; `prot`
   suggests `"port"`. **Expected red**: in strict mode `decimal-for-integer` and `ntconfig:precision-loss`
   stay warnings and the load succeeds.
-- [ ] T034 [US4] Set the strict options (`decimal-for-integer -> ERROR`) in `ValidationModels.java` and
+- [ ] T036 [US4] Set the strict options (`decimal-for-integer -> ERROR`) in `ValidationModels.java` and
   apply `withSeverity(NTConfigCategories.PRECISION_LOSS, ERROR)` to the merged report in strict mode in
   `ConfigValidation.java`; extend the Javadoc of `Strictness.java` and `NTConfig.setStrictMode` (contract
   java-api "Strictness"). **Done when**: `./gradlew :modules:core:test --tests 'StrictValidationTest'`.
-  **Commit (T033, T034)**: `feat(core): make the implicit conversions errors in strict mode`.
-- [ ] T035 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/UnknownKeysDifferentialTest.kt` (R10,
+  **Commit (T035, T036)**: `feat(core): make the implicit conversions errors in strict mode`.
+- [ ] T037 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/UnknownKeysDifferentialTest.kt` (R10,
   FR-042, US4 scenarios 1 and 5; accepted exception to principle V, plan Complexity Tracking: no red): for
   every model of T002 and a file with unknown keys at the root, in a section, in a list item and in a map
   of sections, the `unknown-key` paths of `validate` equal `UnknownKeyDetector.findUnknownPaths` on the
@@ -297,7 +321,7 @@ strict mode.
   `UNKNOWN_KEYS` warning with `removing` true and a backup that holds the original bytes; a strict save
   writes nothing. **Done when**: `./gradlew :modules:core:test --tests 'UnknownKeysDifferentialTest'`
   passes on first run. **Commit**: `test(core): pin that the report and the save agree on unknown keys`.
-- [ ] T036 Gate of phase 3 (see Conventions).
+- [ ] T038 Gate of phase 3 (see Conventions).
 
 ---
 
@@ -312,7 +336,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 **Prerequisite**: night-config specs 003 and 004 released in one fork version (R3).
 
-- [ ] T037 [US3] Check R3 against the released night-config 004 (accepted exception, plan Complexity
+- [ ] T039 [US3] Check R3 against the released night-config 004 (accepted exception, plan Complexity
   Tracking): for each row of the "What C uses" table of R3, record in the PR description "as in R3" or the
   difference and its consequence (R3 is written against the reviewed evaluator of 004 at dfca1ec4); when a
   difference changes a task of this phase, update `research.md` R3 and the task in the same commit. Check that `SerdeConstraints.evaluator(SerdeContext)` is present for the
@@ -320,7 +344,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   FR-005 to the user. **Done when**: the PR description holds the table and
   `curl -sfI https://repo.neotamia.re/releases/re/neotamia/night-config/core/<version>/core-<version>.pom`
   answers 200. **Commit**: `docs(specs): check the constraint contract against night-config 004`.
-- [ ] T038 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintTestModels.kt`
+- [ ] T040 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintTestModels.kt`
   (`Bounded`: `@SerdeMin(1) @SerdeMax(65535) port`, `@SerdeDecimalMin(value = 0.0, exclusive = true)
   @SerdeDecimalMax(1.0) ratio: Double`, `@SerdeDecimalMin(0.5) count: Int`; `Texts`: `@SerdeLength(min = 1,
   max = 16) @SerdePattern("^[a-z][a-z0-9_]*$") name`, `@SerdeAllowedValues("survival", "creative") mode`;
@@ -330,19 +354,19 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   a nested section `inner` whose class carries only assertions; `SharedSection`: a model whose two fields
   hold the same section instance with a `@SerdeMax(10)` field; `AdaptedBounded`: a `@SerdeMin(1)` on a field
   of a type with a test adapter; `BadDeclarations`: `@SerdeMin(10) @SerdeMax(1)`, a `@SerdePattern` of the
-  portable subset that NTSchema 0.1.0 refuses (chosen by T037 from the whitelist of NTSchema 001-R8), a
+  portable subset that NTSchema 0.1.0 refuses (chosen by T039 from the whitelist of NTSchema 001-R8), a
   default `port = 0` under `@SerdeMin(1)`) and
   `modules/core/src/test/kotlin/re/neotamia/config/validation/NightConfigConstraintsSmokeTest.kt`: the serde
   context of YAML deserializing `Bounded` from a tree holding `port: 70000` and `ratio: 0` throws a
   `SerdeConstraintException` with two violations. **Expected red**: does not compile (annotations absent in
   3.12.0).
-- [ ] T039 [US3] Set `nightConfig` to the released version in `gradle/libs.versions.toml`. **Done when**:
+- [ ] T041 [US3] Set `nightConfig` to the released version in `gradle/libs.versions.toml`. **Done when**:
   `./gradlew :modules:core:test --tests 'NightConfigConstraintsSmokeTest'` and `./gradlew test`.
-  **Commit (T038, T039)**: `build(deps): update night-config to the release of the serde constraints`.
-- [ ] T040 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/DeclaredConstraintsTest.kt` (R16,
+  **Commit (T040, T041)**: `build(deps): update night-config to the release of the serde constraints`.
+- [ ] T042 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/DeclaredConstraintsTest.kt` (R16,
   R25, data-model.md `Declared constraint values` rows `NumericBounds`, `TextConstraints`,
   `SizeConstraints`, and data-model.md "Mapping of a night-config violation"): each field of the models of
-  T038 read into its value (`ratio`: minimum 0 exclusive, maximum 1 inclusive; `count`: minimum 0.5
+  T040 read into its value (`ratio`: minimum 0 exclusive, maximum 1 inclusive; `count`: minimum 0.5
   inclusive; `name`: length 1 to 16 and the pattern source; `mode`: the two allowed values; `servers`: size
   max 5, no minimum; `tags`: minimum 1 from `NOT_EMPTY`; `motd`: not nullable from `NOT_NULL`); a field of
   `AdaptedBounded` gives no value and a `CONSTRAINT_NOT_EXPORTED` marker; a `ConstraintViolation` of each
@@ -352,14 +376,14 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   at `$`, the message naming the class), a `SerdeEvaluationException` (its partial evaluation mapped, its
   cause one `ntconfig:deserialization`), and a `SerdeConstraintException` of two violations map to the
   anomalies of the mapping table (category, path `$.servers`, `expected`, `found`). **Expected red**: does not compile.
-- [ ] T041 [US3] Create `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java` (the only
+- [ ] T043 [US3] Create `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java` (the only
   importer of the 004 API: reading, mapping, and later the validator and the evaluator),
   `TextConstraints.java` and `SizeConstraints.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 'DeclaredConstraintsTest'`. **Commit (T040, T041)**:
+  `./gradlew :modules:core:test --tests 'DeclaredConstraintsTest'`. **Commit (T042, T043)**:
   `feat(core): read the constraints declared with night-config`.
-- [ ] T042 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintSchemaParityTest.kt`
+- [ ] T044 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintSchemaParityTest.kt`
   (FR-031, FR-033, SC-002, US3 scenarios 1 to 3 and 6 to 9, R16, R25, R26, data-model.md "Rules" 9 and 10):
-  `generateSchema(...).toJson()` of the models of T038 holds `minimum`/`maximum` intersected with the type,
+  `generateSchema(...).toJson()` of the models of T040 holds `minimum`/`maximum` intersected with the type,
   `exclusiveMinimum: 0` for `ratio`, `minimum: 1` (no exclusive keyword) for `count`, `pattern` as declared,
   `minLength`/`maxLength`, `"enum": ["survival", "creative"]` for `mode`, `maxItems: 5`,
   `minProperties: 1`, `minItems: 1` for `tags`, `motd` not nullable; `AdaptedBounded` gets no bound and one
@@ -369,33 +393,33 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `modules/core/src/test/resources/schema/constrained.draft-07.json` pins the schema of `Bounded`, `Texts`
   and `Sized`. **Expected red**: the schema has no declared keyword, and the load fails with the backstop
   anomalies.
-- [ ] T043 [US3] Extend B's seam (plan "Changes to spec B"): exclusive flags in
+- [ ] T045 [US3] Extend B's seam (plan "Changes to spec B"): exclusive flags in
   `modules/core/src/main/java/re/neotamia/config/NumericBounds.java` (intersection and the integer rounding
   of R16), the enumeration for allowed values in `SchemaTypeShapes.java`, `NOT_NULL` in
   `SchemaNullability.java`, `Reason.CONSTRAINT_NOT_EXPORTED` in `schema/SchemaWarning.java`, and register
   `DeclaredConstraints` as the second contributor of `SchemaFieldContributors.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'ConstraintSchemaParityTest' --tests 'DeclaredConstraintsTest'` and
-  `./gradlew test` (B's golden files unchanged). **Commit (T042, T043)**: `feat(core): export the declared
+  `./gradlew test` (B's golden files unchanged). **Commit (T044, T045)**: `feat(core): export the declared
   constraints and assertions into the schema`.
-- [ ] T044 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintFirstUseTest.kt`
+- [ ] T046 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintFirstUseTest.kt`
   (FR-032, US3 scenarios 4 and 5, R15): the first `load` of `BadDeclarations` throws `NTConfigException`
   whose message holds the one of night-config (`Invalid constraint on field`, the class and the field) for
   min above max, names the field and the pattern for the pattern NTSchema refuses, and names `$.port` for
   the default `0`; it throws also when the file does not exist (nothing read nor written); `validate`
   throws the same. **Expected red**: the inconsistent model fails with the bare `SerdeException` or an
   `InvalidSchemaException`, and the bad default loads.
-- [ ] T045 [US3] In `ValidationModels.java`, call `checkDeclarations` and `validate(default instance)` of
+- [ ] T047 [US3] In `ValidationModels.java`, call `checkDeclarations` and `validate(default instance)` of
   the validator through `DeclaredConstraints`, wrap the refusals of night-config and of the schema build
   into `NTConfigException` naming the field, before the file is read. **Done when**:
-  `./gradlew :modules:core:test --tests 'ConstraintFirstUseTest'`. **Commit (T044, T045)**: `feat(core):
+  `./gradlew :modules:core:test --tests 'ConstraintFirstUseTest'`. **Commit (T046, T047)**: `feat(core):
   refuse an inconsistent constraint at the first use of the model`.
-- [ ] T046 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`
+- [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`
   (FR-005, US1 scenario 6, R9, data-model.md `Validation model.evaluates`): `Asserted` with `even: 3`, the
   throwing check, and a wrong type in a third field gives three anomalies, two `ntconfig:assertion`
   (`@SerdeAssert(CUSTOM)`, the second with the message of the cause) and the `wrong-type`; `AssertedModel`
   of T002 with both fields empty gives two anomalies (`invalid-length` with the `(@SerdeAssert NOT_EMPTY)`
   hint, since `NOT_EMPTY` is now exported), and `AdapterAndBackstopTest` changes its interim expectation of
-  T024 to them; `AdaptedBounded` with `0` gives `out-of-range` from the evaluation; a record model with an
+  T026 to them; `AdaptedBounded` with `0` gives `out-of-range` from the evaluation; a record model with an
   component with an assertion reports none (004 E9); a failed assertion in a nested section that carries only
   assertions is at its real path (`$.section.field`) and comes before the failure of the field that holds the
   section (post-order on read), and the assertion failures come before the constraint violations of the
@@ -403,12 +427,12 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   (`SerdeEvaluationException.getPartialEvaluation()`); an absent key is not evaluated; a context without evaluator (a test
   serde context with no key description) falls back to the backstop, first failure only (R3).
   **Expected red**: one assertion anomaly only (the backstop), and nothing for `AdaptedBounded`.
-- [ ] T047 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`
+- [ ] T049 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`
   (`evaluateRead` on the tree pruned of the refused values, R9), only when the model `evaluates`. **Done
   when**: `./gradlew :modules:core:test --tests 'AssertionReportTest' --tests 'AdapterAndBackstopTest'` and
-  `./gradlew test`. **Commit (T046, T047)**: `feat(core): report every failed assertion and constraint of a
+  `./gradlew test`. **Commit (T048, T049)**: `feat(core): report every failed assertion and constraint of a
   read`.
-- [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/SaveViolationTest.kt`
+- [ ] T050 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/SaveViolationTest.kt`
   (FR-034, US3 scenario 10, R23, data-model.md "Save (phase 4)"): saving a `Bounded` with `port = 70000` and
   `ratio = 0.0`, in YAML, JSON and TOML, to a new path and over an existing file, throws
   `NTConfigValidationException` with two `out-of-range` errors, the existing file keeps its bytes, no backup
@@ -417,11 +441,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   anomaly at each of the two paths (004 E11), constraints before assertions in the report; a valid object
   saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
-- [ ] T049 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a
+- [ ] T051 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a
   `SerdeConstraintException` or `SerdeAssertException` of the rendering (R4, R23). **Done when**:
-  `./gradlew :modules:core:test --tests 'SaveViolationTest'` and `./gradlew test`. **Commit (T048, T049)**:
+  `./gradlew :modules:core:test --tests 'SaveViolationTest'` and `./gradlew test`. **Commit (T050, T051)**:
   `feat(core): refuse to save an object that violates its constraints`.
-- [ ] T050 Gate of phase 4 (see Conventions), plus:
+- [ ] T052 Gate of phase 4 (see Conventions), plus:
   `grep -rlE "SerdeConstraints|FieldConstraints|SerdeEvaluator|ConstraintViolation|FieldViolation" modules/core/src/main`
   prints only `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java`.
 
@@ -431,13 +455,16 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 **Purpose**: the budget, the documentation, the demo, the roadmap, the quickstart run.
 
-- [ ] T051 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
+- [ ] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
   (SC-005, R14; accepted exception, plan Complexity Tracking: no red): a model of 1,000 keys (10 sections of
   90 keys, a list of 10 sections of 10 keys), its saved file validated 5 times to warm up, then the median
   of 20 `validate` calls below 50 ms. **Done when**: `./gradlew :modules:core:test --tests
   'ValidationBudgetTest'` passes on first run; the measured median goes in the PR description.
   **Commit**: `test(core): measure the validation of 1000 keys`.
-- [ ] T052 [P] Document in `docs/configuration.md` a "Validation" section (contract report): the report and
+- [ ] T054 [P] Document in `docs/configuration.md` a "Validation" section (contract report): the report and
+  the filling of the absent keys with one `ntconfig:default-filled` warning each (R27: replace the sentence of
+  the version key paragraph that says a plain `load` of a file without a key fails with \"Missing
+  configuration entry\"),
   `NTConfigValidationException`, `validate`, the categories and their severity per mode, the explicit null
   and how to accept it, `BigInteger`/`BigDecimal` written as text and both forms read silently (former
   FR-013, R20), the JSON numbers beyond a `double` (plan open point 3), the constraints declared with
@@ -448,20 +475,20 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   update "Unknown keys", "Strict mode" and "Warnings" (`VALIDATION`, no `UNKNOWN_KEYS` on a load). **Done
   when**: `grep -n "NTConfigValidationException\|ntconfig:precision-loss\|BigDecimal" docs/configuration.md`
   shows the three. **Commit**: `docs(configuration): describe the validation report`.
-- [ ] T053 [P] Add a short "Validation" paragraph with the console example of contract report to
+- [ ] T055 [P] Add a short "Validation" paragraph with the console example of contract report to
   `README.md`. **Done when**: `grep -c "is not a valid configuration" README.md` prints at least `1`.
   **Commit**: `docs: show the validation report in the README`.
-- [ ] T054 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
+- [ ] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
   `lenient.yml` under the demo directory, load both, print the message of the exception. **Done when**:
   `./gradlew runDemo` exits 0 and its output contains `is not a valid configuration: 3 error(s)`.
   **Commit**: `feat(demo): show a refused file and a warning`.
-- [ ] T055 [P] In `docs/roadmap.md`, mark C as delivered in its row (as the fix and D are) and add, under
+- [ ] T057 [P] In `docs/roadmap.md`, mark C as delivered in its row (as the fix and D are) and add, under
   "Contract changes announced to NTConfig", nothing unless the NTSchema version changed during C. **Done
   when**: `grep -n "| C |" docs/roadmap.md` shows **delivered**. **Commit**: `docs(roadmap): mark spec C as
   delivered`.
-- [ ] T056 Run [quickstart.md](quickstart.md) sections 1 to 5; record the console check of section 3
+- [ ] T058 Run [quickstart.md](quickstart.md) sections 1 to 5; record the console check of section 3
   (SC-003) in the PR description. **Done when**: every expected outcome of the quickstart is observed.
-- [ ] T057 Gate of phase 5 (see Conventions).
+- [ ] T059 Gate of phase 5 (see Conventions).
 
 ---
 
@@ -469,31 +496,32 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 | Requirement | Tasks |
 |---|---|
-| FR-001 | T030, T031 |
-| FR-002 | T018, T019, T028, T029 |
-| FR-003 | T018, T022, T024, T033, T042, T046 |
-| FR-004 | T009, T010, T018, T019, T024, T025 |
-| FR-005 | T024 (interim), T040 to T043 (export), T046, T047 |
-| FR-006 | T028, T029 |
+| FR-001 | T032, T033 |
+| FR-002 | T018, T019, T030, T031 |
+| FR-003 | T018, T024, T026, T035, T044, T048 |
+| FR-004 | T009, T010, T018, T019, T026, T027 |
+| FR-005 | T026 (interim), T042 to T045 (export), T048, T049 |
+| FR-006 | T030, T031 |
 | FR-007 | T009, T010, T020, T021 |
 | FR-008 | T018 |
-| FR-010, FR-011, FR-014 | T022, T023 |
-| FR-012 | T022, T033, T034 |
+| FR-009 | T022, T023, T030, T031 |
+| FR-010, FR-011, FR-014 | T024, T025 |
+| FR-012 | T024, T035, T036 |
 | FR-020 to FR-022 | T020, T021 |
-| FR-030, FR-031 | T038 to T043, T046 (adapted fields) |
-| FR-032 | T015, T016, T044, T045 |
-| FR-033 | T040, T042, T043 |
-| FR-034 | T048, T049 |
-| FR-040, FR-041 | T033, T034 |
-| FR-042 | T035 |
-| FR-043 | T033 |
+| FR-030, FR-031 | T040 to T045, T048 (adapted fields) |
+| FR-032 | T015, T016, T046, T047 |
+| FR-033 | T042, T044, T045 |
+| FR-034 | T050, T051 |
+| FR-040, FR-041 | T035, T036 |
+| FR-042 | T037 |
+| FR-043 | T035 |
 | FR-044 | T007, T008 |
 | SC-001 | T018 |
-| SC-002 | T042 |
-| SC-003 | T056 |
-| SC-004 | the existing suites at every gate, T026 (the named exception) |
-| SC-005 | T015, T016 (cache), T051 |
-| Edge cases | adapted constraint T042, T046; records T046; several conditions T040, T046; not located T040; absent key T005, T026; explicit null T026; precision T022; maps T005; `$schema` T035 (B allows it); adapter T024; assertions with constraints T046; save of an invalid object T048; migration T028; YAML 1.2 booleans T013; enumeration case T018, T033; BigInteger text T022; disagreeing night-config T024 |
+| SC-002 | T044 |
+| SC-003 | T058 |
+| SC-004 | the existing suites at every gate, T028 (the named exception) |
+| SC-005 | T015, T016 (cache), T053 |
+| Edge cases | adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
 
 ## Dependencies & Execution Order
 
@@ -502,10 +530,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 | Phase (PR) | Tasks | Based on | Uses from below in the stack |
 |---|---|---|---|
 | 1 Foundations | T001 to T017 | `feat/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
-| 2 US1 + US2 | T018 to T032 | `feat/002-config-validation-1` | every foundation |
-| 3 US4 | T033 to T036 | `feat/002-config-validation-2` | the pipeline, the receiver |
-| 4 US3 | T037 to T050 | `feat/002-config-validation-3` | B's contributor seam; night-config 003 and 004 released |
-| 5 Polish | T051 to T057 | `feat/002-config-validation-4` | everything |
+| 2 US1 + US2 | T018 to T034 | `feat/002-config-validation-1` | every foundation |
+| 3 US4 | T035 to T038 | `feat/002-config-validation-2` | the pipeline, the receiver |
+| 4 US3 | T039 to T052 | `feat/002-config-validation-3` | B's contributor seam; night-config 003 and 004 released |
+| 5 Polish | T053 to T059 | `feat/002-config-validation-4` | everything |
 
 If night-config 004 is late, phase 5 may be rebased under phase 4 (`gh stack`), its documentation of the
 constraints moved to phase 4.
@@ -517,14 +545,14 @@ gate. A commit never lands on a red state.
 
 ### Parallel opportunities
 
-T002 (phase 1, before T005 which reads it); T052, T053, T055 (phase 5). Everything else is in
+T002 (phase 1, before T005 which reads it); T054, T055, T057 (phase 5). Everything else is in
 `modules/core`, one test source set: in order.
 
 ## Parallel Example: phase 5
 
 ```text
-Agent A (documents): T052, T053, T055
-Agent B (code, in order): T051 -> T054 -> T056 -> T057 (after A)
+Agent A (documents): T054, T055, T057
+Agent B (code, in order): T053 -> T056 -> T058 -> T059 (after A)
 ```
 
 ## Implementation Strategy
@@ -544,8 +572,8 @@ Agent B (code, in order): T051 -> T054 -> T056 -> T057 (after A)
 ## Notes
 
 - **Interim state between phases 2 and 4** (plan, Complexity Tracking): a failed assertion is reported
-  through the backstop, first failure only, as night-config reports it today; T046 and T047 lift it.
-- **Accepted exceptions to principle V**: T035 (`UnknownKeysDifferentialTest`), T037 (check of R3) and T051
+  through the backstop, first failure only, as night-config reports it today; T048 and T049 lift it.
+- **Accepted exceptions to principle V**: T037 (`UnknownKeysDifferentialTest`), T039 (check of R3) and T053
   (`ValidationBudgetTest`) add no behaviour (plan, Complexity Tracking).
 - Review at each gate: re-read the diff against the cited contracts, check that every "Expected red" was
   observed, that `SchemaShapes.java` is still the only reader of a finished shape and, from phase 4,

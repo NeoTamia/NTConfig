@@ -55,6 +55,7 @@ is never assigned to the instance.
 | `ASSERTION` | `ntconfig:assertion` | ERROR | ERROR |
 | `ADAPTER` | `ntconfig:adapter` | ERROR | ERROR |
 | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | ERROR |
+| `DEFAULT_FILLED` | `ntconfig:default-filled` | WARNING | WARNING |
 
 A `FLOAT` probe failure is built with severity ERROR explicitly (`Anomaly.Builder.severity`).
 
@@ -119,14 +120,15 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
   parse                                         unreadable: existing behaviour (exception, nothing written)
   migrate in memory (migrating calls only)
   model = ValidationModels.get(class, format)   first use: build schema, check model, validate defaults (R15)
+  tree  = DefaultFiller.fill(copy of tree)      absent keys -> defaults; one ntconfig:default-filled each (R27)
   json  = ReadTreeValues.toJson(tree)
   base  = (strict ? model.strict : model.normal).validate(json)
   extra = ValueChecks over ModelValueWalker(tree), values with no ERROR at or above their path
-  eval  = phase 4, model.evaluates: evaluateRead(tree pruned of the refused values, class) -> anomalies (R9)
+  eval  = phase 4, model.evaluates: evaluateRead(tree, refused values replaced by defaults, class) (R9)
   report = merge(base, extra, eval) -> strict: PRECISION_LOSS -> ERROR -> ReportMessages
   report.isSuccess()?
     no:  throw NTConfigValidationException(file, report)     instance untouched, nothing written
-    yes: deserialize (existing)                               SerdeException -> backstop anomalies -> throw
+    yes: deserialize the filled tree                          SerdeException -> backstop anomalies -> throw
                                                               (a constraint error restores a given instance, R24)
          report.warnings() not empty -> warn(VALIDATION, file, report) once
          migrating call: merge with defaults, save when changed (existing save path)
@@ -152,10 +154,12 @@ save(path or FileConfig, object) of a model with model.evaluates
    each of its paths, by NTSchema and by night-config (004 E11). Tests assert the order only where these
    rules fix it.
 2. **No cascade**: NTConfig checks no value at or below a path that holds an ERROR of NTSchema, and the
-   evaluation of night-config never sees such a value (pruned tree, R9); the backstop adds one anomaly, or
+   evaluation of night-config never sees such a value (replaced by its default, R9); the backstop adds one anomaly, or
    one per violation of a `SerdeConstraintException`.
 3. **Paths** are NTSchema `Path` values of the current version of the model, list indices included.
-4. **Absent keys** never give an anomaly.
+4. **Absent keys** (R27): each gives one `ntconfig:default-filled` warning, in both modes, and takes its
+   default value; a key with no default (an item class without a default instance) gives a `missing-key`
+   error. No later step sees a hole.
 5. **Severity by mode** (FR-012, FR-041): normal: `unknown-key`, `decimal-for-integer` and
    `ntconfig:precision-loss` (double) are warnings; strict: errors. Everything else is an error in both
    modes.

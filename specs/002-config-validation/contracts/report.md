@@ -19,6 +19,8 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | malformed text for `Path`, `File`, `URL`, another temporal (FR-014, probe) | `invalid-format` | ERROR | ERROR | `OffsetDateTime text` | `"tomorrow"` |
 | non-numeric text for `BigInteger`/`BigDecimal` (R20) | `no-alternative-matches` | ERROR | ERROR | as NTSchema | `"abc"` |
 | unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
+| key of the model absent from the file, filled with its default (FR-009, R27) | `ntconfig:default-filled` | WARNING | WARNING | `key "port"` | `<absent>` |
+| absent key with no default to fill (inside a list item whose class has no default instance) | `missing-key` | ERROR | ERROR | `key "host"` | `<absent>` |
 | whole decimal for an integer (FR-010) | `decimal-for-integer` | WARNING | ERROR | `integer` | `25565.0` |
 | integer losing precision as a `double` (FR-011) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a double` | `9007199254740993` |
 | number a `float` cannot hold (probe) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217` |
@@ -75,6 +77,7 @@ ERROR $.port [missing-value] Expected integer, found null; remove the key to use
 ```text
 WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
 WARNING: config.yml: WARNING $.ratio [decimal-for-integer] Expected integer, found 2.0 (accepted as 2).
+WARNING: config.yml: WARNING $.port [ntconfig:default-filled] Key "port" is missing; the default value 25565 is used.
 ```
 
 The exact wording of the NTSchema messages is NTSchema's; the examples show the form.

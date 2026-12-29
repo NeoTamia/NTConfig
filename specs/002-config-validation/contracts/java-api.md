@@ -46,7 +46,13 @@ Changed behaviour of the existing load methods (`load` with a `String`, a `Path`
 instance or a class, with or without `Strictness`; `migrateAndLoad`; `loadAndUpdate`), for a model that is
 not a `Saveable` or `SaveableCommented` root:
 
-- The read tree (after the migrations of a migrating call) is validated before it is deserialized
+- **Absent keys** (research R27): a key of the model that the file lacks takes the default value of the
+  model (the default instance of the validation model; for a key inside a list item or a map value, a
+  fresh instance of its class), and gives one `ntconfig:default-filled` warning at its path, in normal and
+  in strict mode. Before C, a plain `load` failed with "Missing configuration entry". A load modifies
+  neither the file nor a `FileConfig` the caller gives. A key that has no default this way gives a
+  `missing-key` error.
+- The read tree (after the migrations of a migrating call, filled with the defaults) is validated before it is deserialized
   ([data-model.md](../data-model.md#pipeline-of-a-load)).
 - A report with an error throws `NTConfigValidationException`: nothing is deserialized into the given
   instance, nothing is written (a migrating call does not rewrite the file).
@@ -106,6 +112,7 @@ public final class NTConfigCategories {
     public static final Category ASSERTION;        // "ntconfig:assertion", ERROR
     public static final Category ADAPTER;          // "ntconfig:adapter", ERROR
     public static final Category DESERIALIZATION; // "ntconfig:deserialization", ERROR
+    public static final Category DEFAULT_FILLED;  // "ntconfig:default-filled", WARNING (strict mode too)
     private NTConfigCategories() {}
 }
 ```

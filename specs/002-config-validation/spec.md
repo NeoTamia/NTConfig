@@ -26,6 +26,8 @@ The current conversion is already strict on types: wrong type, capacity overflow
 
 The `dev` branch of the fork also reads dates, times and instants from text; a malformed text makes the load fail.
 
+A plain load of a file that lacks a key of the model fails with "Missing configuration entry", at the first missing key, unless a `@SerdeDefault(IS_MISSING)` applies; only the loads with migration merge the file with the defaults of the model.
+
 This spec replaces the failure at the first error with a complete report, and makes the first three conversions visible.
 
 ## Clarifications
@@ -35,6 +37,7 @@ This spec replaces the failure at the first error with a complete report, and ma
 - Q: Who declares the constraints (bounds, pattern, lengths, sizes)? → A: night-config, with new declarative annotations of its serde layer (night-config spec 004), checked by night-config itself; NTConfig reads them, exports them into the schema and reports their violations (decision of the user).
 - Q: night-config throws at the first violation while deserializing; how does NTConfig report all of them? → A: NTConfig validates the read tree before deserializing it and deserializes only a tree whose report holds no error, so the check of night-config never fires first; if it fires anyway (a divergence between the two checks), its exception is caught and reported as an anomaly at the path of the field.
 - Q: The fork writes `BigInteger` and `BigDecimal` as text; is a text read for them a "number expected, text found" warning? → A: No. A numeric text and a number are both normal forms for those two types: no anomaly, and the category `ntconfig:text-as-number` is dropped (former FR-013). The user documentation explains it. A text for any other numeric type stays a "wrong type" error.
+- Q: A key of the model absent from the file makes a plain load fail today; what now? → A: On every load, the key takes the default value of the model, and NTConfig warns for each filled key; a load does not modify the file (decision of the user, 2026-12-29).
 - Q: An explicit null (an empty `port:` in YAML) for a field that does not accept null loaded before; what now? → A: A "missing value" error in every mode, the same verdict as the schema of spec `001-editor-schema`; SC-004 names it as its only exception.
 
 ## Actors
@@ -67,7 +70,7 @@ When the configuration file is invalid, the administrator gets a report listing 
 
 ### User Story 2 - Warnings received by the developer (Priority: P1)
 
-Anomalies that do not block the load (implicit conversions, unknown keys) are passed to a receiver the developer registers, typically to write them to their mod's log. With no receiver registered, they are written to the standard log of the platform.
+Anomalies that do not block the load (implicit conversions, unknown keys, keys filled with their default value) are passed to a receiver the developer registers, typically to write them to their mod's log. With no receiver registered, they are written to the standard log of the platform.
 
 **Why this priority**: Without a channel for warnings, non-strict validation would be silent and typos would stay invisible.
 
@@ -79,6 +82,7 @@ Anomalies that do not block the load (implicit conversions, unknown keys) are pa
 2. **Given** a load with no warning, **When** it succeeds, **Then** the receiver is not called.
 3. **Given** no receiver registered, **When** a load produces warnings, **Then** they are written to the standard log of the platform, one line per anomaly, at warning level.
 4. **Given** a receiver that throws an error, **When** it is called, **Then** the load is not compromised and the error of the receiver is reported in the standard log.
+5. **Given** a file without the key `port` of the model, **When** it is loaded, in normal or in strict mode, **Then** the load succeeds with the default value of `port`, the receiver gets a "default value used" warning at `$.port`, and the file is unchanged.
 
 ---
 
@@ -114,7 +118,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 **Why this priority**: Lets demanding developers (and tests) refuse any questionable file, without imposing that behaviour by default.
 
-**Independent Test**: Load a file containing `prot: 25565` (typo for `port`) and `ratio: 2.0` for an integer, in normal mode then in strict mode.
+**Independent Test**: Load a file containing `prot: 25565` (typo for `port`) and `ratio: 2.0` for an integer, in normal mode then in strict mode. `port` is absent, so it takes its default value with a warning in both modes.
 
 **Acceptance Scenarios**:
 
@@ -129,7 +133,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 ### Edge Cases
 
-- **Key absent from the file**: never an anomaly (filled with the default value).
+- **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path.
 - **Explicit null value** for a field that does not accept it (a primitive, or a reference type that is neither `@Nullable` nor null by default, the rule of spec `001-editor-schema`): "missing value" error in every mode, with a message that tells to remove the key or to accept null.
 - **Arbitrary-precision numbers** (`BigInteger`, `BigDecimal`): a numeric text and a number are both accepted with no anomaly; a text that is not a number is an error.
 - **Constraint on a field converted by an adapter**: checked by night-config on the Java value and reported on load and save; not in the schema (the shape written in the file is unknown), and the schema generation warns the developer.
@@ -160,6 +164,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-006**: On a load with migration, validation MUST apply to the migrated content.
 - **FR-007**: The report MUST have a readable text representation, one line per anomaly, suited to a server console.
 - **FR-008**: A value exceeding the capacity of the numeric type of the field MUST be an "out of bounds" error indicating the bounds of the type.
+- **FR-009**: On every load, a key of the model absent from the file MUST take the default value of the model and produce one warning per filled key (path and default value), in normal and in strict mode, before the validation of the other anomalies; a load MUST NOT modify the file.
 
 **Implicit conversions**
 

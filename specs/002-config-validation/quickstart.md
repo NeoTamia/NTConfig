@@ -27,6 +27,7 @@ Expected: every test passes, among them:
 | `modules/core` `AdapterAndBackstopTest`, `ExplicitNullTest`, `ValidateApiTest` | adapter errors, a refused deserialization at its path, the explicit null, `validate` (FR-001, FR-004, R4, R21) |
 | `modules/core` `MigrationValidationTest` | the migrated content is validated, current paths, nothing written on error (US1-8) |
 | `modules/core` `ValidationWarningTest` | one `VALIDATION` warning per load, none when clean, log lines, a failing receiver (US2) |
+| `modules/core` `DefaultFillTest` | an absent key takes its default with one `ntconfig:default-filled` warning in both modes, the file and the caller's `FileConfig` unchanged, list items filled from their class, `missing-key` when no default exists (FR-009, R27) |
 | `modules/core` `StrictValidationTest`, `UnknownKeysDifferentialTest` | strict severities, per-call override, list paths, suggestion, report and detector agree (US4) |
 | `modules/core` `DeclaredConstraintsTest`, `ConstraintSchemaParityTest`, `ConstraintFirstUseTest`, `AssertionReportTest`, `SaveViolationTest` | constraints in the report and in the schema (exclusive bounds, allowed values, exported assertions), adapted fields warned, first-use refusals through night-config, every assertion, a save of an invalid object refused (US3, SC-002, FR-005, FR-034) |
 | every module, the existing suites, and `ExplicitNullTest` | files that loaded before still load in normal mode, but the explicit null one (SC-004) |
