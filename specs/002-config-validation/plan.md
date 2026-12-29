@@ -8,7 +8,9 @@ PR, stacked with `gh stack` and merged into `dev` in order, on top of the stack 
 
 ## Summary
 
-Every load validates the read tree (after migration) against the schema spec B generates for the model and
+Every load first fills, in a copy of the read tree, the keys of the model the file lacks, with their default
+value and one warning each (a decision of the user after the review: a plain load used to fail on them).
+It then validates the filled tree (after migration) against the schema spec B generates for the model and
 the format, through the NTSchema `Validator`, then runs the checks the schema cannot decide (precision loss,
 conversions through the fork, assertions), and merges them into one NTSchema `ValidationReport`. A report
 with an error makes the load fail with `NTConfigValidationException` before anything is deserialized or
@@ -170,6 +172,17 @@ report without redefining it, and isolates the API of night-config 004 in one cl
 C is stacked on B (PR #59) and does not edit spec 001; its phase 4 extends B's implementation. Where C now
 says something else than B:
 
+0. **The contributor seam changes signature and scope** (R16, R25, R28): B's seam runs **per numeric field**
+   and each contributor takes and returns a `NumericBounds` (B R7, B T015). C needs it **for every field
+   occurrence**, and a contributor then takes and returns a package-private `FieldShapeConstraints`
+   bundle: the `NumericBounds`, the `TextConstraints`, the `SizeConstraints`, a nullability override (the
+   `NOT_NULL` of R25, applied after B's rule R8) and the `SchemaWarning`s of the field (R26, R28). B's
+   type-capacity contributor fills only the bounds of that bundle. The generator then applies, once per
+   occurrence, after the last contributor: the bounds to the integer and number builders (as B), the text
+   values to the string builder (or `enumOf` for allowed values), the size values to the array, set and map
+   builders, the nullability override to the result of R8. The warnings are emitted by the generator into
+   the `warnings()` of the `GeneratedSchema`, at the path of the occurrence, in descent order with B's own
+   warnings (B R11); `writeTo` logs them as B does.
 1. **`NumericBounds` gets exclusive bounds** (R16): B's value is inclusive only (B R7, data-model
    `NumericBounds`); C adds an exclusive flag per side, writes `exclusiveMinimum`/`exclusiveMaximum` on
    number shapes and the equivalent inclusive bounds on integer shapes.
@@ -179,10 +192,16 @@ says something else than B:
 3. **Nullability** (R25): B R8 makes a reference field with a null default or `@Nullable` nullable; C makes
    a field with a read-phase `@SerdeAssert(NOT_NULL)` not nullable whatever its default.
 4. **`NOT_EMPTY` exported** (R25): a minimum length, item count or entry count of 1, which B never writes.
-5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26): a new reason beside B's five.
+5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26, R28): a new reason beside B's five, for adapted
+   fields, the text form of `BigInteger`/`BigDecimal`, read-phase defaults and conditional read skips, and
+   `NOT_EMPTY` on a model section.
 6. **Adapted fields** (R26): B R10 describes them by their written form with no bound; C keeps that and
    warns when a night-config constraint is left out.
-7. **Golden files**: unchanged, since B's example model declares no constraint and no assertion; a
+7. **Arbitrary-precision numbers** (R28): the bounds go on the numeric member of B's `anyOf` only, the text
+   member stays as B writes it.
+8. **Absent keys** (R27): B's schema has no `required` (B FR-004), which C keeps; C makes the load agree
+   with it by filling the absent keys, instead of failing.
+9. **Golden files**: unchanged, since B's example model declares no constraint and no assertion; a
    constrained model gets its own golden file in phase 4.
 
 ## Complexity Tracking
