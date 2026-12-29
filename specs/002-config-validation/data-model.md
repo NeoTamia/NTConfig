@@ -103,12 +103,14 @@ field (R15). A field with a type adapter gets none of them (R26).
 | with `Size` | `invalid-size` | `size >= min`, `size <= max` | idem |
 | with `Pattern` | `pattern-mismatch` | `match for <source>` | idem |
 | with `AllowedValues` | `not-in-enum` | `one of: "a", "b"` | idem |
-| `AssertionFailure` (one per failure, whatever condition or conditions it carries) | `ntconfig:assertion` | `@SerdeAssert(<the condition or conditions it carries>)` | idem, `null` for `NOT_NULL` |
-| another `SerdeException` (backstop, evaluation) | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
-| failures attached to an exception that stopped an evaluation (004 revision) | as the rows above, each | as above | as above |
+| `AssertionFailure` (one per failed condition) | `ntconfig:assertion` | `@SerdeAssert(<condition>)`, `@SerdeAssert(CUSTOM <check name>)` for a custom check | idem, `null` for `NOT_NULL` |
+| another `SerdeException` (backstop), or the cause of a `SerdeEvaluationException` when the report has no error yet | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
+| `SerdeEvaluationException.getPartialEvaluation()` | each failure as the rows above | as above | as above |
 
 The path is the `List<Object>` of night-config (keys and indices) as a `JsonPath` (`Path.of(segments)`);
-the message is the one of night-config.
+an empty path (an assertion failure whose instance night-config cannot locate) is the root `$`, and the
+message, which then names the field and its declaring class, says where to look. The message is the one
+of night-config. One anomaly per failure: the failures of one field are never grouped (R9).
 
 ## Pipeline of a load
 
@@ -144,7 +146,11 @@ save(path or FileConfig, object) of a model with model.evaluates
 ## Rules every report obeys
 
 1. **Complete** (FR-003, SC-001): every independent anomaly is in the report, in the order of NTSchema
-   (depth first, order of the data), the NTConfig anomalies after the NTSchema ones in walk order.
+   (depth first, order of the data), then the checks of R8 in walk order, then the evaluation of
+   night-config in the order of its `all()` (on read: assertions post-order, then constraints pre-order; on
+   save: constraints pre-order, then assertions pre-order). A shared container or instance is reported at
+   each of its paths, by NTSchema and by night-config (004 E11). Tests assert the order only where these
+   rules fix it.
 2. **No cascade**: NTConfig checks no value at or below a path that holds an ERROR of NTSchema, and the
    evaluation of night-config never sees such a value (pruned tree, R9); the backstop adds one anomaly, or
    one per violation of a `SerdeConstraintException`.

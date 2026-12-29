@@ -314,8 +314,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 - [ ] T037 [US3] Check R3 against the released night-config 004 (accepted exception, plan Complexity
   Tracking): for each row of the "What C uses" table of R3, record in the PR description "as in R3" or the
-  difference and its consequence; when a difference changes a task of this phase, update `research.md` R3
-  and the task in the same commit. Check that `SerdeConstraints.evaluator(SerdeContext)` is present for the
+  difference and its consequence (R3 is written against the reviewed evaluator of 004 at dfca1ec4); when a
+  difference changes a task of this phase, update `research.md` R3 and the task in the same commit. Check that `SerdeConstraints.evaluator(SerdeContext)` is present for the
   serde context NTConfig builds (default engine with its key description); if it is empty, stop and bring
   FR-005 to the user. **Done when**: the PR description holds the table and
   `curl -sfI https://repo.neotamia.re/releases/re/neotamia/night-config/core/<version>/core-<version>.pom`
@@ -326,7 +326,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   max = 16) @SerdePattern("^[a-z][a-z0-9_]*$") name`, `@SerdeAllowedValues("survival", "creative") mode`;
   `Sized`: `@SerdeSize(max = 5) servers: List<String>`, `@SerdeSize(min = 1) names: Map<String, String>`;
   `Asserted`: `@SerdeAssert(NOT_NULL) motd: String? = null`, `@SerdeAssert(NOT_EMPTY) tags: List<String>`,
-  a `CUSTOM` check `even` on an `Int`, and one that throws; `AdaptedBounded`: a `@SerdeMin(1)` on a field
+  a `CUSTOM` check `even` on an `Int`, and one that throws, `@SerdeAssert({NOT_NULL, NOT_EMPTY}) label`,
+  a nested section `inner` whose class carries only assertions; `SharedSection`: a model whose two fields
+  hold the same section instance with a `@SerdeMax(10)` field; `AdaptedBounded`: a `@SerdeMin(1)` on a field
   of a type with a test adapter; `BadDeclarations`: `@SerdeMin(10) @SerdeMax(1)`, a `@SerdePattern` of the
   portable subset that NTSchema 0.1.0 refuses (chosen by T037 from the whitelist of NTSchema 001-R8), a
   default `port = 0` under `@SerdeMin(1)`) and
@@ -344,9 +346,12 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   inclusive; `name`: length 1 to 16 and the pattern source; `mode`: the two allowed values; `servers`: size
   max 5, no minimum; `tags`: minimum 1 from `NOT_EMPTY`; `motd`: not nullable from `NOT_NULL`); a field of
   `AdaptedBounded` gives no value and a `CONSTRAINT_NOT_EXPORTED` marker; a `ConstraintViolation` of each
-  kind, an `AssertionFailure` (one anomaly per failure; two failures of one field, two anomalies), the
-  failures attached to an exception that stopped an evaluation (in the shape of the released 004, checked by
-  T037), and a `SerdeConstraintException` of two violations map to the anomalies of the mapping table (category, path `$.servers`, `expected`, `found`). **Expected red**: does not compile.
+  kind, an `AssertionFailure` (one anomaly per failed condition: the two conditions of
+  `@SerdeAssert({NOT_NULL, NOT_EMPTY})` failing give two anomalies at one path, expected
+  `@SerdeAssert(NOT_NULL)` and `@SerdeAssert(NOT_EMPTY)`), an `AssertionFailure` with an empty path (anchored
+  at `$`, the message naming the class), a `SerdeEvaluationException` (its partial evaluation mapped, its
+  cause one `ntconfig:deserialization`), and a `SerdeConstraintException` of two violations map to the
+  anomalies of the mapping table (category, path `$.servers`, `expected`, `found`). **Expected red**: does not compile.
 - [ ] T041 [US3] Create `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java` (the only
   importer of the 004 API: reading, mapping, and later the validator and the evaluator),
   `TextConstraints.java` and `SizeConstraints.java`. **Done when**:
@@ -391,9 +396,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   of T002 with both fields empty gives two anomalies (`invalid-length` with the `(@SerdeAssert NOT_EMPTY)`
   hint, since `NOT_EMPTY` is now exported), and `AdapterAndBackstopTest` changes its interim expectation of
   T024 to them; `AdaptedBounded` with `0` gives `out-of-range` from the evaluation; a record model with an
-  assertion reports none (004 E9); a failed assertion in a nested section that carries only assertions is
-  at its real path (`$.section.field`); a conversion error that stops the evaluation keeps the assertion
-  failures collected before it in the report; an absent key is not evaluated; a context without evaluator (a test
+  component with an assertion reports none (004 E9); a failed assertion in a nested section that carries only
+  assertions is at its real path (`$.section.field`) and comes before the failure of the field that holds the
+  section (post-order on read), and the assertion failures come before the constraint violations of the
+  evaluation; a conversion error that stops the evaluation keeps the assertion failures collected before it
+  (`SerdeEvaluationException.getPartialEvaluation()`); an absent key is not evaluated; a context without evaluator (a test
   serde context with no key description) falls back to the backstop, first failure only (R3).
   **Expected red**: one assertion anomaly only (the backstop), and nothing for `AdaptedBounded`.
 - [ ] T047 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`
@@ -406,7 +413,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `ratio = 0.0`, in YAML, JSON and TOML, to a new path and over an existing file, throws
   `NTConfigValidationException` with two `out-of-range` errors, the existing file keeps its bytes, no backup
   file appears, no warning is delivered; saving an `Asserted` whose `SERIALIZING` `CUSTOM` check fails gives
-  one `ntconfig:assertion`; a valid object saves as before. **Expected red**: the save throws the
+  one `ntconfig:assertion`; a section object shared by two fields and violating a `@SerdeMax` gives one
+  anomaly at each of the two paths (004 E11), constraints before assertions in the report; a valid object
+  saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
 - [ ] T049 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a
   `SerdeConstraintException` or `SerdeAssertException` of the rendering (R4, R23). **Done when**:

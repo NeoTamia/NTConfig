@@ -147,13 +147,13 @@ report without redefining it, and isolates the API of night-config 004 in one cl
 
 ## Open points
 
-1. **night-config spec 004** (R3): reconciled with its API at 3a7c54b1, before its final review. **C
-   depends on the final evaluator of 004**, which is being revised after that review: one `AssertionFailure`
-   per failed condition, the failures collected before a stopping error attached to that exception (shape to
-   be chosen), the real path of a nested section that carries only assertions (R3 "Revision of the
-   evaluator"). C maps every failure to one anomaly, so a change of the review changes `DeclaredConstraints`
-   and its tests only; the first task of phase 4 checks R3 against the release. The release version is not
-   fixed (004 needs night-config spec 003 first).
+1. **night-config spec 004** (R3): reconciled with its API at 3a7c54b1 and its reviewed evaluator at
+   dfca1ec4 (one `AssertionFailure` per failed condition, `SerdeEvaluationException` with its partial
+   evaluation, real paths for sections that carry only assertions, an empty path for an instance that cannot
+   be located, shared instances reported per path). **C depends on that final evaluator**; it is getting a
+   last verify pass, and any change of it changes `DeclaredConstraints` and its tests only (T040, T046). The
+   first task of phase 4 checks R3 against the release. The release version is not fixed (004 needs
+   night-config spec 003 first).
 2. **Interim assertions** (R9): from phase 2 to phase 4, a failed assertion is reported through the
    backstop, first failure only. Recorded in the PR of phase 2. Lifted in phase 4 by the evaluator of 004;
    stays for a serde context without key description (R3), tested.

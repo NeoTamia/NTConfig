@@ -49,6 +49,18 @@ A numeric text or a number for `BigInteger`/`BigDecimal` gives no anomaly (forme
 
 The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (case) come from NTSchema.
 
+## Failures from night-config (phase 4)
+
+- One anomaly per failed condition of a `@SerdeAssert`: two failed conditions of one field give two
+  anomalies at the same path, with their own `expected` (`@SerdeAssert(NOT_NULL)`,
+  `@SerdeAssert(NOT_EMPTY)`).
+- An assertion failure night-config cannot locate (an empty path: a section given by a write
+  `@SerdeDefault` provider, an object built by a deserializer of the developer) is reported at `$`; its
+  message names the field and its declaring class.
+- Order: after the NTSchema anomalies and the checks of NTConfig, the failures of night-config in its order
+  (load: assertions post-order, then constraints pre-order; save: constraints, then assertions, both
+  pre-order). An instance shared by several paths is reported at each of them.
+
 ## Console text
 
 The message of `NTConfigValidationException`, and what the default handler logs for a `VALIDATION` warning:
