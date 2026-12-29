@@ -520,8 +520,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   the assertion failures collected before it kept and the violation reported by kind; an absent key is
   filled (R27) and its default fails nothing; a refused value replaced by a template value that the
   evaluation would refuse adds no anomaly (dropped under the replaced path, R9); a stopped evaluation on a
-  tree with a replaced value drops the empty-path failures of its partial evaluation (no spurious `$`
-  anomaly); a list whose item 1 has a wrong type, whose item class has no default instance, and whose item
+  tree with a replaced value drops an empty-path failure of its partial evaluation whose class a replaced
+  value holds (no spurious `$` anomaly), and keeps an empty-path failure of an unrelated class (a
+  `CUSTOM` assertion of another section, reported at `$`, R9); a list whose item 1 has a wrong type, whose item class has no default instance, and whose item
   2 fails an assertion reports both, the failure of item 2 at `[2]` (the refused item left out of the
   evaluated list and the index mapped back, R9); a model with neither a declared no-argument constructor
   nor a record shape (loaded with `load(path, instance)` and checked with `validate(path, instance)`)
