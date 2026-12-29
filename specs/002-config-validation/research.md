@@ -12,7 +12,9 @@ code of this branch (`NTConfig`, `NTConfigWarning`, `NTConfigWarningHandler`, `W
 `UnknownKeyDetector`, `SerdeErrorFormatter`, the migration manager) and the night-config fork 3.12.0 JAR
 (`SerdeContext`, `ObjectDeserializer`, `StandardDeserializers$RiskyNumberDeserializer`,
 `ObjectSerializerBuilder`, `SerdeAssert`, `SerdeAssertException`). For the reconciliation: night-config
-spec 004 on branch `spec/004-serde-constraints` at 3a7c54b1, then its reviewed evaluator at dfca1ec4
+spec 004 on branch `spec/004-serde-constraints` at 3a7c54b1, then its reviewed evaluator at dfca1ec4, then
+12498e49 (nested entries, open types, partial evaluations; a further revision for the review of
+NeoTamia/night-config#57 is announced)
 (`contracts/constraints-api.md` sections 1 to 10, rules E1 to E11, `contracts/constraint-annotations.md`, `contracts/pattern-subset.md`, `data-model.md` with 5b, its
 research R8b and R19), before its final review: small adjustments remain possible.
 
@@ -108,14 +110,23 @@ Outcome of the first assumptions:
 | A7 | a fork release after 3.12.0 | not stated; 004 starts after night-config spec 003 is merged (key description), so the release holds both | phase 4 setup task |
 | A8 | a constraint on an adapted field applies to the Java value | as assumed, and accepted by 004 | checked at run time, not exported, a generation warning (R26); C no longer refuses it |
 
-- **The reviewed evaluator** (dfca1ec4, under a last verify pass): one `AssertionFailure` per failed
+- **The reviewed evaluator** (dfca1ec4, then 12498e49): one `AssertionFailure` per failed
   condition, carrying its `assertion` and its `condition` (the `List<SerdeAssert>` of 3a7c54b1 is gone);
   `SerdeEvaluationException.getPartialEvaluation()` for an evaluation stopped by another error; the real path
   of a nested section that carries only assertions, an empty path only for an instance night-config cannot
   locate (a write `@SerdeDefault` section, an object built by a deserializer of the developer), with a
-  message naming the class; a shared instance checked and reported at each of its paths (E11); a normal
-  conversion that a default provider or an adapter starts during an evaluation collected into it (E1). C
-  reads all of it in `DeclaredConstraints` only (T042, T048).
+  message naming the class; a shared instance checked and reported at each of its paths (E11). Since
+  12498e49: the code of the developer that the engine runs during the evaluated conversion (default value
+  providers, adapters, serializers, skip predicates, the value implied by `SkippedOnSave`) and that starts a
+  conversion through a public entry point has the **assertion** failures of that conversion collected
+  (E1), while its **constraints** behave as outside an evaluation: the nested entry raises
+  `SerdeConstraintException`, which stops the evaluation (E4, E10); an inconsistent declaration found
+  during the conversion (a class reached only through an open type) stops it too, with a
+  `SerdeEvaluationException`, while one reachable from the declared types raises its `SerdeException`
+  before any conversion; a partial evaluation holds, on read, the assertion failures collected so far and
+  no constraint violation (the constraints of a read are walked after the conversion), on write, every
+  constraint violation and the assertion failures collected so far (E10). C reads all of it in
+  `DeclaredConstraints` only (T042, T048).
 - **Outside an evaluation**: `@SerdeAssert` behaves as in 3.12.0, except that the error of a static
   `CUSTOM` check now carries the exception of the check in its cause chain (a fix of two upstream lines of
   `AnnotationProcessor`). C relies on nothing more: the backstop (R4) keeps the message of night-config.
@@ -139,8 +150,14 @@ Outcome of the first assumptions:
     category of its kind (R6); 004 restores a destination before throwing it (R24);
   - a `SerdeAssertException`: one `ntconfig:assertion` anomaly;
   - any other `SerdeException`: one `ntconfig:deserialization` anomaly.
-  The path is the one night-config gives (`getConfigPath()` of spec 003 of night-config, or the path of a
-  violation), else the field chain of the message (`SerdeErrorFormatter`), else `$`. The message is the one
+  The path: the path of a violation when night-config gives one (a `SerdeConstraintException`); else the
+  Java field chain of the exception (the `field \`x\`` segments `SerdeErrorFormatter` reads) **mapped to
+  keys** through the walk plan of the model (`ModelValueWalker`, keys of `ConfigKeys` and the naming
+  strategy of the format), down to the first list, set, array or map on the chain: the message carries no
+  index nor map key, so the path stops at that container (`$.server-list` for a failure in
+  `serverList[2].port`), and the message keeps the Java chain; a chain that cannot be mapped gives `$`.
+  `getConfigPath()` is not used: spec 003 of night-config leaves it empty for every error of the default
+  engine (P1 of its `key-access-api.md`). The message is the one
   of night-config, prefixed with "The deserialization refused a value the validation accepted:". The load
   then fails with `NTConfigValidationException` carrying the report plus those anomalies.
 - **Rationale**: FR-002, FR-004 (never a bare exception), the edge case "a check of night-config that fires
@@ -270,18 +287,31 @@ reports no cascade; neither does NTConfig).
     NTSchema, and their refused values replaced, so a violation found here is either a constraint not exported
     (R26) or a disagreement of the two engines, reported either way;
   - a `SerdeEvaluationException` (the evaluation stopped on another error): its `getPartialEvaluation()`
-    is mapped as above and added to the report in every case; its cause (the conversion error the report did
-    not foresee, a `RuntimeException` of the engine included) gives one `ntconfig:deserialization` anomaly at
-    `getConfigPath()` (else `$`) when the report has no error yet, and is dropped otherwise (the load fails
-    with the errors already found);
-  - an inconsistent declaration raises its `SerdeException` before any conversion; it cannot happen here,
-    since the first use already ran `checkDeclarations` (R15);
+    is mapped as above and added to the report in every case (on read, assertion failures only: the
+    constraint violations of the read are walked after the conversion, so a stopped read loses the
+    violations of the constraints the schema does not carry, R26; the exported ones were checked by
+    NTSchema); its cause is mapped by kind, when the report has no error yet, and dropped otherwise (the
+    load fails with the errors already found):
+    - a `SerdeConstraintException` (a nested entry point called by an adapter or a provider, 004 E4): one
+      anomaly per violation, category of its kind (R6);
+    - a `SerdeException` of an inconsistent declaration met through an open type (004 section 7, E10): one
+      `ntconfig:deserialization` anomaly with the message of night-config (a bug of the model, reported
+      at `$` since it has no path in the file);
+    - any other cause (a conversion error the report did not foresee, a `RuntimeException` of the engine):
+      one `ntconfig:deserialization` anomaly at the mapped path of R4, else `$`;
+  - an inconsistent declaration reachable from the declared types raises its `SerdeException` before any
+    conversion; the first use already ran `checkDeclarations` on them (R15), so it does not happen here;
   - **order**: the anomalies of the evaluation keep the order of `all()` (assertions post-order, then
     constraints pre-order), after the NTSchema anomalies and the checks of R8; a shared instance gives its
     anomalies at each of its paths (004 E11), as NTSchema does for a shared container;
-  - a normal conversion that a default provider or an adapter starts during the evaluation is collected
-    into it (004 E1): its failures are reported with the paths night-config gives them, an empty one
-    anchored at the root as above.
+  - a conversion that the code of the developer starts during the evaluation (004 E1): its assertion
+    failures are collected and reported with the paths night-config gives them, an empty one anchored at
+    the root as above; its constraint violations stop the evaluation (previous bullet).
+  - **models night-config cannot build**: `evaluateRead` builds a new instance of the model class. When the
+    root class is neither a record nor a class with a public no-argument constructor (R14 supports such a
+    model, with the instance of its first load as defaults), the evaluation is skipped (`evaluates` is false
+    for it) and the assertions surface through the backstop, first failure only, as in the interim below;
+    the constraints exported to the schema are still checked by NTSchema. Documented, and tested in T048.
   Several fields, several anomalies; several failed conditions of one field, several anomalies. The
   result of the evaluation is not used: the deserialization of R2 fills the instance as today.
 - **Limits stated by 004**: no component of a record is asserted on read (004 E9), so none is reported (a

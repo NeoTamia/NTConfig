@@ -246,12 +246,15 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `ntconfig:adapter` errors at their paths with the message of the adapter; `AssertedModel` with both fields
   empty fails with `NTConfigValidationException` holding one `ntconfig:assertion` anomaly at the path of
   the first field (interim state, R9; T048 changes it); a test deserializer registered for a type that
-  always throws gives `ntconfig:deserialization`; no test sees a bare `SerdeException` or a plain
+  always throws gives `ntconfig:deserialization` at the mapped key path (a model with a kebab-case
+  strategy gives `$.server-list` for a failure in the field chain `serverList.port` of the second item, the
+  index lost, R4), and `$` for a chain that cannot be mapped; no test sees a bare `SerdeException` or a plain
   `NTConfigException`. **Expected red**: the adapter error is a plain `NTConfigException` of the first
   field.
 - [ ] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
-  `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (path from the field chain of
-  the exception, as `SerdeErrorFormatter`), wrapping `loadFromConfig` in the validated load paths.
+  `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (the Java field chain of the
+  exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), wrapping
+  `loadFromConfig` and `loadFromMergedConfig` in the validated load paths.
   **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T026,
   T027)**: `feat(core): report adapter errors and a refused deserialization at their path`.
 - [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
@@ -424,11 +427,21 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   assertions is at its real path (`$.section.field`) and comes before the failure of the field that holds the
   section (post-order on read), and the assertion failures come before the constraint violations of the
   evaluation; a conversion error that stops the evaluation keeps the assertion failures collected before it
-  (`SerdeEvaluationException.getPartialEvaluation()`); an absent key is not evaluated; a context without evaluator (a test
-  serde context with no key description) falls back to the backstop, first failure only (R3).
+  (`SerdeEvaluationException.getPartialEvaluation()`); a list whose item 1 has a wrong type and whose item 2
+  fails an assertion reports both, at `[1]` and `[2]` (the refused item replaced by a fresh default item,
+  indices kept, R9); an adapter that starts a nested conversion violating a constraint stops the evaluation,
+  the assertion failures collected before it kept and the violation reported by kind; an absent key is
+  filled (R27) and its default fails nothing; a model without a public no-argument constructor (loaded
+  with `load(path, instance)`) skips the evaluation and reports its first assertion through the backstop;
+  a context without evaluator falls back to the backstop, first failure only (R3), through the test seam of
+  `DeclaredConstraints`: a package-private constructor taking the evaluator lookup
+  (`Function<SerdeContext, Optional<SerdeEvaluator>>`, default `SerdeConstraints::evaluator`), which the
+  test gives as `{ Optional.empty() }`, since NTConfig only builds default-engine contexts, which have a
+  key description.
   **Expected red**: one assertion anomaly only (the backstop), and nothing for `AdaptedBounded`.
 - [ ] T049 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`
-  (`evaluateRead` on the tree pruned of the refused values, R9), only when the model `evaluates`. **Done
+  (`evaluateRead` on the filled tree whose refused values are replaced by their defaults, R9), only when the
+  model `evaluates`. **Done
   when**: `./gradlew :modules:core:test --tests 'AssertionReportTest' --tests 'AdapterAndBackstopTest'` and
   `./gradlew test`. **Commit (T048, T049)**: `feat(core): report every failed assertion and constraint of a
   read`.
