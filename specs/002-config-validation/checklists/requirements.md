@@ -46,3 +46,6 @@
   their default value and warned (FR-009, decision of the user), FR-012 scoped to FR-010 and FR-011 with the
   float exception, FR-031 and SC-002 name what the schema leaves out, the override merge and the
   single-precision edge cases. All items still pass.
+- Iteration 5 (2026-12-29, after the verify of the review): FR-009 names the fill source of each call, the
+  version key and the keys NTConfig never writes; edge cases for those and for a read that replaces a null.
+  All items still pass.

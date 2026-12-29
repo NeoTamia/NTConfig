@@ -167,7 +167,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-006**: On a load with migration, validation MUST apply to the migrated content.
 - **FR-007**: The report MUST have a readable text representation, one line per anomaly, suited to a server console.
 - **FR-008**: A value exceeding the capacity of the numeric type of the field MUST be an "out of bounds" error indicating the bounds of the type.
-- **FR-009**: On every load, a key of the model absent from the file MUST take the default value of the model and produce one warning per filled key (path and default value), in normal and in strict mode, before the validation of the other anomalies; a load MUST NOT modify the file.
+- **FR-009**: On every load, a key of the model absent from the file MUST take its default value (the template a load with migration is given, the object a load fills, the defaults of the model otherwise) and produce one warning per filled key (path and value), in normal and in strict mode, before the validation of the other anomalies; a load MUST NOT modify the file. The version key is never filled, and keys NTConfig never writes are left to night-config without a warning.
 
 **Implicit conversions**
 
