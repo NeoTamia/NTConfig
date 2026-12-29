@@ -508,7 +508,7 @@ reports no cascade; neither does NTConfig).
      its anomalies. `Item(@SerdeAssert(NOT_EMPTY) host: String = "")` is a valid model (every file that
      gives `host` loads today, SC-004); only a fill or a replacement that would use the invalid default
      reports it (R27, R9). Steps 1 to 6 throw; step 7 only records.
-  An error at any step throws `NTConfigException` naming the field (its path) and the anomaly or the
+  An error at steps 1 to 6 throws `NTConfigException` naming the field (its path) and the anomaly or the
   violation; a failed check leaves no cache entry, so every use fails the same way.
 - **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
   declarations (FR-032 holds through it).

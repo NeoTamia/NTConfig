@@ -49,3 +49,6 @@
 - Iteration 5 (2026-12-29, after the verify of the review): FR-009 names the fill source of each call, the
   version key and the keys NTConfig never writes; edge cases for those and for a read that replaces a null.
   All items still pass.
+- Iteration 6 (2026-12-29, after the second verify): the version key filled from the template or the
+  declared default version, invalid defaults of fresh instances reported only where used, nullability
+  only where night-config accepts a null, `validate(Path, T)`. All items still pass.
