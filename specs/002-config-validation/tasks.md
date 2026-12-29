@@ -75,8 +75,10 @@ the public report types, the warning change, the messages, the cache of the vali
   `./gradlew build` exits with code 0 on the untouched tree and
   `grep -n "generateSchema" modules/core/src/main/java/re/neotamia/config/NTConfig.java` shows the method of
   B. **Done when**: both are observed.
-- [ ] T002 [P] Create the test models and fixtures. `ValidationTestModels.kt`: `Server(host: String, port:
-  Int)`, `Root(servers: List<Server>, difficulty: Difficulty enum EASY/NORMAL/HARD, port: Int, ratio: Int,
+- [ ] T002 [P] Create the test models and fixtures. `ValidationTestModels.kt` (every property of every
+  model has a valid default, so Kotlin generates a no-argument constructor and the first use of R15
+  passes): `Server(host: String = "localhost", port: Int = 25565)`, `Root(servers: List<Server>,
+  difficulty: Difficulty enum EASY/NORMAL/HARD, port: Int, ratio: Int,
   big: BigInteger, precise: Double, small: Float, day: LocalDate, moment: OffsetDateTime, path: Path,
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
@@ -144,8 +146,11 @@ the public report types, the warning change, the messages, the cache of the vali
 - [ ] T013 Write `modules/core/src/test/kotlin/re/neotamia/config/ReportMessagesTest.kt` (R19, contract
   report "Messages NTConfig rewrites"): a `missing-value` anomaly gets the hint, with path, category,
   severity, expected and found unchanged; a `wrong-type` anomaly expected `boolean` found `"Yes"` gets the
-  YAML 1.2 hint; found `"maybe"` keeps its message; other categories are unchanged. **Expected red**: does
-  not compile.
+  YAML 1.2 hint; found `"maybe"` keeps its message; the typo link (R19): an `unknown-key` `prot` and a
+  `ntconfig:default-filled` `port` in the same section, at an edit distance of at most 2, each get the
+  other named (`did you mean "port"? "port" took its default value 25565`; `"prot" may be a typo of it`),
+  while `zzz` and `port` are not linked and an absent key of another section is not linked; other
+  categories are unchanged. **Expected red**: does not compile.
 - [ ] T014 Create `modules/core/src/main/java/re/neotamia/config/ReportMessages.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'ReportMessagesTest'`.
   **Commit (T013, T014)**: `feat(core): add hints to the messages of the report`.
@@ -222,11 +227,18 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `typo.yml` gives one `unknown-key` (`$.prot`, suggesting `"port"`) and one `ntconfig:default-filled`
   (`$.port`) in the same warning; a list item of `ItemWithoutDefault` without a key gives one `missing-key`
   error at its path; an explicit null is not filled (`explicit-null.yml` still gives `missing-value`);
-  `validate(missing.yml, Root)` holds the same three warnings. **Expected red**: the load fails with
-  "Missing configuration entry" at the first absent key.
+  `validate(missing.yml, Root)` holds the same three warnings; `load(path, instance)` with an instance whose
+  `port` is 1234 fills `port` with 1234 (the instance of this call), and a second call with another
+  instance fills with that one's value (R27 fill source); a file without the version key fails a plain
+  load with one `missing-key` error at the version key, whose message says to use `migrateAndLoad`, and is
+  never stamped with the current version; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
+  with an empty default), absent from the file, gives no warning and its implied value; a present section
+  whose default is null gets its missing child keys from a fresh instance of its class; `validate` on a
+  class without a public no-argument constructor throws `NTConfigException` naming it. **Expected red**:
+  the load fails with "Missing configuration entry" at the first absent key.
 - [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
-  tree; defaults from the rendered default tree of the validation model and from fresh instances of item
-  classes, R27) and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
+  tree; values from the fill source of the call and from fresh instances of section classes; the version
+  key and the keys NTConfig never writes left out, R27) and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
   with the serde context of the format; add `DEFAULT_FILLED` to `NTConfigCategories.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'DefaultFillTest' --tests 'NTConfigCategoriesTest'` and
   `./gradlew test`. **Commit (T022, T023)**: `feat(core)!: fill the absent keys with their default value
@@ -274,7 +286,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (FR-006, US1 scenario 8, R13): a `LegacyV1` file migrated by `migrateAndLoad` to `CurrentV2` gives no
   `unknown-key` for the renamed key; a V1 file with a wrong type in a key the migration keeps fails with
   `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards; a
-  key that neither the V1 file nor the migration provides is filled and warned once; with
+  key that neither the V1 file nor the migration provides is filled from `currentTemplate` and warned once:
+  with a template whose `port` is 1234 (not the class default 25565) the loaded object holds 1234, the
+  warning says 1234, and with `MERGE_MISSING_ONLY` the saved file holds `port: 1234`; with
   `MergeStrategy.OVERRIDE` a V1 file with a wrong type is not refused (not loaded, replaced by the template
   after a backup, no `VALIDATION` warning); a night-config error of the merged load is reported by the
   backstop like the others; a migration that saves a file with an unknown key delivers both a `VALIDATION`
@@ -357,10 +371,14 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `curl -sfI https://repo.neotamia.re/releases/re/neotamia/night-config/core/<version>/core-<version>.pom`
   answers 200. **Commit**: `docs(specs): check the constraint contract against night-config 004`.
 - [ ] T040 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintTestModels.kt`
-  (`Bounded`: `@SerdeMin(1) @SerdeMax(65535) port`, `@SerdeDecimalMin(value = 0.0, exclusive = true)
-  @SerdeDecimalMax(1.0) ratio: Double`, `@SerdeDecimalMin(0.5) count: Int`; `Texts`: `@SerdeLength(min = 1,
-  max = 16) @SerdePattern("^[a-z][a-z0-9_]*$") name`, `@SerdeAllowedValues("survival", "creative") mode`;
-  `Sized`: `@SerdeSize(max = 5) servers: List<String>`, `@SerdeSize(min = 1) names: Map<String, String>`;
+  (every model has a valid default for every property, unless it is one of the refused models below, so
+  step 2 of R15 passes at first use: `Bounded`: `@SerdeMin(1) @SerdeMax(65535) port = 25565`,
+  `@SerdeDecimalMin(value = 0.0, exclusive = true) @SerdeDecimalMax(1.0) ratio: Double = 0.5`,
+  `@SerdeDecimalMin(0.5) count: Int = 1`; `Texts`: `@SerdeLength(min = 1, max = 16)
+  @SerdePattern("^[a-z][a-z0-9_]*$") name = "server"`, `@SerdeAllowedValues("survival", "creative") mode =
+  "survival"`; `Sized`: `@SerdeSize(max = 5) servers: List<String> = listOf("a")`, `@SerdeSize(min = 1)
+  names: Map<String, String> = mapOf("a" to "b")`; `BadItem`: a list of `Item` whose fresh `Item()` has
+  `host = ""` under `@SerdeLength(min = 1)`;
   `Asserted` (every default valid, R15): `@SerdeAssert(NOT_NULL) motd: String? = "hello"`,
   `@SerdeAssert(NOT_EMPTY) tags: List<String> = listOf("a")`, a `CUSTOM` check `even` on an `Int` with
   default `2`, a `CUSTOM` check that throws for a negative value with default `1`,
@@ -412,7 +430,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at its path; `WideNumber` gets `minimum: 1`/`maximum: 65535` on
   the integer member of its `anyOf`, none on the text member, one warning, and `big: "70000"` passes the
   schema and gives `out-of-range` from the evaluation; `ReplacedOnRead` exports neither `minLength` nor the
-  non-nullability, warns twice, and `name: ""` and `motd: null` load with the night-config defaults;
+  non-nullability and marks `motd` nullable (and `name` too, as its read replaces an empty value only, it
+  keeps B's nullability), warns twice, and `name: ""` and `motd: null` load with the night-config defaults
+  and no `missing-value`;
   `EmptySection` exports no `minProperties`, warns, and `inner: {}` loads; `EmptyAllowed` writes
   `"enum": ["a"]`; for each constraint, a value just inside loads and
   a value just outside gives the matching category with the expected of NTSchema; a file with two bounds
@@ -433,7 +453,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   message holds the one of night-config (`Invalid constraint on field`, the class and the field); of
   `UncheckablePattern`, one naming the field and the pattern; of `BadDefault`, one naming `$.port` and the
   bound (step 2 of R15, before B's render); a model whose default fails a read-phase `CUSTOM` assertion
-  (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) names its path (step 6); each throws also when the
+  (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) names its path (step 6); `BadItem` throws one
+  naming `Item` and `$.items[*].host` (step 7, the defaults of a fresh item); each throws also when the
   file does not exist (nothing read nor written); `validate` throws the same. **Expected red**: the
   inconsistent model fails with the bare `SerdeException` or an `InvalidSchemaException`, and `BadDefault`
   fails with the `SerdeConstraintException` of B's render.
@@ -458,8 +479,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   fails an assertion reports both, at `[1]` and `[2]` (the refused item replaced by a fresh default item,
   indices kept, R9); an adapter that starts a nested conversion violating a constraint stops the evaluation,
   the assertion failures collected before it kept and the violation reported by kind; an absent key is
-  filled (R27) and its default fails nothing; a model without a public no-argument constructor (loaded
-  with `load(path, instance)`) skips the evaluation and reports its first assertion through the backstop;
+  filled (R27) and its default fails nothing; a refused value replaced by a template value that the
+  evaluation would refuse adds no anomaly (dropped under the replaced path, R9); a model with neither a
+  declared no-argument constructor nor a record shape (loaded with `load(path, instance)`) skips the
+  evaluation and reports its first assertion through the backstop, while one with a private no-argument
+  constructor is evaluated (night-config's rule);
   a context without evaluator falls back to the backstop, first failure only (R3), through the test seam of
   `DeclaredConstraints`: a package-private constructor taking the evaluator lookup
   (`Function<SerdeContext, Optional<SerdeEvaluator>>`, default `SerdeConstraints::evaluator`), which the

@@ -29,8 +29,9 @@ public class NTConfig {
     /**
      * Validates {@code path} against the current model {@code type}, in the strict mode of the instance,
      * without migrating, deserializing or writing anything, and without notifying the warning handler.
-     * The absent keys are filled in memory as on a load, and reported as {@code ntconfig:default-filled}
-     * warnings (research R27).
+     * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}
+     * fills them, and reported as {@code ntconfig:default-filled} warnings (research R27).
+     * @throws NTConfigException also when {@code type} has no public no-argument constructor
      *
      * @throws NTConfigException when the file does not exist or cannot be parsed, or when the model fails
      *                           its first-use checks (an inconsistent constraint, a default that
@@ -48,10 +49,14 @@ Changed behaviour of the existing load methods (`load` with a `String`, a `Path`
 instance or a class, with or without `Strictness`; `migrateAndLoad`; `loadAndUpdate`), for a model that is
 not a `Saveable` or `SaveableCommented` root:
 
-- **Absent keys** (research R27): a key of the model that the file lacks takes the default value of the
-  model (the default instance of the validation model; for a key inside a list item or a map value, a
-  fresh instance of its class), and gives one `ntconfig:default-filled` warning at its path, in normal and
-  in strict mode. Before C, a plain `load` failed with "Missing configuration entry". A load modifies
+- **Absent keys** (research R27): a key of the model that the file lacks takes the value of the fill
+  source of the call (`migrateAndLoad`, `loadAndUpdate`: the `currentTemplate` passed, as their Javadoc
+  already says; `load(Path, T)`: the instance passed to this call; `load(Path, Class)`,
+  `load(FileConfig, Class)`: the defaults of the class; for a key inside a list item, a map value or a null
+  section, a fresh instance of its class), and gives one `ntconfig:default-filled` warning at its path, in
+  normal and in strict mode. The version key is never filled: on a plain load an absent version is a
+  `missing-key` error. Keys NTConfig never writes (skipped on save) are left to night-config and not
+  reported. Before C, a plain `load` failed with "Missing configuration entry". A load modifies
   neither the file nor a `FileConfig` the caller gives. A key that has no default this way gives a
   `missing-key` error.
 - The read tree (after the migrations of a migrating call, filled with the defaults) is validated before it is deserialized

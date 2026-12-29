@@ -132,7 +132,9 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 ### Edge Cases
 
-- **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path.
+- **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A load with migration takes the values of the template it is given; a load into an existing object keeps the value that object holds. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path. The version key is never filled: a plain load of a file without it is an error that says to load it with migration.
+- **Keys NTConfig never writes** (skipped on save by a condition, or always skipped on save but read): absent from the file, they are not reported and night-config gives them their usual value.
+- **Explicit null on a field whose read replaces or skips a null** (a default value provider for null, a conditional skip): accepted, as today.
 - **Explicit null value** for a field that does not accept it (a primitive, or a reference type that is neither `@Nullable` nor null by default, the rule of spec `001-editor-schema`): "missing value" error in every mode, with a message that tells to remove the key or to accept null.
 - **Arbitrary-precision numbers** (`BigInteger`, `BigDecimal`): a numeric text and a number are both accepted with no anomaly; a text that is not a number is an error.
 - **Constraint on a field converted by an adapter**: checked by night-config on the Java value and reported on load and save; not in the schema (the shape written in the file is unknown), and the schema generation warns the developer.
@@ -200,7 +202,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 - **Validation report**: defined by NTSchema (JSONPath paths, open categories, overridable default severities); enriched here with the `ntconfig:` categories (assertion, adapter, implicit conversions).
 - **Constraint**: rule declared on a field with a serde constraint annotation of night-config, read by NTConfig, checked in the report and exported to the schema.
-- **Strict mode**: global setting, changeable per load, that turns warnings into errors.
+- **Strict mode**: global setting, changeable per load, that turns the warnings of questionable content (unknown keys, implicit conversions) into errors; a key filled with its default value stays a warning.
 - **Warning receiver**: registered on the NTConfig instance; by default, the standard log of the platform.
 
 ## Success Criteria *(mandatory)*

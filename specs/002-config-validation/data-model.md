@@ -88,7 +88,7 @@ Read from `SerdeConstraints.of(field)` of night-config 004 (R3) and from the rea
 |---|---|---|
 | `NumericBounds(minimum, minimumExclusive, maximum, maximumExclusive)` (B, extended, R16) | optional `BigDecimal` and an `exclusive` flag per side; B's type capacity inclusive | `NumberSchema.Builder`: `minimum`/`exclusiveMinimum`, `maximum`/`exclusiveMaximum`; `IntegerSchema.Builder`: the equivalent inclusive integer bounds only |
 | `TextConstraints(minLength, maxLength, pattern, allowedValues)` | optional `int` each (`maxLength` absent for `UNBOUNDED`), optional pattern source, optional list of texts | `String` and `CharSequence` fields: `StringSchema.Builder`, or `enumOf(allowedValues)` instead when present (R16) |
-| `SizeConstraints(min, max)` | optional `int` each (`max` absent for `UNBOUNDED`) | `ArraySchema.Builder` (`minItems`, `maxItems`) for lists, sets, arrays; `MapSchema.Builder` (`minEntries`, `maxEntries`) for maps and sections |
+| `SizeConstraints(min, max)` | optional `int` each (`max` absent for `UNBOUNDED`) | `ArraySchema.Builder` (`minItems`, `maxItems`) for lists, sets, arrays; `MapSchema.Builder` (`minEntries`, `maxEntries`) for `Map` and `UnmodifiableConfig` fields; never a model section (R25, R28) |
 
 Each is narrowed by the contributors in order and applied once: per side, the tighter bound wins, and at
 equal values the exclusive one; a `NOT_EMPTY` assertion gives a minimum of 1 (R25); the pattern and the
@@ -158,15 +158,19 @@ save(path or FileConfig, object) of a model with model.evaluates
    evaluation of night-config never sees such a value (replaced by its default, R9); the backstop adds one anomaly, or
    one per violation of a `SerdeConstraintException`.
 3. **Paths** are NTSchema `Path` values of the current version of the model, list indices included.
-4. **Absent keys** (R27): each gives one `ntconfig:default-filled` warning, in both modes, and takes its
-   default value; a key with no default (an item class without a default instance) gives a `missing-key`
-   error. No later step sees a hole.
+4. **Absent keys** (R27): each gives one `ntconfig:default-filled` warning, in both modes, and takes the
+   value of the fill source of the call (the template of a migrating call, the instance a `load(Path, T)`
+   is given, the class defaults otherwise); a key with no value there takes the default of a fresh
+   instance of its section class; a key with no default at all gives a `missing-key` error; the version
+   key is never filled (`missing-key` error on a plain load); keys NTConfig never writes are left to
+   night-config, unreported.
 5. **Severity by mode** (FR-012, FR-041): normal: `unknown-key`, `decimal-for-integer` and
-   `ntconfig:precision-loss` (double) are warnings; strict: errors. Everything else is an error in both
-   modes.
+   `ntconfig:precision-loss` (double) are warnings; strict: errors. `ntconfig:default-filled` is a warning
+   in both modes (R27). Everything else is an error in both modes.
 6. **Arbitrary-precision numbers** (R20): a numeric text or a number gives no anomaly.
 7. **Explicit null** (R21): `missing-value` error for every field B R8 does not make nullable, and for every
-   field with a read-phase `@SerdeAssert(NOT_NULL)` (R25).
+   field with a read-phase `@SerdeAssert(NOT_NULL)` (R25); no anomaly for a field whose read replaces or
+   skips a null (`@SerdeDefault(IS_NULL)`, a conditional read skip, R28), whatever B R8 says.
 8. **Reserved keys**: the version keys are never unknown. The root `$schema` of a root-key format is never
    unknown when the model does not declare it (the schema of B allows it); a model that declares it owns
    it, and its value is validated as the declared field (B R16).

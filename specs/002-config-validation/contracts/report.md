@@ -48,6 +48,8 @@ A numeric text or a number for `BigInteger`/`BigDecimal` gives no anomaly (forme
 | `wrong-type`, expected `boolean`, found `"yes"`, `"no"`, `"on"`, `"off"` (any case) | `YAML 1.2 reads yes/no/on/off as text; write true or false` |
 | `missing-value` of a `@SerdeAssert(NOT_NULL)` field, `invalid-length` or `invalid-size` of a `@SerdeAssert(NOT_EMPTY)` minimum | `(@SerdeAssert NOT_NULL)` or `(@SerdeAssert NOT_EMPTY)` |
 | `ntconfig:adapter`, `ntconfig:assertion`, `ntconfig:deserialization`, and every anomaly from a night-config violation | the message of night-config or of the adapter |
+| `unknown-key` and `ntconfig:default-filled` in one section, keys at a Levenshtein distance of at most 2 (case ignored) | each names the other: `did you mean "port"? "port" took its default value 25565` / `"prot" may be a typo of it` |
+| an anomaly at a value filled from a template or an instance the caller passed | `(the value was filled from the template)` / `(from the given instance)` |
 
 The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (case) come from NTSchema.
 

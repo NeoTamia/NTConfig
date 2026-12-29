@@ -175,8 +175,9 @@ says something else than B:
 0. **The contributor seam changes signature and scope** (R16, R25, R28): B's seam runs **per numeric field**
    and each contributor takes and returns a `NumericBounds` (B R7, B T015). C needs it **for every field
    occurrence**, and a contributor then takes and returns a package-private `FieldShapeConstraints`
-   bundle: the `NumericBounds`, the `TextConstraints`, the `SizeConstraints`, a nullability override (the
-   `NOT_NULL` of R25, applied after B's rule R8) and the `SchemaWarning`s of the field (R26, R28). B's
+   bundle: the `NumericBounds`, the `TextConstraints`, the `SizeConstraints`, a nullability override
+   (`NOT_NULLABLE` for the `NOT_NULL` of R25, `NULLABLE` for a read that replaces or skips a null, R28;
+   applied after B's rule R8) and the `SchemaWarning`s of the field (R26, R28). B's
    type-capacity contributor fills only the bounds of that bundle. The generator then applies, once per
    occurrence, after the last contributor: the bounds to the integer and number builders (as B), the text
    values to the string builder (or `enumOf` for allowed values), the size values to the array, set and map
@@ -189,8 +190,11 @@ says something else than B:
 2. **A contributor may change the kind of a shape** (R16): allowed values turn B's `string()` of a `String`
    field (B type mapping) into `enumOf(values)`; B's rule "later contributors may only narrow" (B data-model
    "Rules" 6) holds for the accepted values, not for the kind of the builder.
-3. **Nullability** (R25): B R8 makes a reference field with a null default or `@Nullable` nullable; C makes
-   a field with a read-phase `@SerdeAssert(NOT_NULL)` not nullable whatever its default.
+3. **Nullability** (R25, R28): B R8 makes a reference field with a null default or `@Nullable` nullable,
+   and every other field (primitives included) not nullable. C overrides it both ways: a field with a
+   read-phase `@SerdeAssert(NOT_NULL)` is not nullable whatever its default; a field with a read-phase
+   `@SerdeDefault(IS_NULL)` or a conditional read skip is nullable, a primitive included, since night-config
+   accepts an explicit null there.
 4. **`NOT_EMPTY` exported** (R25): a minimum length, item count or entry count of 1, which B never writes.
 5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26, R28): a new reason beside B's five, for adapted
    fields, the text form of `BigInteger`/`BigDecimal`, read-phase defaults and conditional read skips, and

@@ -280,13 +280,17 @@ reports no cascade; neither does NTConfig).
     a conversion error (004 E10), so a refused value must not reach it, and a removed key would stop it on
     a missing entry, losing every assertion failure and every constraint violation after it (FR-005). The
     replacement of a value at a path:
-    - a field of a section: the default of that field (the rendered default tree of R27);
+    - a field of a section: the value of that field in the fill source of the call (R27);
     - an item of a list, a set or an array: the rendered default of a fresh instance of the item class
       when it has one (R27), so the indices of the following items do not shift; otherwise the whole
-      enclosing collection is replaced by the default of its field (its items are then not evaluated);
+      enclosing collection is replaced by the value of its field in the fill source (its items are then
+      not evaluated);
     - a value of a map: the same rule, the enclosing map replaced otherwise;
     - a value below a replaced one: replaced with it;
-    the replaced values are the defaults the first use already checked (R15), so they add no anomaly;
+    the defaults of fresh instances are checked at first use (R15 step 7), and an anomaly of the evaluation
+    at or below a replaced path is **dropped** (that path already holds its error, and a value of a
+    template or an instance the caller passes is not checked by R15), so a replacement never adds an
+    anomaly;
   - `evaluateRead(replaced tree, model type)` of the evaluator of the serde context of the format;
   - each `AssertionFailure` gives one `ntconfig:assertion` anomaly at its path: expected
     `@SerdeAssert(<condition>)` (`@SerdeAssert(NOT_EMPTY)`, `@SerdeAssert(CUSTOM <check name>)`), found the
@@ -328,8 +332,9 @@ reports no cascade; neither does NTConfig).
     failures are collected and reported with the paths night-config gives them, an empty one anchored at
     the root as above; its constraint violations stop the evaluation (previous bullet).
   - **models night-config cannot build**: `evaluateRead` builds a new instance of the model class. When the
-    root class is neither a record nor a class with a public no-argument constructor (R14 supports such a
-    model, with the instance of its first load as defaults), the evaluation is skipped (`evaluates` is false
+    root class is neither a record nor a class with a declared no-argument constructor of any visibility
+    (the rule of night-config, `ConfigToPojoDeserializer`; R14 supports such a model, with the instance of
+    its first load as defaults), the evaluation is skipped (`evaluates` is false
     for it) and the assertions surface through the backstop, first failure only, as in the interim below;
     the constraints exported to the schema are still checked by NTSchema. Documented, and tested in T048.
   Several fields, several anomalies; several failed conditions of one field, several anomalies. The
@@ -411,14 +416,19 @@ reports no cascade; neither does NTConfig).
   therefore not unknown, the paths are those of the current version (FR-006, US1 scenario 8), and the
   keys a migration does not provide are filled and warned once. With an error, the call throws
   `NTConfigValidationException` and **writes nothing** (the file keeps its old content; a backup the
-  migration took stays). The merge of the existing flow (`mergeWithDefaults` for the load,
-  `mergeMissingOnly` before the save) then finds no absent key left in the tree it loads; with
-  `MERGE_MISSING_ONLY` the save writes the filled keys into the file, as today.
+  migration took stays). The fill source of a migrating call is the render of `currentTemplate` (R27), the
+  same `templateConfig` the existing merge uses (`mergeWithDefaults` for the load, `mergeMissingOnly`
+  before the save), so the values of the template are the ones filled, warned and saved: the merge then
+  finds no absent key left, and with `MERGE_MISSING_ONLY` the save writes the values of `currentTemplate`
+  for the filled keys, as today. The version key is not filled (R27): the migration manager has read it
+  before.
 - **`MergeStrategy.OVERRIDE`**: the existing flow loads the template and ignores the content of the file
   (`mergedForLoad = templateConfig`), then saves the template over it after a backup. C neither validates
   nor fills that content (a file that is not loaded is not refused) and delivers no `VALIDATION` warning
-  for it; the template is valid by the first-use checks (R15). The migration chain still runs (its hooks
-  and backup unchanged).
+  for it. The template is not a file and is not validated as one (the first-use checks of R15 concern the
+  default instance of the validation model, not `currentTemplate`); from phase 4, the save of the template
+  goes through the write check of R23, so an invalid template object is refused before anything is
+  written. The migration chain still runs (its hooks and backup unchanged).
 - **Backstop on both paths**: `migrateAndLoad` deserializes through `loadFromMergedConfig`, the other loads
   through `loadFromConfig`; the backstop of R4 wraps both.
 - **Rationale**: no data loss (constitution II): a migrated file that does not validate is not rewritten.
@@ -434,10 +444,12 @@ reports no cascade; neither does NTConfig).
 - **Key and the state of B**: the plan of B (Performance Goals) states that the generation reads the state
   of the `NTConfig` instance (the naming strategy of the format, the type adapters, the reference style) as
   well as (model, defaults, format), and that a cache of C keys on that state or is dropped when it
-  changes: C drops it. The defaults are not in the key: they come from the public no-argument constructor,
-  or, for a class without one, from the instance of the first load (`load(Path, T)`); they change only the
-  `default` metadata, the written form of an adapter (B R10) and the first-use check of the defaults (R15),
-  and the same class keeps the same rules for every later load. A schema reference does not change the
+  changes: C drops it. The default instance of the validation model is not in the key: it comes from the
+  public no-argument constructor, or, for a class without one, from the instance of the first load
+  (`load(Path, T)`). It gives only the `default` metadata of the schema, the written form of an adapter (B
+  R10) and the first-use checks (R15); the same class keeps the same rules for every later load. It is
+  **never** the source of a fill or of a replacement: those come from the fill source of each call (R27)
+  and from fresh instances, so a later `load(path, otherInstance)` fills from `otherInstance`. A schema reference does not change the
   schema (B R16: the root `$schema` is allowed whether a reference is set or not), so `setSchemaReference`
   does not clear the cache.
 - **Budget**: SC-005 is measured on a warm cache (the spec says so since speckit-clarify): the first load of
@@ -464,10 +476,11 @@ reports no cascade; neither does NTConfig).
      naming the class and the field (the message of night-config) instead of checking those rules again;
   2. **phase 4**: `evaluateWrite(default instance)`: every constraint violation and every write-phase
      assertion failure of the defaults, mapped as in R9: a non-empty evaluation throws `NTConfigException`
-     whose message lists them with their paths (`$.port`) (US3 scenario 5). Limit stated by 004: this
-     verdict matches a real write only if the skip predicates and the default providers of the model are
-     deterministic; a model whose defaults depend on time or randomness is checked on the values of this
-     one evaluation;
+     whose message lists them with their paths (`$.port`) (US3 scenario 5). `evaluateWrite` runs the real
+     write of the engine (004), so its verdict is the one of a write; the limit is C's own: this evaluation
+     and the render of step 3 are two conversions, so a model whose skip predicates or default providers
+     are not deterministic (time, randomness) is checked on the values of this evaluation, which the render
+     may not reproduce;
   3. B's generation, which renders the default instance: a `SerdeException` of that render (before phase 4,
      or a disagreement) is mapped the same way (R4 for its path) into the `NTConfigException`, never
      thrown bare;
@@ -477,7 +490,14 @@ reports no cascade; neither does NTConfig).
      interval outside the type), so it is an internal error naming the field;
   5. the rendered default tree is validated against the schema with the strict options (every phase);
   6. **phase 4**: `evaluateRead(rendered default tree, model type)`: the read-phase assertion failures of
-     the defaults (so that replacing a refused value by its default, R9, adds no anomaly).
+     the defaults;
+  7. the **defaults of the classes a fill or a replacement builds** (R27, R9): for every class reachable
+     from the model as an item of a list, a set or an array, a value of a map, or a section whose default
+     is `null` or skipped, and which has a public no-argument constructor, its fresh instance goes through
+     steps 2, 5 and 6, validated against the shape of its occurrence (found with B's `SchemaShapes`); an
+     error names the class and the path pattern of the occurrence (`$.servers[*].host`). `Server()` with
+     `host = ""` under `@SerdeLength(min = 1)` is refused here, not reported at a path of a file that never
+     held it.
   An error at any step throws `NTConfigException` naming the field (its path) and the anomaly or the
   violation; a failed check leaves no cache entry, so every use fails the same way.
 - **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
@@ -560,7 +580,16 @@ reports no cascade; neither does NTConfig).
   - `wrong-type` with expected `boolean` and found `"yes"`, `"no"`, `"on"`, `"off"` (any case): "... YAML 1.2
     reads yes/no/on/off as text; write true or false" (edge case).
   - an anomaly of an exported assertion (R25): "(@SerdeAssert NOT_NULL)" or "(@SerdeAssert NOT_EMPTY)"
-    appended.
+    appended;
+  - **the typo link** (R27): an `unknown-key` anomaly and a `ntconfig:default-filled` anomaly whose paths
+    have the same parent (the same section) and whose last keys are at a Levenshtein distance of at most 2,
+    compared ignoring case, are linked: the unknown key gets `did you mean "port"? "port" took its default
+    value 25565`, the filled key gets `"prot" may be a typo of it`. When several filled keys qualify, the
+    closest wins, then the first in the order of the model. The rule is NTConfig's own, computed on the
+    paths of the two anomalies (never on the text of an NTSchema message), and kept simple on purpose: a
+    pair it misses still has both anomalies, each with its own message;
+  - an anomaly at a path whose value was filled from a template or an instance the caller passed (R27):
+    "(the value was filled from the template)" or "(from the given instance)" appended.
 - **Rationale**: SC-003 (an administrator fixes the file from the console alone); messages are not
   contractual in NTSchema, the categories are.
 
@@ -575,7 +604,8 @@ reports no cascade; neither does NTConfig).
 ## R21. Explicit null
 
 - **Decision**: the schema of B marks nullable exactly the fields of B R8, minus those with a read-phase
-  `@SerdeAssert(NOT_NULL)` from phase 4 (R25); NTSchema reports
+  `@SerdeAssert(NOT_NULL)` from phase 4 (R25), plus those whose read replaces or skips a null (a read-phase
+  `@SerdeDefault(IS_NULL)`, a conditional read skip, R28); NTSchema reports
   `missing-value` for an explicit null elsewhere; the report is an error in every mode (no severity option
   for it), with the message of R19. SC-004 is tested on the corpus of the existing test fixtures
   (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails.
@@ -692,45 +722,79 @@ reports no cascade; neither does NTConfig).
 - **Today**: a plain `load` deserializes the file as it is (`deserializeFields`, no merge), so a key of the
   model that the file lacks fails with "Missing configuration entry" of night-config, at the first one,
   unless a `@SerdeDefault(IS_MISSING)` applies; `docs/configuration.md` documents it (the version key
-  paragraph). Only `migrateAndLoad` and `loadAndUpdate` merge with the template (`mergeWithDefaults`). The
-  schema of B has no `required`, so the editor accepts such a file.
+  paragraph). Only `migrateAndLoad` and `loadAndUpdate` merge with the template the caller passes
+  (`mergeWithDefaults(templateConfig, fileConfig)`, their Javadoc: "merges missing values from the provided
+  template"). The schema of B has no `required`, so the editor accepts such a file.
 - **Decision** (user, 2026-12-29): on every load path (every `load` overload, `migrateAndLoad`,
   `loadAndUpdate`) and in `validate`, after the migrations and before the validation, a package-private
-  `DefaultFiller` fills, **in a copy** of the read tree, every key of the model that the file lacks:
+  `DefaultFiller` fills, **in a copy** of the read tree, every key of the model that the file lacks, from
+  the **fill source of the call**.
+- **Fill source of a call** (the rendered tree the absent keys are taken from, rendered with the conversion
+  of the format, as the save renders):
+  | Call | Fill source |
+  |---|---|
+  | `migrateAndLoad`, `loadAndUpdate` | the render of `currentTemplate` the caller passes: the `templateConfig` the existing flow already renders for `mergeWithDefaults`, so the values the caller passed are the ones filled, warned and, with `MERGE_MISSING_ONLY`, saved |
+  | `load(Path, T instance)` and its `String` and `Strictness` overloads | the render of the instance given to **this** call (an absent key keeps the value the instance holds, its default for a fresh instance), never the instance of an earlier call |
+  | `load(Path, Class)`, `load(FileConfig, Class)` | the render of the instance these overloads already create (`clazz.getDeclaredConstructor().newInstance()`), that is the defaults of the class |
+  | `validate(Path, Class)` | the render of the default instance of the validation model (public no-argument constructor); a class without one throws `NTConfigException` naming the class (`validate` has no instance to take defaults from; load it with `load(Path, T)` instead) |
+  The render of the fill source is made once per call (it is the render the save of B already makes; for
+  `migrateAndLoad` it is reused). The default instance of the validation model (R14) still gives the
+  `default` metadata of the schema and the first-use checks (R15), not the values of a fill.
+- **Rules of the fill**:
   - "absent" means the key is not in its section (`contains`), never an explicit null (an explicit null
-    stays the `missing-value` of R21);
-  - the default value of a field reachable from the root through sections is the one of the rendered
-    default tree of the validation model (R14: the default instance of the public no-argument constructor,
-    or the instance of the first load); a whole absent section is one filled key, not one per child;
-  - inside an item of a list, a set or an array, or a value of a map, that is a section: the rendered
-    default of a fresh instance of its class (public no-argument constructor, as B R4); a key with no
-    default this way (an item class without such a constructor, a record) is not filled: one NTSchema
-    `missing-key` anomaly, ERROR, at its path (the item cannot be built);
+    stays the `missing-value` of R21, or is accepted where R28 makes the field nullable);
+  - a field reachable from the root through sections takes the value of the fill source at its path; a
+    whole absent section is one filled key, not one per child;
+  - a key the fill source has no value for, inside a present section or item (an item of a list, a set or
+    an array, a value of a map, or a section whose default in the fill source is `null` or skipped on
+    write): the rendered default of a fresh instance of the class of that section, as B R4 does (a public
+    no-argument constructor: NTConfig never opens another one); a key with no default this way (a class
+    without such a constructor, a record) is not filled: one NTSchema `missing-key` anomaly, ERROR, at its
+    path (the section cannot be built);
+  - a field that the render omits by design is **left to night-config and not reported**: a key skipped on
+    save by a condition, which night-config reads back as its implied value (`SkippedOnSave`,
+    `docs/configuration.md`), and a field skipped on write `ALWAYS` but read: NTConfig never writes them,
+    so their absence is the normal state of a file NTConfig saved, and a warning on every load would be
+    noise;
   - a field with a read-phase `@SerdeDefault(IS_MISSING)` is not filled by NTConfig (the provider of
     night-config applies, as today), but is reported like a filled key;
-  - the version key is filled like any key (a plain load of a file without version gets the current
-    version), and reported;
+  - **the version key is never filled** (decision of the parent, 2026-12-29): filling it on a plain load and
+    saving would stamp the current version on an unversioned old file, and a later `migrateAndLoad` would
+    skip its migrations. An absent version keeps today's handling: in a migrating call the migration
+    manager reads the version before the fill (its legacy lookup unchanged); in a plain load an absent
+    version key is one NTSchema `missing-key` anomaly, ERROR, at its path, with the message "the file has no
+    version key; load it with migrateAndLoad to run its migrations" instead of the bare "Missing
+    configuration entry";
   - each filled key gives one `ntconfig:default-filled` anomaly (R6): path of the key, expected
     `key "<name>"`, found `<absent>`, message `Key "port" is missing; the default value 25565 is used.`
-    (the value through `Anomaly.render`; a section: `the default section is used`). It is a **warning in
-    strict mode too**: the file is valid (the schema of B has no `required`), and the strict mode refuses
-    questionable content, not absent content. "One warning per filled key" is one anomaly per filled key in
-    the `VALIDATION` warning of the load (R11: one receiver call per load, FR-020), which the default
-    handler logs as one record per anomaly;
-  - **unknown keys** are independent: a typo (`prot` for `port`) gives an `unknown-key` warning with its
-    suggestion and a `ntconfig:default-filled` warning for `port`, in the same `VALIDATION` warning; the
-    next save removes `prot` after a backup (existing policy) and writes `port`;
+    (the value of the fill source through `Anomaly.render`; a section: `the default section is used`). It
+    is a **warning in strict mode too**: the file is valid (the schema of B has no `required`), and the
+    strict mode refuses questionable content, not absent content. "One warning per filled key" is one
+    anomaly per filled key in the `VALIDATION` warning of the load (R11: one receiver call per load,
+    FR-020), which the default handler logs as one record per anomaly;
+  - a filled value goes through the same validation as the file; a value from a template or an instance
+    the caller passes (not checked by R15) that the validation refuses is reported at its path with the
+    hint "(the value was filled from the template)" or "(from the given instance)" (R19);
+  - **unknown keys** are independent, but a typo is linked (R19): a typo (`prot` for `port`) gives an
+    `unknown-key` warning and a `ntconfig:default-filled` warning for `port`, in the same `VALIDATION`
+    warning, each message naming the other; the next save removes `prot` after a backup (existing policy)
+    and writes `port`;
   - the file is **not modified** by a load, nor the `FileConfig` a caller gives (`load(FileConfig, Class)`):
     the copy is validated and deserialized, with the serde context of the format attached; `migrateAndLoad`
-    with `MERGE_MISSING_ONLY` writes the filled keys on its save, as today.
+    with `MERGE_MISSING_ONLY` writes the filled keys on its save, as today, with the values of
+    `currentTemplate`.
   Every later step sees the filled tree: the NTSchema validation, the checks of R8, the evaluation of R9,
-  the deserialization and its backstop (R4). None of them sees a hole.
+  the deserialization and its backstop (R4). None of them sees a hole, but the keys left to night-config
+  above, which night-config fills itself, and the absent version key of a plain load, which is an error.
 - **Rationale**: the decision of the user; the schema of B accepts a file without a key, the runtime must
-  too (constitution I), and a hole that is filled silently would break constitution II.
+  too (constitution I), and a hole that is filled silently would break constitution II. Filling from the
+  template of a migrating call keeps the documented behaviour of `migrateAndLoad`.
 - **Alternatives considered**: NTSchema `missing-key` errors for every absent key (refuses files the
   schema and the editor accept); filling silently (constitution II); writing the filled keys into the file
   on load (a load never writes, constitution II and the existing policy); one `NTConfigWarning` per filled
-  key (several receiver calls for one load, against FR-020 and US2 scenario 1).
+  key (several receiver calls for one load, against FR-020 and US2 scenario 1); filling every call from the
+  cached default instance (ignores the template of `migrateAndLoad`, and, for a class without a no-argument
+  constructor, fills one load with the values of another instance).
 
 ## R28. Where the schema would be stricter than night-config, or blind: not exported, warned
 
@@ -749,7 +813,11 @@ reports no cascade; neither does NTConfig).
     `@SerdeSkip`): night-config replaces or ignores the value of the file before it checks it, so a rule
     on that value would be stricter than the load: none of the constraints and read-phase assertions of the
     field are exported (`@SerdeDefault(IS_NULL)` with `NOT_NULL`, `@SerdeDefault(IS_EMPTY)` with
-    `NOT_EMPTY` or `@SerdeLength(min = 1)`, `@SerdeSkipDeserializingIf(IS_EMPTY)` with a size);
+    `NOT_EMPTY` or `@SerdeLength(min = 1)`, `@SerdeSkipDeserializingIf(IS_EMPTY)` with a size), **and the
+    field is nullable** in the schema whatever B R8 says (a primitive or a non-null default included): an
+    explicit null is turned into the value of the provider (`IS_NULL`) or skipped by night-config, so the
+    file loads today, and a `missing-value` error (R21) would break SC-004. This is the nullability
+    override of the seam (plan "Changes to spec B", item 0 and item 3);
   - **`NOT_EMPTY` on a model section** (R25).
 - **Rationale**: SC-004 (a file the load accepts must not be refused by the schema of the editor, and the
   report must not refuse what night-config accepts) and SC-002, whose exceptions are exactly these cases.
