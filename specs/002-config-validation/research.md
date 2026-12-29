@@ -130,8 +130,9 @@ Outcome of the first assumptions:
   during the conversion (a class reached only through an open type) stops it too, with a
   `SerdeEvaluationException`, while one reachable from the declared types raises its `SerdeException`
   before any conversion; a partial evaluation holds, on read, the assertion failures collected so far and
-  no constraint violation (the constraints of a read are walked after the conversion), on write, every
-  constraint violation and the assertion failures collected so far (E10). Since cd706e84 (no API change):
+  no constraint violation (the constraints of a read are walked after the conversion), on write, only the
+  failures found before the error (with the default engine, those of the fields converted before it, since
+  004 checks a write field by field at the field hook, 9e221eab) (E10). Since cd706e84 (no API change):
   - a **normal write** checks the constraints of a field at the field hook of the default engine, on the
     value actually written (after the skip decision and the default), field by field, the constraints of a
     field before its assertions; at the first failed assertion it raises the violations found before it,
@@ -679,8 +680,13 @@ reports no cascade; neither does NTConfig).
   `NTConfigValidationException(file, report, SAVE)`, one anomaly per `FieldViolation` (R6, R9), **before** the
   existing save steps (render, unknown keys, backup, write), so nothing is written and no backup is taken.
   A `SerdeConstraintException` or `SerdeAssertException` of the rendering itself (a disagreement) is mapped
-  the same way (R4), and a `SerdeEvaluationException` of the write evaluation as in R9 (its partial
-  evaluation, then its cause). The report of a save keeps the order of the write: constraints pre-order,
+  the same way (R4). A `SerdeEvaluationException` of the write evaluation (the write stopped on another
+  error) makes the save fail too, with nothing written: its partial evaluation (the failures of the fields
+  converted before the error) is mapped as in R9, and its cause **always** gives one anomaly, mapped by
+  kind as in R9 (on load the cause is dropped when the report already has an error; on save it is the
+  reason the remaining fields were not checked, so it is kept), and the message of the exception says
+  that the fields after it were not checked. FR-034 is then met up to that error, which the write itself
+  could not pass either. The report of a save keeps the order of the write: constraints pre-order,
   then assertions pre-order; an object shared by several fields of the saved object is reported at each of
   its paths (004 E11), so the report may hold more entries than distinct objects. An empty path (an object
   night-config cannot locate) is anchored at the root, as in R9, which covers a section given by a write

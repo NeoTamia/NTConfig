@@ -543,7 +543,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   anomaly at each of the two paths (004 E11), constraints before assertions in the report; an object with a
   failed write assertion on one field and two violated constraints on later fields gives all three (the
   normal write of night-config would raise only part of them, 004 cd706e84, R23); a save into a loaded
-  `FileConfig` that is refused leaves its entries unchanged; a valid object
+  `FileConfig` that is refused leaves its entries unchanged; an object whose write stops on a conversion
+  error of a later field (an adapter that throws), after a violated constraint on an earlier field, gives
+  the earlier `out-of-range` and one `ntconfig:adapter` or `ntconfig:deserialization` for the stopping error,
+  nothing written; a valid object
   saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
 - [ ] T051 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a
