@@ -13,8 +13,9 @@ code of this branch (`NTConfig`, `NTConfigWarning`, `NTConfigWarningHandler`, `W
 (`SerdeContext`, `ObjectDeserializer`, `StandardDeserializers$RiskyNumberDeserializer`,
 `ObjectSerializerBuilder`, `SerdeAssert`, `SerdeAssertException`). For the reconciliation: night-config
 spec 004 on branch `spec/004-serde-constraints` at 3a7c54b1, then its reviewed evaluator at dfca1ec4, then
-12498e49 (nested entries, open types, partial evaluations; a further revision for the review of
-NeoTamia/night-config#57 is announced)
+12498e49 (nested entries, open types, partial evaluations), then cd706e84 (the review of
+NeoTamia/night-config#57: writes checked at the field hook, restore on write, located write defaults; no
+change of the public API)
 (`contracts/constraints-api.md` sections 1 to 10, rules E1 to E11, `contracts/constraint-annotations.md`, `contracts/pattern-subset.md`, `data-model.md` with 5b, its
 research R8b and R19), before its final review: small adjustments remain possible.
 
@@ -114,8 +115,9 @@ Outcome of the first assumptions:
   condition, carrying its `assertion` and its `condition` (the `List<SerdeAssert>` of 3a7c54b1 is gone);
   `SerdeEvaluationException.getPartialEvaluation()` for an evaluation stopped by another error; the real path
   of a nested section that carries only assertions, an empty path only for an instance night-config cannot
-  locate (a write `@SerdeDefault` section, an object built by a deserializer of the developer), with a
-  message naming the class; a shared instance checked and reported at each of its paths (E11). Since
+  locate (an object built by a deserializer of the developer, and, with the default engine, every assertion
+  failure of a read that stopped early: the walk that locates them needs the result), with a message naming
+  the class; since cd706e84 a section given by a write `@SerdeDefault` provider is located; a shared instance checked and reported at each of its paths (E11). Since
   12498e49: the code of the developer that the engine runs during the evaluated conversion (default value
   providers, adapters, serializers, skip predicates, the value implied by `SkippedOnSave`) and that starts a
   conversion through a public entry point has the **assertion** failures of that conversion collected
@@ -125,8 +127,22 @@ Outcome of the first assumptions:
   `SerdeEvaluationException`, while one reachable from the declared types raises its `SerdeException`
   before any conversion; a partial evaluation holds, on read, the assertion failures collected so far and
   no constraint violation (the constraints of a read are walked after the conversion), on write, every
-  constraint violation and the assertion failures collected so far (E10). C reads all of it in
-  `DeclaredConstraints` only (T042, T048).
+  constraint violation and the assertion failures collected so far (E10). Since cd706e84 (no API change):
+  - a **normal write** checks the constraints of a field at the field hook of the default engine, on the
+    value actually written (after the skip decision and the default), field by field, the constraints of a
+    field before its assertions; at the first failed assertion it raises the violations found before it,
+    if any, else the assertion error; with no failed assertion it raises every violation at the end. A
+    normal write therefore reports **part** of the violations when an assertion fails: the complete list
+    comes only from `evaluateWrite` (R23);
+  - a write into an existing configuration (`serializeFields`) is restored on a constraint error with the
+    default engine (a shallow snapshot of entries and comments; not for the conditional keys of Jackson's
+    `@JsonInclude`);
+  - `ConstraintValidator.validate` and `evaluateWrite` agree with a real write only if the skip predicates
+    and the default providers of the model are deterministic (R15);
+  - on read, the presence of a key follows the name actually in the file (alternate names), and the paths
+    keep the written keys; the restore of a reload covers `@JsonMerge` nested objects and containers;
+  - the error of a write default provider carries its cause.
+  C reads all of it in `DeclaredConstraints` only (T042, T048).
 - **Outside an evaluation**: `@SerdeAssert` behaves as in 3.12.0, except that the error of a static
   `CUSTOM` check now carries the exception of the check in its cause chain (a fix of two upstream lines of
   `AnnotationProcessor`). C relies on nothing more: the backstop (R4) keeps the message of night-config.
@@ -287,7 +303,9 @@ reports no cascade; neither does NTConfig).
     NTSchema, and their refused values replaced, so a violation found here is either a constraint not exported
     (R26) or a disagreement of the two engines, reported either way;
   - a `SerdeEvaluationException` (the evaluation stopped on another error): its `getPartialEvaluation()`
-    is mapped as above and added to the report in every case (on read, assertion failures only: the
+    is mapped as above and added to the report in every case (with the default engine its assertion
+    failures have empty paths, so they are anchored at `$` with messages that name the class of each
+    field; on read, assertion failures only: the
     constraint violations of the read are walked after the conversion, so a stopped read loses the
     violations of the constraints the schema does not carry, R26; the exported ones were checked by
     NTSchema); its cause is mapped by kind, when the report has no error yet, and dropped otherwise (the
@@ -443,7 +461,10 @@ reports no cascade; neither does NTConfig).
      naming the class and the field (the message of night-config) instead of checking those rules again;
   2. **phase 4**: `evaluateWrite(default instance)`: every constraint violation and every write-phase
      assertion failure of the defaults, mapped as in R9: a non-empty evaluation throws `NTConfigException`
-     whose message lists them with their paths (`$.port`) (US3 scenario 5);
+     whose message lists them with their paths (`$.port`) (US3 scenario 5). Limit stated by 004: this
+     verdict matches a real write only if the skip predicates and the default providers of the model are
+     deterministic; a model whose defaults depend on time or randomness is checked on the values of this
+     one evaluation;
   3. B's generation, which renders the default instance: a `SerdeException` of that render (before phase 4,
      or a disagreement) is mapped the same way (R4 for its path) into the `NTConfigException`, never
      thrown bare;
@@ -582,8 +603,15 @@ reports no cascade; neither does NTConfig).
   the same way (R4), and a `SerdeEvaluationException` of the write evaluation as in R9 (its partial
   evaluation, then its cause). The report of a save keeps the order of the write: constraints pre-order,
   then assertions pre-order; an object shared by several fields of the saved object is reported at each of
-  its paths (004 E11), so the report may hold more entries than distinct objects. An empty path (a section
-  given by a write `@SerdeDefault` provider) is anchored at the root, as in R9. Without an evaluator (R3), the `SerdeConstraintException` of the rendering is mapped.
+  its paths (004 E11), so the report may hold more entries than distinct objects. An empty path (an object
+  night-config cannot locate) is anchored at the root, as in R9; a section given by a write `@SerdeDefault`
+  provider has its real path since 004 cd706e84. **Completeness**: since 004 cd706e84 a normal write that
+  meets a failed assertion raises only the violations found before it, so the rendering alone can never
+  give the complete list; FR-034 ("every violation") holds through `evaluateWrite`, run first. Without an
+  evaluator (R3), the exception of the rendering is mapped, and the report may then be partial (stated in
+  the Javadoc). The save renders into a fresh in-memory tree (B's `renderModel`) before writing into the
+  file or the caller's `FileConfig`, so a refused save leaves both untouched, whatever the restore rules of
+  night-config.
 - **Rationale**: spec FR-034 (added with the reconciliation): a save of an invalid object must not end with
   the first exception of night-config, and must not write.
 - **Alternatives considered**: letting the save throw the `SerdeConstraintException` (a bare exception,

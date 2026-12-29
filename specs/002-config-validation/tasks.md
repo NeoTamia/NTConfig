@@ -475,7 +475,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `NTConfigValidationException` with two `out-of-range` errors, the existing file keeps its bytes, no backup
   file appears, no warning is delivered; saving an `Asserted` whose `SERIALIZING` `CUSTOM` check fails gives
   one `ntconfig:assertion`; a section object shared by two fields and violating a `@SerdeMax` gives one
-  anomaly at each of the two paths (004 E11), constraints before assertions in the report; a valid object
+  anomaly at each of the two paths (004 E11), constraints before assertions in the report; an object with a
+  failed write assertion on one field and two violated constraints on later fields gives all three (the
+  normal write of night-config would raise only part of them, 004 cd706e84, R23); a save into a loaded
+  `FileConfig` that is refused leaves its entries unchanged; a valid object
   saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
 - [ ] T051 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a

@@ -139,7 +139,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **Constraint on a field converted by an adapter**: checked by night-config on the Java value and reported on load and save; not in the schema (the shape written in the file is unknown), and the schema generation warns the developer.
 - **Assertions on records**: night-config asserts no component of a record on read; none is reported.
 - **Several failed conditions on one field**: each is reported on its own, at the same path.
-- **An assertion failure night-config cannot locate** (a section built by a default provider or by a custom deserializer): reported at the root, with a message naming the field and its class.
+- **An assertion failure night-config cannot locate** (an object built by a custom deserializer, or an assertion of a load whose checks stopped on another error): reported at the root, with a message naming the field and its class.
 - **A check of night-config that fires although the report had no error** (the two checks disagree): reported as an error at the path of the field, with the message of night-config, never as a bare exception.
 - **64-bit integer too large for a double-precision decimal**: "loss of precision" anomaly, warning in normal mode and error in strict mode, like the other implicit conversions.
 - **Number a single-precision field cannot hold exactly** (`16777217` for a `float`): "loss of precision" error in every mode, since the fork refuses the conversion.
