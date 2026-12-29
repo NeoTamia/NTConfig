@@ -426,18 +426,29 @@ reports no cascade; neither does NTConfig).
 
 ## R15. First use of a model (FR-032)
 
-- **Decision**: filling the cache entry of a model checks it before any file is read:
-  - **phase 4**: `checkDeclarations(model class)` of the validator of the serde context: night-config
-    refuses an inconsistent declaration itself (R3), and C reports its refusal as an `NTConfigException`
-    naming the class and the field (the message of night-config) instead of checking those rules again;
-  - building the schema refuses what only C can refuse: a declared pattern of the portable subset that the
-    NTSchema builder refuses (`InvalidSchemaException`, R17), with the field and the pattern; an empty
-    `NumericBounds` intersection cannot happen for a declaration night-config accepted (it refuses an
-    interval outside the type), so it is an internal error naming the field;
-  - the rendered default tree is validated against the schema with the strict options, and, in phase 4,
-    `ConstraintValidator.validate(default instance)` gives the write verdict of the defaults: any error
-    throws `NTConfigException` naming the field (its path) and the anomaly or the violation (US3 scenario 5).
-  A failed check leaves no cache entry, so every use fails the same way.
+- **Decision**: filling the cache entry of a model checks it before any file is read, in this order (the
+  order matters: B's generation renders the default instance, and that render already asserts on write,
+  since `@SerdeAssert` defaults to the phase `BOTH`, and, with 004, checks the constraints of the write, C2;
+  a check placed after the render would never run, and the render would throw the first exception of
+  night-config instead):
+  1. **phase 4**: `checkDeclarations(model class)` of the validator of the serde context: night-config
+     refuses an inconsistent declaration itself (R3), and C reports its refusal as an `NTConfigException`
+     naming the class and the field (the message of night-config) instead of checking those rules again;
+  2. **phase 4**: `evaluateWrite(default instance)`: every constraint violation and every write-phase
+     assertion failure of the defaults, mapped as in R9: a non-empty evaluation throws `NTConfigException`
+     whose message lists them with their paths (`$.port`) (US3 scenario 5);
+  3. B's generation, which renders the default instance: a `SerdeException` of that render (before phase 4,
+     or a disagreement) is mapped the same way (R4 for its path) into the `NTConfigException`, never
+     thrown bare;
+  4. building the schema refuses what only C can refuse: a declared pattern of the portable subset that the
+     NTSchema builder refuses (`InvalidSchemaException`, R17), with the field and the pattern; an empty
+     `NumericBounds` intersection cannot happen for a declaration night-config accepted (it refuses an
+     interval outside the type), so it is an internal error naming the field;
+  5. the rendered default tree is validated against the schema with the strict options (every phase);
+  6. **phase 4**: `evaluateRead(rendered default tree, model type)`: the read-phase assertion failures of
+     the defaults (so that replacing a refused value by its default, R9, adds no anomaly).
+  An error at any step throws `NTConfigException` naming the field (its path) and the anomaly or the
+  violation; a failed check leaves no cache entry, so every use fails the same way.
 - **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
   declarations (FR-032 holds through it).
 

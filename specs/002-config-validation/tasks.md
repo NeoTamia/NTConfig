@@ -81,7 +81,9 @@ the public report types, the warning change, the messages, the cache of the vali
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
-  `@SerdeAssert(NOT_EMPTY)`), `BadDefaultModel` (`names: List<String> = listOf("a", null)`), a
+  `@SerdeAssert(NOT_EMPTY)` and the defaults `"a"` and `"b"`, valid in both phases), `BadDefaultModel`
+  (`names: List<String?> = listOf("a", null)`: the item type is nullable in Kotlin so it compiles, and the
+  schema of B, which reads no Kotlin nullability, refuses the null item), a
   `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `SchemaOwnerModel` (a
   root `String` field with `@SerdeKey("$schema")`, B R16). Fixtures
   under `modules/core/src/test/resources/validation/`: `valid.yml` (every key of `Root`, valid),
@@ -420,15 +422,18 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `./gradlew test` (B's golden files unchanged). **Commit (T044, T045)**: `feat(core): export the declared
   constraints and assertions into the schema`.
 - [ ] T046 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintFirstUseTest.kt`
-  (FR-032, US3 scenarios 4 and 5, R15): the first `load` of `BadDeclarations` throws `NTConfigException`
-  whose message holds the one of night-config (`Invalid constraint on field`, the class and the field) for
-  min above max, names the field and the pattern for the pattern NTSchema refuses, and names `$.port` for
-  the default `0`; it throws also when the file does not exist (nothing read nor written); `validate`
-  throws the same. **Expected red**: the inconsistent model fails with the bare `SerdeException` or an
-  `InvalidSchemaException`, and the bad default loads.
-- [ ] T047 [US3] In `ValidationModels.java`, call `checkDeclarations` and `validate(default instance)` of
-  the validator through `DeclaredConstraints`, wrap the refusals of night-config and of the schema build
-  into `NTConfigException` naming the field, before the file is read. **Done when**:
+  (FR-032, US3 scenarios 4 and 5, R15): the first `load` of `MinAboveMax` throws `NTConfigException` whose
+  message holds the one of night-config (`Invalid constraint on field`, the class and the field); of
+  `UncheckablePattern`, one naming the field and the pattern; of `BadDefault`, one naming `$.port` and the
+  bound (step 2 of R15, before B's render); a model whose default fails a read-phase `CUSTOM` assertion
+  (`@SerdeAssert(value = CUSTOM, phase = DESERIALIZING)`) names its path (step 6); each throws also when the
+  file does not exist (nothing read nor written); `validate` throws the same. **Expected red**: the
+  inconsistent model fails with the bare `SerdeException` or an `InvalidSchemaException`, and `BadDefault`
+  fails with the `SerdeConstraintException` of B's render.
+- [ ] T047 [US3] In `ValidationModels.java`, run the steps of R15 in order through `DeclaredConstraints`
+  (`checkDeclarations`, `evaluateWrite(default instance)` before B's generation, the mapping of a render
+  error, the schema build, the strict validation, `evaluateRead` of the rendered defaults), wrapping every
+  refusal into `NTConfigException` naming the field, before the file is read. **Done when**:
   `./gradlew :modules:core:test --tests 'ConstraintFirstUseTest'`. **Commit (T046, T047)**: `feat(core):
   refuse an inconsistent constraint at the first use of the model`.
 - [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`
