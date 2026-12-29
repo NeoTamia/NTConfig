@@ -33,7 +33,7 @@ The relative links assume the three repositories side by side in the same parent
 1. **Unknown-keys fix**: delivered (#45, then #48 for the deviations from this roadmap).
 2. **D**: delivered (in `dev` of night-config).
 3. **A** and **F** in parallel, starting now: A depends on nothing, F depends only on D, and they do not overlap.
-   **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21, then #22).
+   **G** then **H** follow A in NTSchema, phase by phase; phases 1 and 2 of G are delivered (#19, #21, then #22), and phase 3a (the `regex` format, #28).
 4. **B**, then **C** (C exports its constraints into the schema of B).
 5. **E**, after F, and ideally after B and C.
 
