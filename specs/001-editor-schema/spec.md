@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: split of the roadmap ([docs/roadmap.md](../../docs/roadmap.md), spec B). From the NTConfig configuration model, produce a schema that gives the administrator autocompletion, hover documentation and diagnostics in VS Code (YAML first), and make each file point to the schema of the version of its content.
+**Input**: User description: split of the roadmap ([docs/roadmap.md](../../docs/roadmap.md), spec B). From the NTConfig configuration model, produce a schema that gives the administrator autocompletion, hover documentation and diagnostics in VS Code (YAML first), and make each file point to the schema of the release that last wrote it (refined on 2026-12-28 by a decision of the user, FR-023: the original description said "the version of its content", but a file rewritten without migration holds the keys of the current model while its version field keeps the old number).
 
 ## Dependencies
 
