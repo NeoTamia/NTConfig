@@ -476,6 +476,11 @@ reports no cascade; neither does NTConfig).
   3. **Assertions exported** (R25): `NOT_NULL` changes B's nullability rule R8, `NOT_EMPTY` narrows the
      text and size values.
   4. **A new `SchemaWarning.Reason`**, `CONSTRAINT_NOT_EXPORTED` (R26).
+- **Expected texts**: the `expected` of an anomaly mapped from night-config (R6) is the one NTSchema gives
+  for the same keyword, so an administrator reads one wording: for bounds, every bound of the effective
+  interval joined by ` and ` (NTSchema writes one `out-of-range` anomaly listing the whole interval); for a
+  length or a size, the failing side only (NTSchema writes one anomaly per failing side). A test compares
+  both on the same values (T042).
 - **Rationale**: one declaration, read once, gives the schema and the check (FR-031, SC-002).
 - **Alternatives considered**: writing `exclusiveMinimum` on integer shapes too (valid JSON Schema, but a
   decimal exclusive bound on an integer reads worse in an editor than its integer equivalent);
@@ -594,8 +599,16 @@ reports no cascade; neither does NTConfig).
     field with a null default or a `@Nullable` annotation is nullable unless it carries `NOT_NULL`); an
     explicit null is then the NTSchema `missing-value` of the schema;
   - `NOT_EMPTY`: `minLength: 1` for a text, `minItems: 1` for a list, a set or an array,
-    `minProperties: 1` (`minEntries`) for a map or a section, through `TextConstraints` and
-    `SizeConstraints` (an intersection with the declared length or size: the larger minimum wins);
+    `minProperties: 1` (`minEntries`) for a `Map` or an `UnmodifiableConfig`, through `TextConstraints` and
+    `SizeConstraints` (an intersection with the declared length or size: the larger minimum wins). **Not**
+    for a model section: night-config's emptiness test (`Util.isEmpty`) falls back to an `isEmpty()` method
+    found by reflection and answers "not empty" for a model class without one, so night-config accepts
+    `inner: {}` (filled with defaults, R27) while a `minProperties: 1` would refuse it, against SC-004;
+    a section is an `ObjectSchema` anyway, not a `MapSchema`. Such a `NOT_EMPTY` gives a
+    `CONSTRAINT_NOT_EXPORTED` warning (R28) and stays checked by the evaluation;
+  - `NOT_EMPTY` with allowed values that hold `""` (`@SerdeAllowedValues({"", "a"})`): the enumeration of
+    R16 drops `minLength`, so `""` is removed from the written enumeration (night-config refuses it through
+    `NOT_EMPTY`);
   - `CUSTOM`: not exported; checked at load only, through the evaluation (R9).
   An exported assertion is reported by its schema category (`missing-value`, `invalid-length`,
   `invalid-size`) when NTSchema finds it first; `ReportMessages` adds "(@SerdeAssert NOT_NULL)" or
@@ -669,4 +682,30 @@ reports no cascade; neither does NTConfig).
   schema and the editor accept); filling silently (constitution II); writing the filled keys into the file
   on load (a load never writes, constitution II and the existing policy); one `NTConfigWarning` per filled
   key (several receiver calls for one load, against FR-020 and US2 scenario 1).
+
+## R28. Where the schema would be stricter than night-config, or blind: not exported, warned
+
+- **Decision**: a constraint or a read-phase assertion is **not exported** when the schema cannot give the
+  verdict of night-config; the generation then adds a `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at the
+  path of the field (B R11), with a message naming the reason, and the evaluation of R9 keeps checking it
+  at load (the report stays complete; only the editor misses it). The cases:
+  - **adapted fields** (R26): the written form is unknown;
+  - **`BigInteger` and `BigDecimal`**: B writes `anyOf(integer() | number(), string().pattern(...))` (B
+    type mapping), and no keyword bounds a numeric text. The bounds go on the numeric member only; the text
+    member stays unbounded, with the warning "the text form is not bounded". A file holding `"70000"` for a
+    `@SerdeMax(65535) BigInteger` passes the schema and is refused by the evaluation (`out-of-range`, the
+    Java value);
+  - **a read-phase `@SerdeDefault`** (`IS_NULL`, `IS_EMPTY`, or any condition other than a missing key,
+    which R27 fills) **or a conditional read skip** (`@SerdeSkipDeserializingIf`, a conditional
+    `@SerdeSkip`): night-config replaces or ignores the value of the file before it checks it, so a rule
+    on that value would be stricter than the load: none of the constraints and read-phase assertions of the
+    field are exported (`@SerdeDefault(IS_NULL)` with `NOT_NULL`, `@SerdeDefault(IS_EMPTY)` with
+    `NOT_EMPTY` or `@SerdeLength(min = 1)`, `@SerdeSkipDeserializingIf(IS_EMPTY)` with a size);
+  - **`NOT_EMPTY` on a model section** (R25).
+- **Rationale**: SC-004 (a file the load accepts must not be refused by the schema of the editor, and the
+  report must not refuse what night-config accepts) and SC-002, whose exceptions are exactly these cases.
+- **Alternatives considered** for arbitrary-precision numbers: dropping the text member (refuses the files
+  NTConfig writes itself, R20); encoding the bounds in the pattern (unreadable, only for small ranges).
+  For defaults and skips: exporting the constraint anyway (the editor would underline a value the load
+  accepts); exporting a weakened constraint (no keyword expresses "or empty, which becomes the default").
 

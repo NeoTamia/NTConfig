@@ -99,13 +99,13 @@ field (R15). A field with a type adapter gets none of them (R26).
 
 | Source | Category | `expected` | `found` |
 |---|---|---|---|
-| `ConstraintViolation` with `Minimum` / `Maximum` | `out-of-range` | `>= v`, `> v`, `<= v`, `< v` | `Anomaly.render` of the read value at the path, else of the Java value |
-| with `Length` | `invalid-length` | `length >= min`, `length <= max`, both joined by ` and ` | idem |
-| with `Size` | `invalid-size` | `size >= min`, `size <= max` | idem |
+| `ConstraintViolation` with `Minimum` / `Maximum` | `out-of-range` | as NTSchema writes `out-of-range`: **every bound** of the effective interval of the field (declared, intersected with the type capacity, R16), joined by ` and ` (`>= 1 and <= 65535`, `> 0 and <= 1`); one anomaly per violation | `Anomaly.render` of the read value at the path, else of the Java value |
+| with `Length` | `invalid-length` | as NTSchema writes `invalid-length`: **the failing side only**, one anomaly per failing side (`length >= 1`, `length <= 16`) | idem |
+| with `Size` | `invalid-size` | as NTSchema writes `invalid-size`, the failing side only (`size >= 1`, `size <= 5`) | idem |
 | with `Pattern` | `pattern-mismatch` | `match for <source>` | idem |
 | with `AllowedValues` | `not-in-enum` | `one of: "a", "b"` | idem |
 | `AssertionFailure` (one per failed condition) | `ntconfig:assertion` | `@SerdeAssert(<condition>)`, `@SerdeAssert(CUSTOM <check name>)` for a custom check | idem, `null` for `NOT_NULL` |
-| another `SerdeException` (backstop), or the cause of a `SerdeEvaluationException` when the report has no error yet | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
+| another `SerdeException` (backstop), or the cause of a `SerdeEvaluationException` when the report has no error yet (a `SerdeConstraintException` cause: the rows above, per violation) | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
 | `SerdeEvaluationException.getPartialEvaluation()` | each failure as the rows above | as above | as above |
 
 The path is the `List<Object>` of night-config (keys and indices) as a `JsonPath` (`Path.of(segments)`);
@@ -170,8 +170,11 @@ save(path or FileConfig, object) of a model with model.evaluates
    unknown when the model does not declare it (the schema of B allows it); a model that declares it owns
    it, and its value is validated as the declared field (B R16).
 9. **Same rule as the editor** (SC-002): every constraint of the report is a keyword of the written schema,
-   from the same `DeclaredConstraints` value, but the constraints of an adapted field (R26); the NTConfig
-   checks of R8 and the evaluation of R9 cover only what the schema does not express (`CUSTOM` assertions,
-   adapted fields) or a disagreement of the two engines.
+   from the same `DeclaredConstraints` value, but where the schema would be stricter or blind (R26, R28):
+   an adapted field, the text form of a `BigInteger`/`BigDecimal`, a field with a read-phase `@SerdeDefault`
+   or a conditional read skip, `NOT_EMPTY` on a model section; each such case gives a
+   `CONSTRAINT_NOT_EXPORTED` warning of the generation. The NTConfig checks of R8 and the evaluation of R9
+   cover what the schema does not express (`CUSTOM` assertions and those cases) or a disagreement of the
+   two engines.
 10. **Same category whichever side** (R6): a constraint violation found by NTSchema, the evaluation, the
    backstop or the save has the NTSchema category of its kind.

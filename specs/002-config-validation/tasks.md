@@ -352,13 +352,19 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   @SerdeDecimalMax(1.0) ratio: Double`, `@SerdeDecimalMin(0.5) count: Int`; `Texts`: `@SerdeLength(min = 1,
   max = 16) @SerdePattern("^[a-z][a-z0-9_]*$") name`, `@SerdeAllowedValues("survival", "creative") mode`;
   `Sized`: `@SerdeSize(max = 5) servers: List<String>`, `@SerdeSize(min = 1) names: Map<String, String>`;
-  `Asserted`: `@SerdeAssert(NOT_NULL) motd: String? = null`, `@SerdeAssert(NOT_EMPTY) tags: List<String>`,
-  a `CUSTOM` check `even` on an `Int`, and one that throws, `@SerdeAssert({NOT_NULL, NOT_EMPTY}) label`,
-  a nested section `inner` whose class carries only assertions; `SharedSection`: a model whose two fields
-  hold the same section instance with a `@SerdeMax(10)` field; `AdaptedBounded`: a `@SerdeMin(1)` on a field
-  of a type with a test adapter; `BadDeclarations`: `@SerdeMin(10) @SerdeMax(1)`, a `@SerdePattern` of the
-  portable subset that NTSchema 0.1.0 refuses (chosen by T039 from the whitelist of NTSchema 001-R8), a
-  default `port = 0` under `@SerdeMin(1)`) and
+  `Asserted` (every default valid, R15): `@SerdeAssert(NOT_NULL) motd: String? = "hello"`,
+  `@SerdeAssert(NOT_EMPTY) tags: List<String> = listOf("a")`, a `CUSTOM` check `even` on an `Int` with
+  default `2`, a `CUSTOM` check that throws for a negative value with default `1`,
+  `@SerdeAssert({NOT_NULL, NOT_EMPTY}) label: String? = "x"`, a nested section `inner` whose class carries
+  only assertions (valid defaults); `SharedSection`: a model whose two fields hold the same section
+  instance with a `@SerdeMax(10)` field; `AdaptedBounded`: a `@SerdeMin(1)` on a field of a type with a
+  test adapter; `WideNumber`: `@SerdeMin(1) @SerdeMax(65535) big: BigInteger = 1`; `ReplacedOnRead`:
+  `@SerdeDefault(IS_EMPTY) @SerdeLength(min = 1) name` and `@SerdeDefault(IS_NULL) @SerdeAssert(NOT_NULL)
+  motd`; `EmptySection`: `@SerdeAssert(NOT_EMPTY) inner: Inner`; `EmptyAllowed`:
+  `@SerdeAllowedValues("", "a") @SerdeAssert(NOT_EMPTY) mode = "a"`; three refused models, one rule each
+  (`MinAboveMax`: `@SerdeMin(10) @SerdeMax(1)`; `UncheckablePattern`: a `@SerdePattern` of the portable
+  subset that NTSchema 0.1.0 refuses, chosen by T039 from the whitelist of NTSchema 001-R8, the case dropped
+  if none exists; `BadDefault`: `@SerdeMin(1) port = 0`)) and
   `modules/core/src/test/kotlin/re/neotamia/config/validation/NightConfigConstraintsSmokeTest.kt`: the serde
   context of YAML deserializing `Bounded` from a tree holding `port: 70000` and `ratio: 0` throws a
   `SerdeConstraintException` with two violations. **Expected red**: does not compile (annotations absent in
@@ -377,8 +383,12 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `@SerdeAssert({NOT_NULL, NOT_EMPTY})` failing give two anomalies at one path, expected
   `@SerdeAssert(NOT_NULL)` and `@SerdeAssert(NOT_EMPTY)`), an `AssertionFailure` with an empty path (anchored
   at `$`, the message naming the class), a `SerdeEvaluationException` (its partial evaluation mapped, its
-  cause one `ntconfig:deserialization`), and a `SerdeConstraintException` of two violations map to the
-  anomalies of the mapping table (category, path `$.servers`, `expected`, `found`). **Expected red**: does not compile.
+  cause one `ntconfig:deserialization`, a `SerdeConstraintException` cause one anomaly per violation), and
+  a `SerdeConstraintException` of two violations map to the anomalies of the mapping table (category, path
+  `$.servers`, `expected`, `found`); for `port` at `70000` the `expected` is `>= 1 and <= 65535` and for
+  `name` of 17 characters `length <= 16`, each equal to the `expected` NTSchema gives for the same value
+  against the exported keywords; `big`, `ReplacedOnRead`, `EmptySection` and `AdaptedBounded` give no value
+  and a `CONSTRAINT_NOT_EXPORTED` marker (R28). **Expected red**: does not compile.
 - [ ] T043 [US3] Create `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java` (the only
   importer of the 004 API: reading, mapping, and later the validator and the evaluator),
   `TextConstraints.java` and `SizeConstraints.java`. **Done when**:
@@ -390,7 +400,12 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `exclusiveMinimum: 0` for `ratio`, `minimum: 1` (no exclusive keyword) for `count`, `pattern` as declared,
   `minLength`/`maxLength`, `"enum": ["survival", "creative"]` for `mode`, `maxItems: 5`,
   `minProperties: 1`, `minItems: 1` for `tags`, `motd` not nullable; `AdaptedBounded` gets no bound and one
-  `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at its path; for each constraint, a value just inside loads and
+  `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at its path; `WideNumber` gets `minimum: 1`/`maximum: 65535` on
+  the integer member of its `anyOf`, none on the text member, one warning, and `big: "70000"` passes the
+  schema and gives `out-of-range` from the evaluation; `ReplacedOnRead` exports neither `minLength` nor the
+  non-nullability, warns twice, and `name: ""` and `motd: null` load with the night-config defaults;
+  `EmptySection` exports no `minProperties`, warns, and `inner: {}` loads; `EmptyAllowed` writes
+  `"enum": ["a"]`; for each constraint, a value just inside loads and
   a value just outside gives the matching category with the expected of NTSchema; a file with two bounds
   violated gives both in one `NTConfigValidationException`; a golden file
   `modules/core/src/test/resources/schema/constrained.draft-07.json` pins the schema of `Bounded`, `Texts`
