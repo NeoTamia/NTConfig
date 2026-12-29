@@ -162,8 +162,8 @@ save(path or FileConfig, object) of a model with model.evaluates
    value of the fill source of the call (the template of a migrating call, the instance a `load(Path, T)`
    is given, the class defaults otherwise); a key with no value there takes the default of a fresh
    instance of its section class; a key with no default at all gives a `missing-key` error; the version
-   key is never filled (`missing-key` error on a plain load); keys NTConfig never writes are left to
-   night-config, unreported.
+   key takes the template on a migrating call and `@ConfigVersion.defaultVersion()` on a plain load, never
+   the current version; keys NTConfig never writes are left to night-config, unreported.
 5. **Severity by mode** (FR-012, FR-041): normal: `unknown-key`, `decimal-for-integer` and
    `ntconfig:precision-loss` (double) are warnings; strict: errors. `ntconfig:default-filled` is a warning
    in both modes (R27). Everything else is an error in both modes.

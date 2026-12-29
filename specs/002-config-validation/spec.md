@@ -132,7 +132,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 ### Edge Cases
 
-- **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A load with migration takes the values of the template it is given; a load into an existing object keeps the value that object holds. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path. The version key is never filled: a plain load of a file without it is an error that says to load it with migration.
+- **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A load with migration takes the values of the template it is given; a load into an existing object keeps the value that object holds. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path. The version key, when absent, takes the template of a load with migration, and on a plain load the default version the model declares for an absent version (never the current version, so a later migration still runs).
 - **Keys NTConfig never writes** (skipped on save by a condition, or always skipped on save but read): absent from the file, they are not reported and night-config gives them their usual value.
 - **Explicit null on a field whose read replaces or skips a null** (a default value provider for null, a conditional skip): accepted, as today.
 - **Explicit null value** for a field that does not accept it (a primitive, or a reference type that is neither `@Nullable` nor null by default, the rule of spec `001-editor-schema`): "missing value" error in every mode, with a message that tells to remove the key or to accept null.
@@ -167,7 +167,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **FR-006**: On a load with migration, validation MUST apply to the migrated content.
 - **FR-007**: The report MUST have a readable text representation, one line per anomaly, suited to a server console.
 - **FR-008**: A value exceeding the capacity of the numeric type of the field MUST be an "out of bounds" error indicating the bounds of the type.
-- **FR-009**: On every load, a key of the model absent from the file MUST take its default value (the template a load with migration is given, the object a load fills, the defaults of the model otherwise) and produce one warning per filled key (path and value), in normal and in strict mode, before the validation of the other anomalies; a load MUST NOT modify the file. The version key is never filled, and keys NTConfig never writes are left to night-config without a warning.
+- **FR-009**: On every load, a key of the model absent from the file MUST take its default value (the template a load with migration is given, the object a load fills, the defaults of the model otherwise) and produce one warning per filled key (path and value), in normal and in strict mode, before the validation of the other anomalies; a load MUST NOT modify the file. The version key takes the default version the model declares for an absent version on a plain load (the template on a load with migration), and keys NTConfig never writes are left to night-config without a warning.
 
 **Implicit conversions**
 

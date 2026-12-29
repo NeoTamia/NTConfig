@@ -232,9 +232,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   error at its path; an explicit null is not filled (`explicit-null.yml` still gives `missing-value`);
   `validate(missing.yml, Root)` holds the same three warnings; `load(path, instance)` with an instance whose
   `port` is 1234 fills `port` with 1234 (the instance of this call), and a second call with another
-  instance fills with that one's value (R27 fill source); a file without the version key fails a plain
-  load with one `missing-key` error at the version key, whose message says to use `migrateAndLoad`, and is
-  never stamped with the current version; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
+  instance fills with that one's value (R27 fill source); a file without the version key, on a plain load
+  of a model whose `@ConfigVersion(defaultVersion = "1")` field is at version 3, loads with the version 1
+  and one `ntconfig:default-filled` warning at the version key, never the current version 3; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
   with an empty default), absent from the file, gives no warning and its implied value; a present section
   whose default is null gets its missing child keys from a fresh instance of its class; `validate` on a
   class without a public no-argument constructor throws `NTConfigException` naming it. **Expected red**:
@@ -289,7 +289,11 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (FR-006, US1 scenario 8, R13): a `LegacyV1` file migrated by `migrateAndLoad` to `CurrentV2` gives no
   `unknown-key` for the renamed key; a V1 file with a wrong type in a key the migration keeps fails with
   `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards; a
-  key that neither the V1 file nor the migration provides is filled from `currentTemplate` and warned once:
+  key that neither the V1 file nor the migration provides is filled from `currentTemplate` and warned once;
+  an unversioned file is migrated from its `defaultVersion` and its version key filled from the template;
+  an unversioned file whose `defaultVersion` equals the current version (returned unchanged by
+  `migrateRaw`) loads, its version key filled, with no `missing-key` and no `ntconfig:deserialization`
+  (phase 4 checks it again with the evaluation, T048):
   with a template whose `port` is 1234 (not the class default 25565) the loaded object holds 1234, the
   warning says 1234, and with `MERGE_MISSING_ONLY` the saved file holds `port: 1234`; with
   `MergeStrategy.OVERRIDE` a V1 file with a wrong type is not refused (not loaded, replaced by the template
@@ -488,7 +492,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   declared no-argument constructor nor a record shape (loaded with `load(path, instance)`) skips the
   evaluation and reports its first assertion through the backstop, while one with a private no-argument
   constructor is evaluated (night-config's rule);
-  a context without evaluator falls back to the backstop, first failure only (R3), through the test seam of
+  an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
+  the version key (R27); a context without evaluator falls back to the backstop, first failure only (R3), through the test seam of
   `DeclaredConstraints`: a package-private constructor taking the evaluator lookup
   (`Function<SerdeContext, Optional<SerdeEvaluator>>`, default `SerdeConstraints::evaluator`), which the
   test gives as `{ Optional.empty() }`, since NTConfig only builds default-engine contexts, which have a

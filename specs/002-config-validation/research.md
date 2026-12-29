@@ -424,8 +424,9 @@ reports no cascade; neither does NTConfig).
   same `templateConfig` the existing merge uses (`mergeWithDefaults` for the load, `mergeMissingOnly`
   before the save), so the values of the template are the ones filled, warned and saved: the merge then
   finds no absent key left, and with `MERGE_MISSING_ONLY` the save writes the values of `currentTemplate`
-  for the filled keys, as today. The version key is not filled (R27): the migration manager has read it
-  before.
+  for the filled keys, as today. The version key is filled from the template too (R27), as
+  `mergeWithDefaults` does today; the migration manager has read the version of the file before (its
+  `getDefaultVersion` for an absent one, unchanged).
 - **`MergeStrategy.OVERRIDE`**: the existing flow loads the template and ignores the content of the file
   (`mergedForLoad = templateConfig`), then saves the template over it after a backup. C neither validates
   nor fills that content (a file that is not loaded is not refused) and delivers no `VALIDATION` warning
@@ -762,13 +763,17 @@ reports no cascade; neither does NTConfig).
     noise;
   - a field with a read-phase `@SerdeDefault(IS_MISSING)` is not filled by NTConfig (the provider of
     night-config applies, as today), but is reported like a filled key;
-  - **the version key is never filled** (decision of the parent, 2026-12-29): filling it on a plain load and
-    saving would stamp the current version on an unversioned old file, and a later `migrateAndLoad` would
-    skip its migrations. An absent version keeps today's handling: in a migrating call the migration
-    manager reads the version before the fill (its legacy lookup unchanged); in a plain load an absent
-    version key is one NTSchema `missing-key` anomaly, ERROR, at its path, with the message "the file has no
-    version key; load it with migrateAndLoad to run its migrations" instead of the bare "Missing
-    configuration entry";
+  - **the version key** (models with an `@ConfigVersion` field only) is filled like any key, with the
+    meaning the model already gives an absent version: on a migrating call, from the render of
+    `currentTemplate`, as `mergeWithDefaults` does today (the migration manager has read the version of the
+    file before, with `getDefaultVersion` for an absent one); on a plain load, with
+    `@ConfigVersion.defaultVersion()` (default `"1"`, "the default version to use if the field is not
+    present in the loaded configuration"), converted to the type of the field, never with the current
+    version of the default instance, plus the usual `ntconfig:default-filled` warning. A later save writes
+    that old default version, so a later `migrateAndLoad` still runs the migrations of the file. This also
+    keeps the hole out of the evaluation of phase 4: an unversioned file whose `defaultVersion` equals the
+    current version is returned unchanged by `migrateRaw`, and its filled version key lets the evaluation
+    (R9) and the deserialization run;
   - each filled key gives one `ntconfig:default-filled` anomaly (R6): path of the key, expected
     `key "<name>"`, found `<absent>`, message `Key "port" is missing; the default value 25565 is used.`
     (the value of the fill source through `Anomaly.render`; a section: `the default section is used`). It
@@ -789,7 +794,7 @@ reports no cascade; neither does NTConfig).
     `currentTemplate`.
   Every later step sees the filled tree: the NTSchema validation, the checks of R8, the evaluation of R9,
   the deserialization and its backstop (R4). None of them sees a hole, but the keys left to night-config
-  above, which night-config fills itself, and the absent version key of a plain load, which is an error.
+  above, which night-config fills itself.
 - **Rationale**: the decision of the user; the schema of B accepts a file without a key, the runtime must
   too (constitution I), and a hole that is filled silently would break constitution II. Filling from the
   template of a migrating call keeps the documented behaviour of `migrateAndLoad`.
