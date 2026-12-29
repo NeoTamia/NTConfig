@@ -35,7 +35,8 @@ Expected: every test passes, among them:
 
 ## 2. The demo, by hand
 
-The root demo (`src/main/kotlin/Main.kt`, task of phase 5) writes `build/demo/broken.yml` with three errors
+The root demo (`src/main/kotlin/Main.kt`, task of phase 5) writes `build/demo/broken.yml`, only when it does
+not exist yet (so a fix made by hand survives the next run), with three errors
 and an unknown key, loads it, and prints the message of the exception:
 
 ```bash
@@ -50,7 +51,7 @@ lines with their paths, as in [contracts/report.md](contracts/report.md#console-
 
 Give `build/demo/broken.yml` and the console output of section 2 to someone who does not know the code
 (an administrator); they fix the file from the output alone, then `./gradlew runDemo` loads it without an
-error. Record the outcome in the PR of phase 5; 9 fixes out of 10 files is the target of SC-003 when the test
+error (the demo does not rewrite an existing `broken.yml`; delete it to start again). Record the outcome in the PR of phase 5; 9 fixes out of 10 files is the target of SC-003 when the test
 runs on several files.
 
 ## 4. Strict mode

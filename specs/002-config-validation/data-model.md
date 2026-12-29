@@ -63,9 +63,10 @@ A `FLOAT` probe failure is built with severity ERROR explicitly (`Anomaly.Builde
 
 | Field | Type | Rule |
 |---|---|---|
-| file | `Path` (the JDK file path) | the loaded file |
+| file | `Path` (the JDK file path) | the refused file (`LOAD`), or the target of the refused save (`SAVE`) |
 | report | NTSchema `ValidationReport` | the complete report, `isSuccess()` false |
-| message | `String` | `"<file> is not a valid configuration: <n> error(s)"`, LF, then `report.format()` |
+| operation | `Operation` | `LOAD` (a load or `validate`) or `SAVE` (R23) |
+| message | `String` | `LOAD`: `"<file> is not a valid configuration: <n> error(s)"`; `SAVE`: `"The object to save to <file> is not valid: <n> error(s); nothing was written"`; then LF and `report.format()` |
 
 Extends `NTConfigException`.
 
@@ -127,7 +128,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
   eval  = phase 4, model.evaluates: evaluateRead(tree, refused values replaced by defaults, class) (R9)
   report = merge(base, extra, eval) -> strict: PRECISION_LOSS -> ERROR -> ReportMessages
   report.isSuccess()?
-    no:  throw NTConfigValidationException(file, report)     instance untouched, nothing written
+    no:  throw NTConfigValidationException(file, report, LOAD) instance untouched, nothing written
     yes: deserialize the filled tree                          SerdeException -> backstop anomalies -> throw
                                                               (a constraint error restores a given instance, R24)
          report.warnings() not empty -> warn(VALIDATION, file, report) once
@@ -140,7 +141,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
 
 ```text
 save(path or FileConfig, object) of a model with model.evaluates
-  evaluateWrite(object) not empty -> throw NTConfigValidationException(file, report)   nothing written, no backup
+  evaluateWrite(object) not empty -> throw NTConfigValidationException(file, report, SAVE)   nothing written, no backup
   existing save steps (render, unknown keys, strict check, backup, report, write)
   SerdeConstraintException / SerdeAssertException of the render -> mapped the same way (R4, R23)
 ```

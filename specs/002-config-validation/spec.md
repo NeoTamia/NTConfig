@@ -96,10 +96,6 @@ The developer declares on a field, with the serde constraint annotations of nigh
 
 **Dependency**: night-config spec 004 released; the other stories are built before it.
 
-8. **Given** a text field restricted to allowed values, **When** the file contains another text, **Then** validation reports "not in the enumeration" with the allowed values, and the schema lists them as an enumeration.
-9. **Given** a field with an exclusive bound (greater than 0), **When** the file contains `0`, **Then** validation reports "out of bounds", and the schema holds the same exclusive bound.
-10. **Given** an object that violates its declared constraints or assertions, **When** the developer saves it, **Then** the save fails with a report of every violation, and nothing is written.
-
 **Acceptance Scenarios**:
 
 1. **Given** a field bounded between 1 and 65535, **When** the file contains `70000`, **Then** validation reports "out of bounds" at that path and the schema contains the same bound.
@@ -109,6 +105,9 @@ The developer declares on a field, with the serde constraint annotations of nigh
 5. **Given** a default value that violates its own constraint, **When** the model is used for the first time, **Then** NTConfig fails with a message naming the field.
 6. **Given** a declared bound wider than the capacity of the type of the field, **When** the model is used, **Then** the effective bound is the intersection of the two.
 7. **Given** a file with two fields out of their declared bounds, **When** it is loaded, **Then** the report holds both violations, and the load fails with that report, not with the first exception of night-config.
+8. **Given** a text field restricted to allowed values, **When** the file contains another text, **Then** validation reports "not in the enumeration" with the allowed values, and the schema lists them as an enumeration.
+9. **Given** a field with an exclusive bound (greater than 0), **When** the file contains `0`, **Then** validation reports "out of bounds", and the schema holds the same exclusive bound.
+10. **Given** an object that violates its declared constraints or assertions, **When** the developer saves it, **Then** the save fails with a report of every violation, and nothing is written.
 
 ---
 

@@ -90,14 +90,28 @@ written, no backup taken (FR-034, research R23).
 ## NTConfigValidationException (new)
 
 ```java
-/** A load or a validation refused a file: {@link #report()} holds every anomaly. */
+/**
+ * A load or a validation refused a file, or a save refused the object to write: {@link #report()} holds
+ * every anomaly, and {@link #operation()} tells which.
+ */
 public final class NTConfigValidationException extends NTConfigException {
-    public NTConfigValidationException(@NotNull Path file, @NotNull ValidationReport report);
-    /** The refused file. */
+    /** What was refused. */
+    public enum Operation {
+        /** A load or a validate refused the content of the file. */
+        LOAD,
+        /** A save refused the object to write; the file was not written. */
+        SAVE
+    }
+    public NTConfigValidationException(@NotNull Path file, @NotNull ValidationReport report,
+                                       @NotNull Operation operation);
+    /** The refused file (LOAD), or the file the refused object was to be written to (SAVE). */
     public @NotNull Path file();
     /** The complete report; {@code isSuccess()} is false. */
     public @NotNull ValidationReport report();
-    // getMessage(): "<file> is not a valid configuration: <n> error(s)" + "\n" + report.format()
+    public @NotNull Operation operation();
+    // getMessage(), LOAD: "<file> is not a valid configuration: <n> error(s)" + "\n" + report.format()
+    // getMessage(), SAVE: "The object to save to <file> is not valid: <n> error(s); nothing was written"
+    //                     + "\n" + report.format()
 }
 ```
 
@@ -129,6 +143,8 @@ public record NTConfigWarning(
         @NotNull String message,
         @Nullable Throwable cause,
         @NotNull ValidationReport report) {            // new: empty unless kind is VALIDATION
+    // canonical constructor: the parameter report is @Nullable, a null becomes ValidationReport.empty(),
+    // so the component is never null
 
     public enum Kind {
         UNKNOWN_KEYS, UNREADABLE_FILE, MIGRATION_HOOK_FAILED,

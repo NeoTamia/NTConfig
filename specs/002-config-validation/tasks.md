@@ -124,9 +124,10 @@ the public report types, the warning change, the messages, the cache of the vali
   java-api). **Done when**: `./gradlew :modules:core:test --tests 'NTConfigCategoriesTest'`.
   **Commit (T007, T008)**: `feat(core): add the ntconfig categories of the report`.
 - [ ] T009 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigValidationExceptionTest.kt`
-  (data-model.md `NTConfigValidationException.message`, `.file`, `.report`): it is an `NTConfigException`;
-  `file()` and `report()` return what was given; the message is the header line with the file and the
-  number of errors, LF, then `report.format()`. **Expected red**: does not compile.
+  (data-model.md `NTConfigValidationException.message`, `.file`, `.report`, `.operation`): it is an
+  `NTConfigException`; `file()`, `report()` and `operation()` return what was given; the message is the
+  header line of its operation (`LOAD`, `SAVE`) with the file and the number of errors, LF, then
+  `report.format()`. **Expected red**: does not compile.
 - [ ] T010 Create `modules/core/src/main/java/re/neotamia/config/NTConfigValidationException.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'NTConfigValidationExceptionTest'`.
   **Commit (T009, T010)**: `feat(core): carry the report in a validation exception`.
@@ -276,7 +277,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   key that neither the V1 file nor the migration provides is filled and warned once; with
   `MergeStrategy.OVERRIDE` a V1 file with a wrong type is not refused (not loaded, replaced by the template
   after a backup, no `VALIDATION` warning); a night-config error of the merged load is reported by the
-  backstop like the others;
+  backstop like the others; a migration that saves a file with an unknown key delivers both a `VALIDATION`
+  warning (the load found it) and an `UNKNOWN_KEYS` warning (the save removes it after a backup), for the
+  same key, as R10 states;
   `loadAndUpdate` behaves the same; a migration with warnings only delivers one `VALIDATION` warning and
   saves as before. **Expected red**: the migrated file with an error is rewritten, or fails with the
   first exception.
@@ -482,11 +485,13 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
 - [ ] T051 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a
-  `SerdeConstraintException` or `SerdeAssertException` of the rendering (R4, R23). **Done when**:
+  `SerdeConstraintException` or `SerdeAssertException` of the rendering (R4, R23); `NTConfig.java` calls
+  `DeclaredConstraints` for both (the evaluation and the mapping of the exception), so it imports nothing of
+  the API of 004. **Done when**:
   `./gradlew :modules:core:test --tests 'SaveViolationTest'` and `./gradlew test`. **Commit (T050, T051)**:
   `feat(core): refuse to save an object that violates its constraints`.
 - [ ] T052 Gate of phase 4 (see Conventions), plus:
-  `grep -rlE "SerdeConstraints|FieldConstraints|SerdeEvaluator|ConstraintViolation|FieldViolation" modules/core/src/main`
+  `grep -rlE "SerdeConstraints|FieldConstraints|SerdeEvaluator|SerdeEvaluationException|SerdeConstraintException|ConstraintValidator|ConstraintViolation|FieldViolation|AssertionFailure|ModelEvaluation" modules/core/src/main`
   prints only `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java`.
 
 ---
@@ -519,8 +524,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `README.md`. **Done when**: `grep -c "is not a valid configuration" README.md` prints at least `1`.
   **Commit**: `docs: show the validation report in the README`.
 - [ ] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
-  `lenient.yml` under the demo directory, load both, print the message of the exception. **Done when**:
-  `./gradlew runDemo` exits 0 and its output contains `is not a valid configuration: 3 error(s)`.
+  `lenient.yml` under the demo directory only when they do not exist (a fix made by hand survives the next
+  run), load both, print the message of the exception. **Done when**: after `rm -f build/demo/broken.yml`,
+  `./gradlew runDemo` exits 0 and its output contains `is not a valid configuration: 3 error(s)`, and a
+  second run after replacing `broken.yml` by a valid file prints no error.
   **Commit**: `feat(demo): show a refused file and a warning`.
 - [ ] T057 [P] In `docs/roadmap.md`, mark C as delivered in its row (as the fix and D are) and add, under
   "Contract changes announced to NTConfig", nothing unless the NTSchema version changed during C. **Done

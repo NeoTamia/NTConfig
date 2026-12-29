@@ -58,7 +58,7 @@ research R8b and R19), before its final review: small adjustments remain possibl
                                                        its default (R9)
   merge, severities of the mode, messages           -> one ValidationReport (R6, R12, R19)
   report has an error?
-    yes -> throw NTConfigValidationException(file, report): nothing deserialized, nothing written
+    yes -> throw NTConfigValidationException(file, report, LOAD): nothing deserialized, nothing written
     no  -> deserialize the filled tree; an exception of night-config becomes anomalies (R4)
   report has warnings? -> one VALIDATION warning to the receiver, with the file (R11)
   ```
@@ -191,7 +191,9 @@ Outcome of the first assumptions:
   (`Integer`, `Long`, `BigInteger`, `Double`, `Float`, `BigDecimal`), `Character` to a one-character text,
   and the native temporals of TOML (`LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime`) to their
   ISO text with the seconds always written (`DateTimeFormatter.ISO_LOCAL_DATE`, `ISO_LOCAL_TIME`,
-  `ISO_LOCAL_DATE_TIME`, `ISO_OFFSET_DATE_TIME`), so that the formats of the schema of B check them. Any
+  `ISO_LOCAL_DATE_TIME`, `ISO_OFFSET_DATE_TIME`): the formats of the schema of B check `LocalDate`,
+  `LocalTime` and `LocalDateTime` (and `Instant`, written as a date-time text); B maps `OffsetDateTime` to a
+  plain `string()`, so its text is checked by the `TEXT_TYPE` probe of R8, not by a format. Any
   other object is kept: NTSchema reports it `wrong-type` (found `<full.name.of.the.Class>`, its rendering).
 - **Rationale**: NTSchema validates generic JSON values (contract java-api, `Validator.validate`); B's
   `SchemaJsonValues` converts a *rendered default* (Float through `Float.toString`), while a read value must
@@ -597,7 +599,7 @@ reports no cascade; neither does NTConfig).
   written (004 C2), and `ConstraintValidator.validate(object)` gives the same verdict without throwing (004
   C6). A save of a model whose walk plan holds an assertion (phase `SERIALIZING` or `BOTH`) or a constraint
   first evaluates the write (`evaluateWrite(object)`): a non-empty `ModelEvaluation` throws
-  `NTConfigValidationException(file, report)`, one anomaly per `FieldViolation` (R6, R9), **before** the
+  `NTConfigValidationException(file, report, SAVE)`, one anomaly per `FieldViolation` (R6, R9), **before** the
   existing save steps (render, unknown keys, backup, write), so nothing is written and no backup is taken.
   A `SerdeConstraintException` or `SerdeAssertException` of the rendering itself (a disagreement) is mapped
   the same way (R4), and a `SerdeEvaluationException` of the write evaluation as in R9 (its partial
