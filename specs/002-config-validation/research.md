@@ -382,7 +382,8 @@ reports no cascade; neither does NTConfig).
 ## R11. Public API and the receiver
 
 - **Decision** (contract [java-api.md](contracts/java-api.md)):
-  - `NTConfig.validate(Path, Class<T>)` and `validate(Path, Class<T>, Strictness)` return the
+  - `NTConfig.validate(Path, Class<T>)`, `validate(Path, T defaults)` and their `Strictness` overloads
+    return the
     `ValidationReport` of the file against the current model, with the severities of the mode, with no
     migration, no deserialization, no write and no warning delivered (FR-001). A missing or unreadable file
     throws `NTConfigException`.
@@ -590,13 +591,16 @@ reports no cascade; neither does NTConfig).
     reads yes/no/on/off as text; write true or false" (edge case).
   - an anomaly of an exported assertion (R25): "(@SerdeAssert NOT_NULL)" or "(@SerdeAssert NOT_EMPTY)"
     appended;
-  - **the typo link** (R27): an `unknown-key` anomaly and a `ntconfig:default-filled` anomaly whose paths
-    have the same parent (the same section) and whose last keys are at a Levenshtein distance of at most 2,
-    compared ignoring case, are linked: the unknown key gets `did you mean "port"? "port" took its default
-    value 25565`, the filled key gets `"prot" may be a typo of it`. When several filled keys qualify, the
-    closest wins, then the first in the order of the model. The rule is NTConfig's own, computed on the
-    paths of the two anomalies (never on the text of an NTSchema message), and kept simple on purpose: a
-    pair it misses still has both anomalies, each with its own message;
+  - **the typo link** (R27): for an `unknown-key` anomaly, NTConfig finds the closest **declared** key of
+    its section (the keys of the model there, filled or not) with the condition NTSchema uses for its own
+    suggestion (`internal/Suggestions`: a Levenshtein distance smaller than the length of the longer key, so
+    `x` and `y` are not close), ties broken by the order of the model; the two anomalies are linked only
+    when that closest key is one a `ntconfig:default-filled` anomaly of the same section filled. The unknown
+    key then gets `did you mean "port"? "port" took its default value 25565`, the filled key gets `"prot"
+    may be a typo of it`. Since the link names the closest declared key, which is the key NTSchema suggests
+    with the same rule, the message never carries two different "did you mean". The rule is computed on
+    the paths and the keys of the model (never on the text of an NTSchema message), and kept simple: a pair
+    it does not link still has both anomalies, each with its own message;
   - an anomaly at a path whose value was filled from a template or an instance the caller passed (R27):
     "(the value was filled from the template)" or "(from the given instance)" appended.
 - **Rationale**: SC-003 (an administrator fixes the file from the console alone); messages are not
@@ -744,7 +748,8 @@ reports no cascade; neither does NTConfig).
   | `migrateAndLoad`, `loadAndUpdate` | the render of `currentTemplate` the caller passes: the `templateConfig` the existing flow already renders for `mergeWithDefaults`, so the values the caller passed are the ones filled, warned and, with `MERGE_MISSING_ONLY`, saved |
   | `load(Path, T instance)` and its `String` and `Strictness` overloads | the render of the instance given to **this** call (an absent key keeps the value the instance holds, its default for a fresh instance), never the instance of an earlier call |
   | `load(Path, Class)`, `load(FileConfig, Class)` | the render of the instance these overloads already create (`clazz.getDeclaredConstructor().newInstance()`), that is the defaults of the class |
-  | `validate(Path, Class)` | the render of the default instance of the validation model (public no-argument constructor); a class without one throws `NTConfigException` naming the class (`validate` has no instance to take defaults from; load it with `load(Path, T)` instead) |
+  | `validate(Path, Class)` | the render of the default instance of the validation model (public no-argument constructor); a class without one throws `NTConfigException` naming the class and pointing at `validate(Path, T)`, after the `Saveable` check of R18 (a `Saveable` root gives the empty report first) |
+  | `validate(Path, T defaults)` | the render of the instance given to this call, as `load(Path, T)`; for a model without a public no-argument constructor |
   The render of the fill source is made once per call (it is the render the save of B already makes; for
   `migrateAndLoad` it is reused). The default instance of the validation model (R14) still gives the
   `default` metadata of the schema and the first-use checks (R15), not the values of a fill.

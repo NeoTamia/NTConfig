@@ -31,7 +31,8 @@ public class NTConfig {
      * without migrating, deserializing or writing anything, and without notifying the warning handler.
      * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}
      * fills them, and reported as {@code ntconfig:default-filled} warnings (research R27).
-     * @throws NTConfigException also when {@code type} has no public no-argument constructor
+     * @throws NTConfigException also when {@code type} has no public no-argument constructor and is not a
+     *                           {@code Saveable} root (use {@link #validate(Path, Object)} then)
      *
      * @throws NTConfigException when the file does not exist or cannot be parsed, or when the model fails
      *                           its first-use checks (an inconsistent constraint, a default that
@@ -42,6 +43,21 @@ public class NTConfig {
     /** Same, with the strict mode of this call. */
     public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull Class<T> type,
                                                   @NotNull Strictness strictness);
+
+    /**
+     * Validates {@code path} against the model of {@code defaults}, as {@link #validate(Path, Class)},
+     * with the absent keys filled from {@code defaults}, as {@code load(Path, T)} fills them; for a model
+     * without a public no-argument constructor. {@code defaults} is rendered, never modified.
+     */
+    public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull T defaults);
+
+    /** Same, with the strict mode of this call. */
+    public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull T defaults,
+                                                  @NotNull Strictness strictness);
+
+    // Order of the checks of every validate overload: a Saveable or SaveableCommented root first gives the
+    // empty report (research R18), whatever its constructors; then a validate(Path, Class) of a class
+    // without a public no-argument constructor throws NTConfigException; then the file is read.
 }
 ```
 
@@ -193,8 +209,8 @@ Strict mode now also makes `decimal-for-integer` and `ntconfig:precision-loss` e
   null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load; a save
   of an object that violates its constraints or assertions throws `NTConfigValidationException` instead of
   the `SerdeException` of night-config.
-- Additions: everything else, `NTConfigValidationException.Operation` and `NTConfigCategories.DEFAULT_FILLED`
-  included.
+- Additions: everything else, `NTConfigValidationException.Operation`, `NTConfigCategories.DEFAULT_FILLED`
+  and the `validate(Path, T)` overloads included.
 
 ## Usage (non-normative)
 

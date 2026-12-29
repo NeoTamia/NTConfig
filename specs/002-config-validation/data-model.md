@@ -135,7 +135,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
          migrating call: merge with defaults, save when changed (existing save path)
 ```
 
-`validate(Path, Class, Strictness)` runs the same steps up to `report`, without migration, and returns it.
+Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration, and returns it.
 
 ## Save (phase 4)
 

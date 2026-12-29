@@ -150,9 +150,11 @@ the public report types, the warning change, the messages, the cache of the vali
   report "Messages NTConfig rewrites"): a `missing-value` anomaly gets the hint, with path, category,
   severity, expected and found unchanged; a `wrong-type` anomaly expected `boolean` found `"Yes"` gets the
   YAML 1.2 hint; found `"maybe"` keeps its message; the typo link (R19): an `unknown-key` `prot` and a
-  `ntconfig:default-filled` `port` in the same section, at an edit distance of at most 2, each get the
-  other named (`did you mean "port"? "port" took its default value 25565`; `"prot" may be a typo of it`),
-  while `zzz` and `port` are not linked and an absent key of another section is not linked; other
+  `ntconfig:default-filled` `port` in the same section, `port` being the closest declared key of the
+  section under NTSchema's condition, each get the other named (`did you mean "port"? "port" took its
+  default value 25565`; `"prot" may be a typo of it`); `x` and a filled `y` are not linked (distance not
+  smaller than the longer key); `prot` is not linked to a filled `post` when the present key `port` is
+  closer or first in the model; an absent key of another section is not linked; other
   categories are unchanged. **Expected red**: does not compile.
 - [ ] T014 Create `modules/core/src/main/java/re/neotamia/config/ReportMessages.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'ReportMessagesTest'`.
@@ -313,10 +315,14 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (FR-001, contract java-api `validate`, R18): `validate(valid.yml, Root)` is empty and successful;
   `validate(three-errors.yml, Root)` has the three errors of T018 and throws nothing; no warning is
   delivered; the file is unchanged; a missing file throws `NTConfigException`; `Strictness.STRICT` makes
-  `lenient.yml` unsuccessful; a `Saveable` root gives an empty report. **Expected red**: does not compile
-  (`validate` absent).
-- [ ] T033 [US1] Add `validate(Path, Class)` and `validate(Path, Class, Strictness)` to `NTConfig.java`
-  (Javadoc of the contract). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
+  `lenient.yml` unsuccessful; a `Saveable` root gives an empty report, also one without a public
+  no-argument constructor; `validate(missing.yml, Root)` fills `port` with the class default while
+  `validate(missing.yml, rootWithPort1234)` fills it with 1234 and leaves `rootWithPort1234` unchanged;
+  `validate(path, NoDefaultCtorModel::class.java)` throws `NTConfigException` naming `validate(Path, T)`,
+  and `validate(path, NoDefaultCtorModel(...))` validates. **Expected red**: does not compile (`validate`
+  absent).
+- [ ] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
+  `NTConfig.java` (Javadoc and order of checks of the contract). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
   **Commit (T032, T033)**: `feat(core): validate a file without loading it`.
 - [ ] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
   (R9, plan open point 2).
