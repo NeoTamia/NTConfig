@@ -52,3 +52,7 @@
 - Iteration 6 (2026-12-29, after the second verify): the version key filled from the template or the
   declared default version, invalid defaults of fresh instances reported only where used, nullability
   only where night-config accepts a null, `validate(Path, T)`. All items still pass.
+- Iteration 7 (2026-12-30, review of PR #61): SC-005 reworded as a user-facing outcome (every load after the
+  first one in the same run), so "Success criteria are technology-agnostic" holds; FR-005 keeps the
+  exceptions of FR-031; edge cases for a model night-config cannot build, a typo of a key and a refused
+  filled value. All items pass.

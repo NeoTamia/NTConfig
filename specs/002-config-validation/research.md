@@ -398,7 +398,9 @@ reports no cascade; neither does NTConfig).
   - `NTConfig.validate(Path, Class<T>)`, `validate(Path, T defaults)` and their `Strictness` overloads
     return the
     `ValidationReport` of the file against the current model, with the severities of the mode, with no
-    migration, no deserialization, no write and no warning delivered (FR-001). A missing or unreadable file
+    migration, no object of the caller filled, no write and no warning delivered (FR-001); it still
+    converts values (the probes of R8, the evaluation of R9), so the adapters and custom checks of the
+    model may run. A missing or unreadable file
     throws `NTConfigException`.
   - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`, `operation()` (`LOAD` for
     a load or `validate`, `SAVE` for a refused object, R23); its message is one header line naming the file,
