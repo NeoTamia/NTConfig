@@ -73,7 +73,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 
 1. **Given** a JSON configuration with the reference enabled, **When** it is saved, **Then** the file contains the schema reference key, and that key is not reported as unknown by the schema.
 2. **Given** a JSON configuration read back by NTConfig, **When** it is loaded, **Then** the reference key is neither passed to the fields of the model nor reported as an unknown key (a `Saveable`, which reads the configuration by key, sees it as before).
-3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the file contains a root `$schema` key holding the reference, read by Taplo (Even Better TOML), allowed by the schema, and, as in JSON, neither passed to the model nor reported as an unknown key on load.
+3. **Given** a TOML configuration, **When** it is saved with the reference enabled, **Then** the file contains a root `$schema` key holding the reference, read by Taplo (Even Better TOML), allowed by the schema, and, as in JSON, neither passed to the fields of the model nor reported as an unknown key on load.
 4. **Given** a TOML configuration, **When** the night-config TOML writer can write a `#:schema` directive verbatim (a change of the fork, through a spec of the night-config repository), **Then** the directive is written on the first line as well, for Tombi and the relative locations; until then the documentation explains the association in the editor settings for the tools that do not read `$schema`.
 
 ---
