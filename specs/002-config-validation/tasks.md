@@ -568,7 +568,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 | SC-003 | T058 |
 | SC-004 | the existing suites at every gate, T028 (the named exception) |
 | SC-005 | T015, T016 (cache), T053 |
-| Edge cases | adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
+| Edge cases | absent key filled T022; adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
 
 ## Dependencies & Execution Order
 

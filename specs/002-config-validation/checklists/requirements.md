@@ -42,3 +42,7 @@
   (exclusive bounds, allowed values), every failed assertion through the evaluator of 004, not null and not
   empty exported, adapted fields checked but not exported, inconsistent declarations refused by night-config,
   FR-034 (a save of an invalid object). All items still pass.
+- Iteration 4 (2026-12-29, after the Opus review and night-config 004 at cd706e84): absent keys filled with
+  their default value and warned (FR-009, decision of the user), FR-012 scoped to FR-010 and FR-011 with the
+  float exception, FR-031 and SC-002 name what the schema leaves out, the override merge and the
+  single-precision edge cases. All items still pass.

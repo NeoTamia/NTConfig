@@ -29,6 +29,8 @@ public class NTConfig {
     /**
      * Validates {@code path} against the current model {@code type}, in the strict mode of the instance,
      * without migrating, deserializing or writing anything, and without notifying the warning handler.
+     * The absent keys are filled in memory as on a load, and reported as {@code ntconfig:default-filled}
+     * warnings (research R27).
      *
      * @throws NTConfigException when the file does not exist or cannot be parsed, or when the model fails
      *                           its first-use checks (an inconsistent constraint, a default that
@@ -181,11 +183,13 @@ Strict mode now also makes `decimal-for-integer` and `ntconfig:precision-loss` e
 
 - Break: the new component of `NTConfigWarning` (its canonical constructor and its `equals`); allowed in
   0.x, marked `!`.
-- Behaviour: a load fails on every error of the file, with all of them, instead of the first; an explicit
+- Behaviour: a load fills the keys of the model absent from the file with their default value and warns,
+  instead of failing with "Missing configuration entry"; a load fails on every error of the file, with all of them, instead of the first; an explicit
   null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load; a save
   of an object that violates its constraints or assertions throws `NTConfigValidationException` instead of
   the `SerdeException` of night-config.
-- Additions: everything else.
+- Additions: everything else, `NTConfigValidationException.Operation` and `NTConfigCategories.DEFAULT_FILLED`
+  included.
 
 ## Usage (non-normative)
 

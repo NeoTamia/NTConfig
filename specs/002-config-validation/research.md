@@ -374,8 +374,9 @@ reports no cascade; neither does NTConfig).
     `ValidationReport` of the file against the current model, with the severities of the mode, with no
     migration, no deserialization, no write and no warning delivered (FR-001). A missing or unreadable file
     throws `NTConfigException`.
-  - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`; its message is one header
-    line naming the file and the number of errors, then `report.format()` (FR-007). Existing callers that
+  - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`, `operation()` (`LOAD` for
+    a load or `validate`, `SAVE` for a refused object, R23); its message is one header line naming the file,
+    the operation and the number of errors, then `report.format()` (FR-007). Existing callers that
     catch `NTConfigException` keep working.
   - `NTConfigWarning` gains a component `ValidationReport report` (empty for the other kinds) and
     `Kind.VALIDATION`: the warnings of one successful load, delivered **once** per load with the file
