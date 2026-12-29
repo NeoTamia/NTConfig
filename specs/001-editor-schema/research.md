@@ -260,8 +260,9 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 - **Decision**: in a root-key format (JSON, TOML), the reference is the root key `$schema`, written
   first (the TOML writer quotes it, `"$schema" = "..."`, since `$` is not allowed in a bare key, and writes
   the simple values of a table before its sub-tables). The root `$schema` key is reserved **unless the model
-  declares it** (a root field whose key is `$schema` in that format, through `@SerdeKey`,
-  `@SerdeConfig(key)` or a naming strategy):
+  declares it** (a root field that serde does not ignore, `ConfigKeys.isIgnoredBySerde`, and whose key is
+  `$schema` in that format, through `@SerdeKey`, `@SerdeConfig(key)` or a naming strategy; a `transient` or
+  `@SerdeSkip(ALWAYS)` field declares no key, whatever its annotations):
   - **A model that declares it** owns it, in every format and whether a reference is set or not: it is
     loaded into the field, written from it, and described by the schema like any other key (no
     `allowExtra`). Such a model cannot have a reference: `setSchemaReference` refuses it when the key is

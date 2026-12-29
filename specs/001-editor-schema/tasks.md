@@ -364,11 +364,13 @@ fixtures with the NTSchema validator against the generated schema.
   `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it;
   `setSchemaReference(type, defaults, ref)` works for a class without a public no-argument constructor,
   while `setSchemaReference(type, ref)` on such a class throws `NTConfigException` naming the other
-  overload; a model with a root field `@SerdeKey("$schema")` is refused with `NTConfigException`
-  (contract java-api, "Errors"). **Expected red**: does not compile.
+  overload; a model with a root field `@SerdeKey("\$schema")` is refused with `NTConfigException`, while
+  the same annotation on a `@Transient` (Kotlin) field is not refused (serde ignores it; contract java-api,
+  "Errors"). **Expected red**: does not compile.
 - [ ] T046 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
   `getSchemaReferenceStyle`, both `setSchemaReference` overloads (they keep the reference and the default
-  instance; T054 reads its version; they refuse a root field with the fixed key `$schema`, research R16)
+  instance; T054 reads its version; they refuse a root field with the fixed key `$schema` that `ConfigKeys.isIgnoredBySerde` does not
+  ignore, research R16)
   and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming strategies). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReferenceStyleRegistrationTest'`.
   **Commit (T045, T046)**: `feat(core): register schema reference styles and references`.

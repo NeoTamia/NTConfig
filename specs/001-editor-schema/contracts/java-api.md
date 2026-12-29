@@ -71,7 +71,9 @@ Errors:
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
 - `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has the fixed
-  key `$schema` (`@SerdeKey`, `@SerdeConfig(key)`): the model owns that key (research R16).
+  key `$schema` (`@SerdeKey`, `@SerdeConfig(key)`) and serde does not ignore it
+  (`ConfigKeys.isIgnoredBySerde`: static, synthetic, `transient`, `@SerdeSkip(ALWAYS)`): the model owns that
+  key (research R16). An ignored field declares no key, so it is never a collision.
 - A save with a reference into a root-key format whose naming strategy turns a root field into `$schema`
   fails with `NTConfigException`, nothing written.
 - A generated schema describes the files of the format it was generated for (research R18): publish, under
