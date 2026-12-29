@@ -243,7 +243,11 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   that fails) loads a file that gives every key, since nothing of the source is read then (R27 lazy fill
   source); two instances of a class without a public no-argument constructor, one with a null `motd` and
   one with `motd = "x"`, give each its own validation model: an explicit `motd: null` is accepted with the
-  first and a `missing-value` with the second (R14 validating signature). **Expected red**:
+  first and a `missing-value` with the second (R14 validating signature); a class without a public
+  no-argument constructor whose instance holds a write-invalid value (phase 4: a `@SerdeMax(10)` field at
+  99; any phase: a write `CUSTOM` assertion that fails) loads, at its first use, a file that gives every
+  key (R15 records the checks of an instance the caller passed instead of throwing), and a file without
+  that key gives one `missing-key` error at it naming the invalid value. **Expected red**:
   the load fails with "Missing configuration entry" at the first absent key.
 - [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
   tree; the values of the absent keys read lazily from the fill source of the call, field by field, or
@@ -487,7 +491,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 - [ ] T047 [US3] In `ValidationModels.java`, run the steps of R15 in order through `DeclaredConstraints`
   (`checkDeclarations`, `evaluateWrite(default instance)` before B's generation, the mapping of a render
   error, the schema build, the strict validation, `evaluateRead` of the rendered defaults), wrapping every
-  refusal into `NTConfigException` naming the field, before the file is read. **Done when**:
+  refusal into `NTConfigException` naming the field, before the file is read, except for a default instance
+  the caller passed, whose value checks are recorded per key (R15). **Done when**:
   `./gradlew :modules:core:test --tests 'ConstraintFirstUseTest'`. **Commit (T046, T047)**: `feat(core):
   refuse an inconsistent constraint at the first use of the model`.
 - [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`

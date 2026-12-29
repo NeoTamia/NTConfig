@@ -530,7 +530,20 @@ reports no cascade; neither does NTConfig).
      its anomalies. `Item(@SerdeAssert(NOT_EMPTY) host: String = "")` is a valid model (every file that
      gives `host` loads today, SC-004); only a fill or a replacement that would use the invalid default
      reports it (R27, R9). Steps 1 to 6 throw; step 7 only records.
-  An error at steps 1 to 6 throws `NTConfigException` naming the field (its path) and the anomaly or the
+  - **A default instance the caller passed** (a class without a public no-argument constructor, R14: the
+    instance given to `load(Path, T)` or `validate(Path, T)`, which is also the destination of the load):
+    steps 2, 3, 5 and 6 concern the **values** of that instance, not the model, so they **record instead of
+    throwing**, as step 7 does: a write-invalid destination (a field over its `@SerdeMax`, a write
+    assertion that fails) must not refuse a file that gives every key. Their anomalies are kept per key and
+    reported only where a value of that instance is used: a fill of an absent key (one `missing-key`
+    anomaly, ERROR, at that key, whose message names the invalid value of the instance and its anomaly)
+    or a replacement of a refused value (R9, dropped under the replaced path as any replacement). When the
+    render of step 3 fails, B's generation runs as for an occurrence with no rendered value (B R4: keys
+    from `ConfigKeys`, no `default` metadata, an adapted field described permissively with B's
+    `ADAPTER_FORM_UNKNOWN` warning). Steps 1 and 4 concern the declarations of the class and keep
+    throwing. A default instance NTConfig builds itself (a public no-argument constructor) keeps steps 1 to
+    6 throwing: its values are those of the model.
+  An error at steps 1 to 6 (but the recorded steps of an instance the caller passed) throws `NTConfigException` naming the field (its path) and the anomaly or the
   violation; a failed check leaves no cache entry, so every use fails the same way.
 - **Rationale**: US3 scenarios 4 and 5, "before any file read"; night-config owns the rules of its
   declarations (FR-032 holds through it).

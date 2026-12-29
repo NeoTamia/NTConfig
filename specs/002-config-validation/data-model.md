@@ -22,7 +22,8 @@ One per (model class, format class) and per `NTConfig` instance, built on first 
 | evaluates | `boolean` | true when the plan holds an assertion or a constraint and the serde context has an evaluator (R3, R9); the evaluation of the read and the write check run only then |
 
 Immutable. Built only when the model passes the first-use checks (R15), from the default instance of the
-public no-argument constructor, or from the instance of the first load when the class has none (R14);
+public no-argument constructor, or from the instance of the first load when the class has none (R14; the
+checks of the values of such an instance are recorded per key, never thrown, R15);
 cleared by `registerTypeAdapter`, `setNamingStrategy` (both), `clearNamingStrategy`, `registerFormat`
 (both): the state of the instance the generation reads (B plan, Performance Goals).
 
