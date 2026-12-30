@@ -224,7 +224,8 @@ the key-superset test passes for every test model.
   data-model "Type mapping" (scalars with every integer width, text formats, containers, maps with text
   and non-text keys (the non-text-key map defaults to empty: with entries the serializer refuses it, and
   generation fails as the save does), nested sections with two fields of the same class and different defaults, a
-  `@JvmRecord` record, a generic holder used as `Holder<String>`, an abstract field, a self-recursive and a
+  `@JvmRecord` record, a subclass model whose base class declares fields of its own (every inherited key
+  is described, data-model "Type mapping" model-class row), a generic holder used as `Holder<String>`, an abstract field, a self-recursive and a
   mutually recursive pair, two recursive classes with the same simple name in two objects, adapter fields
   of every written form, a model with `@ConfigVersion`, fields renamed by `@SerdeKey` and
   `@SerdeConfig(key)`, a `transient` and an `@SerdeSkip(ALWAYS)` field, a `@SerdeSkipSerializingIf(IS_EMPTY)`

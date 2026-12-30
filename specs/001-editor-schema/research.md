@@ -80,8 +80,9 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
 
 ## R4. Two sources: the declared types and the rendered default instance
 
-- **Decision**: the shape of each key comes from the declared Java type (reflection on the fields, with
-  the generic arguments resolved through the owner type). The **key names, the default values and the
+- **Decision**: the shape of each key comes from the declared Java type (reflection on the fields of the
+  class and of its superclasses up to `Object`, the class first, as the serializer walks them, with the
+  generic arguments resolved through the owner type). The **key names, the default values and the
   comments come from the tree NTConfig renders for the default instance** (the same `renderModel` as the
   save, header included). Where an occurrence has no rendered value of its own (the items of a list and
   the values of a map, written or not, since one item shape describes every entry; a field skipped at
