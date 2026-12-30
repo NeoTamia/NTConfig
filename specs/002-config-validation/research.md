@@ -20,7 +20,11 @@ three engines; the only new method, a `planWrite(source, destination)` overload 
 night-config spec 003, is for engine authors and not used by C), then 9a095ae7 and d8cfd95b (pushed: path-less
 violations of developer-built sections and of a stopped read; the self-check of the walk runs on read
 only, and on read a section whose fields were all skipped is checked like a developer-built one, its
-violations not located, which the empty-path rule of R9 covers)
+violations not located, which the empty-path rule of R9 covers), then a3bc5fc6 (pushed, after the
+CodeRabbit review of 004: on read the hook tests the assertions of a field before its constraints and
+checks the constraints only when they pass; a section whose fields are all skipped on read is checked on
+the values of the object, its violations without a path; a reload into a live object is also restored on
+a declaration error; a Jackson-only divergence of M13 that C does not meet)
 (`contracts/constraints-api.md` sections 1 to 10, rules E1 to E11, `contracts/constraint-annotations.md`, `contracts/pattern-subset.md`, `data-model.md` with 5b, its
 research R8b and R19), before its final review: small adjustments remain possible.
 
@@ -432,6 +436,11 @@ whole value validates alone").
     <class> are not checked: night-config cannot build it without a no-argument constructor", so that a
     report cannot look complete when it is not. The constraints exported to the schema are checked by
     NTSchema as for any model. Documented, and tested in T048.
+  Since 004 a3bc5fc6 the read hook tests the assertions of a field first and checks its constraints only
+  when they pass: a field whose assertion fails has no constraint violation in the evaluation. The
+  constraints the schema carries are still reported by NTSchema; a constraint the schema does not carry
+  (R26, R28) on that field is reported once its assertion passes, on the next load. Documented in the
+  report contract.
   Several fields, several anomalies; several failed conditions of one field, several anomalies. The
   result of the evaluation is not used: the deserialization of R2 fills the instance as today.
 - **Limits stated by 004**: no component of a record is asserted on read (004 E9), so none is reported (a
@@ -810,7 +819,8 @@ whole value validates alone").
 ## R24. A read into an existing object is restored on a constraint error
 
 - **Decision**: C relies on 004 C7 (R8b): a read into an existing object that ends with a
-  `SerdeConstraintException`, or with an inconsistent declaration met late, leaves the destination as it
+  `SerdeConstraintException`, or with an inconsistent declaration met late (a reload into a live object
+  included since 004 a3bc5fc6), leaves the destination as it
   was, with any of the three engines since 004 0906377a, nested objects and containers updated in place
   included. Hence,
   for the paths that deserialize into an object the caller holds (`load(Path, T)` and its overloads, the

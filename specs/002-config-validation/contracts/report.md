@@ -70,6 +70,10 @@ The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (
   converted by an adapter of its own or built by a developer `ValueDeserializer`, or a constraint violation
   of a load whose evaluation stopped early) is reported at `$`; its message names the field and its declaring
   class (`<field> of <class> (not located)`).
+- On a load, night-config checks the constraints of a field only when its assertions pass: a field with a
+  failed assertion reports the assertion, and those of its constraints the schema carries (from NTSchema);
+  a constraint the schema does not carry on that field (an adapted field, the text form of a
+  `BigInteger`) is reported once the assertion passes.
 - Order: after the NTSchema anomalies and the checks of NTConfig, the failures of night-config in its order
   (load: assertions post-order, then constraints pre-order; save: constraints, then assertions, both
   pre-order). An instance shared by several paths is reported at each of them.
