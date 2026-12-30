@@ -100,7 +100,8 @@ not a `Saveable` or `SaveableCommented` root:
 - From phase 4, for a model whose fields carry assertions or night-config constraints, the read is also
   evaluated by night-config (every failed `@SerdeAssert`, every constraint violation, research R9) before
   the deserialization, and those anomalies are part of the report.
-- The root `$schema` key of a root-key format (JSON, TOML) follows spec B: when the model does not declare
+- The root key of the reference style of a root-key format (`RootKey.key()`: `$schema` for JSON and TOML,
+  written `$schema` below) follows spec B: when the model does not declare
   it, the schema allows it, so it is never `unknown-key`, and it is not passed to the model; when the model
   declares it (a root field whose key is `$schema` in that format), it is a key of the model, validated
   like any other.
@@ -192,7 +193,10 @@ public record NTConfigWarning(
 ```
 
 A null `report` given to the canonical constructor becomes `ValidationReport.empty()`. The commit that adds
-the component is marked `!` (0.x, constitution). A `switch` over `Kind` needs a `default` branch (Javadoc).
+the component is marked `!` (0.x, constitution). A `switch` over `Kind` needs a `default` branch (Javadoc):
+B adds `SCHEMA_REFERENCE_NOT_WRITTEN` (its own source break, with an empty `unknownKeys`) and C adds
+`VALIDATION`; C's own code (`Warnings.logLines`, the default handler) switches with a `default` branch and
+reads `unknownKeys` and `report` without assuming they are filled for a kind it does not know.
 
 ## `NTConfigWarningHandler.logging()` (changed behaviour)
 

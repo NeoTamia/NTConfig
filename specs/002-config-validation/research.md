@@ -24,7 +24,9 @@ violations not located, which the empty-path rule of R9 covers), then a3bc5fc6 (
 CodeRabbit review of 004: on read the hook tests the assertions of a field before its constraints and
 checks the constraints only when they pass; a section whose fields are all skipped on read is checked on
 the values of the object, its violations without a path; a reload into a live object is also restored on
-a declaration error; a Jackson-only divergence of M13 that C does not meet)
+a declaration error; a Jackson-only divergence of M13 that C does not meet), then e725fe96 (pushed: in
+that Jackson case `serializeFields` into an existing configuration may keep partial entries; C's save
+renders into a fresh in-memory tree first, R23, so it is not concerned)
 (`contracts/constraints-api.md` sections 1 to 10, rules E1 to E11, `contracts/constraint-annotations.md`, `contracts/pattern-subset.md`, `data-model.md` with 5b, its
 research R8b and R19), before its final review: small adjustments remain possible.
 
@@ -272,7 +274,11 @@ Outcome of the first assumptions:
   under its key (`ConfigKeys.keyOf(field, strategy)`, the version key included as B); for a list, a set or
   an array, each item with its index; for a `Map<String, V>`, each value under its key. It visits
   `(Path, Field, Type declared, Object read value)` for every present value; an absent key is not visited.
-  The type resolution is the one of B (generic arguments through the owner type).
+  The type resolution is the one of B (generic arguments through the owner type). For a recursive
+  generic model the walk follows B's definitions, keyed by the resolved type (`Node<String>` and
+  `Node<Integer>` are two): a class met again on the descent under other type arguments is `any()` with an
+  `UNRESOLVED_TYPE` warning in B's schema, so NTSchema checks nothing below it, and the walk visits its
+  values with their declared types for the probes of R8 only where the type is resolved.
 - **Rationale**: the NTConfig checks (R8, R9) need the declared type and the field at a path. The walker
   uses the same key source as the schema of B and as `UnknownKeyDetector`; a test pins that every path it
   visits on the rendered default tree of every test model is described by the schema (`SchemaShapes`).
@@ -313,9 +319,9 @@ whole value validates alone").
   - a `float`/`Float` field: the fork refuses a lossy conversion (`RiskyNumberDeserializer`, "the
     conversion would be lossy"); reported as `ntconfig:precision-loss` with severity ERROR in every mode,
     since the load cannot proceed;
-  - a type the fork reads from text that the schema of B does not fully decide (`Path`, `File`, `URI`,
-    which B writes as a plain `string()` since its review, and `URL`, whose `format: uri` accepts texts
-    `java.net.URL` refuses, an unknown protocol for one; the other text deserializers of
+  - a type the fork reads from text that the schema of B does not decide (`Path`, `File`, `URI` and `URL`,
+    which B writes as plain `string()`s since its review: a `URL` keeps unencoded spaces, so `format: uri`
+    did not fit it; the other text deserializers of
     `ObjectDeserializerBuilder` are the four temporals with a format, `UUID`, `BigInteger` and
     `BigDecimal`, which the schema decides): `invalid-format`, expected `<simple type name> text` (FR-014);
   - a **text for a declared type the fork cannot read from text** (no text deserializer and no type
@@ -461,8 +467,9 @@ whole value validates alone").
 ## R10. Unknown keys: from the report on load, from the detector on save
 
 - **Decision**: on load, the unknown keys are the `unknown-key` anomalies of the report (closed sections of
-  B, the version keys allowed, and the root `$schema` of a root-key format allowed when the model does not
-  declare it; a model that declares `$schema` owns it and its value is checked as its field, B R16), with the suggestion of NTSchema in the message
+  B, the version keys allowed, and the root key of the reference style of a root-key format, the key
+  `RootKey.key()` registers (`$schema` for JSON and TOML, so written below), allowed when the model does not
+  declare it; a model that declares that key owns it and its value is checked as its field, B R16), with the suggestion of NTSchema in the message
   (FR-043) and the index in the path of a list item. The load no longer emits an `UNKNOWN_KEYS` warning:
   the `VALIDATION` warning carries them (R11), and `MigrationResult.unknownKeys()` lists their paths. The
   save keeps `UnknownKeyDetector` (it compares two trees and drives the removal and the backup); its

@@ -45,7 +45,7 @@ Only present values are visited.
 |---|---|---|
 | `ADAPTER` | `NTConfig.hasTypeAdapter(type)` | `ntconfig:adapter`, ERROR |
 | `FLOAT` | `float`, `Float` | `ntconfig:precision-loss`, ERROR in every mode |
-| `TEXT_TYPE` | `Path`, `File`, `URI` (no format in B's schema), `URL` (a format wider than `java.net.URL`) | `invalid-format`, ERROR |
+| `TEXT_TYPE` | `Path`, `File`, `URI`, `URL` (plain `string()`s in B's schema) | `invalid-format`, ERROR |
 | `UNREADABLE_TEXT` | a text for a type the fork cannot read from text and with no adapter (`OffsetDateTime`, `ZonedDateTime`, another `Temporal`, a type of the developer) | `ntconfig:deserialization`, ERROR: a model error, the message tells to register a type adapter (R8) |
 
 A probe converts the value alone through `SerdeContext.deserialize(Object, Type)` of the format, catches
@@ -189,7 +189,8 @@ save(path or FileConfig, object) of a model with model.evaluates
 7. **Explicit null** (R21): `missing-value` error for every field B R8 does not make nullable, and for every
    field with a read-phase `@SerdeAssert(NOT_NULL)` (R25); no anomaly for a field whose read replaces or
    skips a null (a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip, R28), whatever B R8 says, `NOT_NULL` included.
-8. **Reserved keys**: the version keys are never unknown. The root `$schema` of a root-key format is never
+8. **Reserved keys**: the version keys are never unknown. The root key of the reference style of a
+   root-key format (`RootKey.key()`, `$schema` for JSON and TOML) is never
    unknown when the model does not declare it (the schema of B allows it); a model that declares it owns
    it, and its value is validated as the declared field (B R16).
 9. **Same rule as the editor** (SC-002): every constraint of the report is a keyword of the written schema,
