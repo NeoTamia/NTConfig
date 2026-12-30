@@ -117,8 +117,9 @@ field (R15). A field with a type adapter gets none of them (R26).
 | `SerdeEvaluationException.getPartialEvaluation()` | each failure as the rows above | as above | as above |
 
 The path is the `List<Object>` of night-config (keys and indices) as a `JsonPath` (`Path.of(segments)`);
-an empty path (a failure whose instance night-config cannot locate: an assertion failure, or a constraint
-violation inside a section an adapter of its own converts) is the root `$`, and the
+an empty path (a failure whose instance night-config cannot locate: an assertion failure, a constraint
+violation inside a section an adapter of its own or a developer `ValueDeserializer` builds, or a
+constraint violation of a stopped read) is the root `$`, and the
 message, which then names the field and its declaring class, says where to look. The message is the one
 of night-config. One anomaly per failure: the failures of one field are never grouped (R9).
 
@@ -162,11 +163,12 @@ save(path or FileConfig, object) of a model with model.evaluates
    save: constraints pre-order, then assertions pre-order). A shared container or instance is reported at
    each of its paths, by NTSchema and by night-config (004 E11). Tests assert the order only where these
    rules fix it.
-2. **No cascade**: NTConfig checks no value at or below a path that holds a conversion error (an ERROR the
-   type schema of R8 also gives), and the evaluation of night-config never sees such a value (replaced by
-   its default, R9); a value whose only errors are declared rules is kept and checked further (its own
-   assertions, its items); an evaluation anomaly is dropped there only when the report holds the same path
-   and category; the backstop adds one anomaly, or
+2. **No cascade**: NTConfig checks no value at or below a path that holds a conversion error (the type
+   validator reports an error at the same path, R8), and the evaluation of night-config never sees such a
+   value (replaced by its default, R9); a value whose only errors are declared rules is kept and checked
+   further (its own assertions, its items); an evaluation anomaly is dropped there only when the report
+   holds the same rule at that path (the same category, a held alternative of that category, or the schema
+   category of an exported assertion, R9); the backstop adds one anomaly, or
    one per violation of a `SerdeConstraintException`.
 3. **Paths** are NTSchema `Path` values of the current version of the model, list indices included.
 4. **Absent keys** (R27): each gives one `ntconfig:default-filled` warning, in both modes, and takes the
@@ -180,6 +182,10 @@ save(path or FileConfig, object) of a model with model.evaluates
    in both modes (R27), and so is the `ntconfig:assertion` of a `validate` whose assertions cannot be
    evaluated (R9, a model night-config cannot build). Everything else is an error in both modes.
 6. **Arbitrary-precision numbers** (R20): a numeric text or a number gives no anomaly.
+6b. **Non-finite numbers** (R5): a `NaN` or an infinity loads into a `double`/`Double` field with no
+   anomaly, an infinity into a `float`/`Float` field, as the fork reads them today (NTSchema's `wrong-type`
+   is dropped there, and triggers no replacement); a `NaN` at a `float` and a non-finite number at any other
+   field stay `wrong-type`.
 7. **Explicit null** (R21): `missing-value` error for every field B R8 does not make nullable, and for every
    field with a read-phase `@SerdeAssert(NOT_NULL)` (R25); no anomaly for a field whose read replaces or
    skips a null (a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip, R28), whatever B R8 says, `NOT_NULL` included.

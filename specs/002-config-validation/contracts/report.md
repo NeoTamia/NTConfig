@@ -18,6 +18,8 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | malformed date, time, instant, UUID (FR-014) | `invalid-format` | ERROR | ERROR | `date (RFC 3339 full-date)` | `"2026-13-01"` |
 | malformed text for `Path`, `File`, `URI`, `URL` (FR-014, probe) | `invalid-format` | ERROR | ERROR | `Path text` | `"a\u0000b"` (a NUL the platform refuses) |
 | text for a declared type the fork cannot read from text, with no adapter (`OffsetDateTime`): a model error (R8) | `ntconfig:deserialization` | ERROR | ERROR | `a value night-config can read as OffsetDateTime` | `"2026-12-30T10:00:00Z"` |
+| `NaN` or infinity at a `double`/`Double`, infinity at a `float`/`Float` (R5) | none: loads as today | | | | |
+| `NaN` at a `float`/`Float`, a non-finite number at any other field (R5) | `wrong-type` | ERROR | ERROR | `number` | `NaN` |
 | non-numeric text for `BigInteger`/`BigDecimal` (R20) | `no-alternative-matches` | ERROR | ERROR | as NTSchema | `"abc"` |
 | unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
 | key of the model absent from the file, filled with its default (FR-009, R27) | `ntconfig:default-filled` | WARNING | WARNING | `key "port"` | `<absent>` |
@@ -62,8 +64,9 @@ The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (
   anomalies at the same path, with their own `expected` (`@SerdeAssert(NOT_NULL)`,
   `@SerdeAssert(NOT_EMPTY)`).
 - A failure night-config cannot locate (an empty path: an assertion of an object built by a deserializer
-  of the developer or of a load whose evaluation stopped early, or a constraint violation inside a section
-  converted by an adapter of its own) is reported at `$`; its message names the field and its declaring
+  of the developer or of a load whose evaluation stopped early, a constraint violation inside a section
+  converted by an adapter of its own or built by a developer `ValueDeserializer`, or a constraint violation
+  of a load whose evaluation stopped early) is reported at `$`; its message names the field and its declaring
   class (`<field> of <class> (not located)`).
 - Order: after the NTSchema anomalies and the checks of NTConfig, the failures of night-config in its order
   (load: assertions post-order, then constraints pre-order; save: constraints, then assertions, both

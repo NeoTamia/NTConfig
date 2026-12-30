@@ -56,8 +56,8 @@ research R8b and R19), before its final review: small adjustments remain possibl
   NTSchema Validator on the schema of B             -> report, normal or strict options (R12)
   NTConfig checks on the values the report accepts  -> precision, conversion probes (R8)
   phase 4: evaluation of the read by night-config   -> assertions and constraints, on the filled tree
-                                                       where every value already refused is replaced by
-                                                       its default (R9)
+                                                       where only the values night-config cannot convert
+                                                       are replaced by their default (R9)
   merge, severities of the mode, messages           -> one ValidationReport (R6, R12, R19)
   report has an error?
     yes -> throw NTConfigValidationException(file, report, LOAD): nothing deserialized, nothing written
@@ -129,8 +129,9 @@ Outcome of the first assumptions:
   `SerdeConstraintException`, which stops the evaluation (E4, E10); an inconsistent declaration found
   during the conversion (a class reached only through an open type) stops it too, with a
   `SerdeEvaluationException`, while one reachable from the declared types raises its `SerdeException`
-  before any conversion; a partial evaluation holds, on read, the assertion failures collected so far and
-  no constraint violation (the constraints of a read are walked after the conversion), on write, only the
+  before any conversion; a partial evaluation holds, on read, the assertion failures collected so far and,
+  since 004 9a095ae7, the constraint violations the hooks recorded before the error, all without a path
+  (the walk that locates them needs the result), on write, only the
   failures found before the error (with the default engine, those of the fields converted before it, since
   004 checks a write field by field at the field hook, 9e221eab) (E10). Since cd706e84 (no API change):
   - a **normal write** checks the constraints of a field at the field hook of the default engine, on the
@@ -211,11 +212,17 @@ Outcome of the first assumptions:
   of R8, while a TOML native one (converted to its ISO text here) is the value the fork assigns as is. Any
   other object is kept: NTSchema reports it `wrong-type` (found `<full.name.of.the.Class>`, its rendering).
   A **non-finite number** (`.nan`, `.inf` in YAML, `nan`, `inf` in TOML) is kept as read: NTSchema reports
-  `NaN` and infinities `wrong-type`, but the fork reads them into a `double` or a `float` today (SC-004), so C
-  drops that `wrong-type` anomaly when its field is a `double`, a `Double`, a `float` or a `Float`; a declared
-  bound of such a field is checked by the evaluation with the rules of 004 (`Minimum` refuses `NaN` and
-  `-Inf`, accepts `+Inf`). At any other field (an integer, a text) the `wrong-type` stays an error. B writes
-  no `default` for a non-finite default (its `SchemaJsonValues` has no JSON value for it); C needs none.
+  `NaN` and infinities `wrong-type`, but the fork reads every non-finite number into a `double`/`Double`,
+  and an infinity into a `float`/`Float`, today (SC-004); it refuses a `NaN` for a `float` (its lossy check,
+  `StandardDeserializers` `RiskyNumberDeserializer`, compares `doubleValue()` with the float and `NaN` is
+  never equal). So C drops that `wrong-type` anomaly exactly where the fork reads the value: a non-finite
+  number at a `double`/`Double` field, an infinity at a `float`/`Float` field. A `NaN` at a `float` keeps its
+  `wrong-type`, and so does a non-finite number at any other field (an integer, a text). A dropped
+  `wrong-type` is not a conversion error, so it triggers no replacement (R9). A declared bound of such a
+  field is checked by the evaluation with the rules of 004 (`Minimum` refuses `NaN` and `-Inf`, accepts
+  `+Inf`). C converts loaded data with its own `ReadTreeValues`, never with B's `SchemaJsonValues`, so B's
+  `SchemaJsonValues.NO_VALUE` sentinel for a non-finite value (B writes no `default` for it) never reaches
+  the validation: the read `Double` goes to NTSchema as it is.
 - **Rationale**: NTSchema validates generic JSON values (contract java-api, `Validator.validate`); B's
   `SchemaJsonValues` converts a *rendered default* (Float through `Float.toString`), while a read value must
   keep what the file holds, `25565.0` included, for `decimal-for-integer`.
@@ -232,12 +239,12 @@ Outcome of the first assumptions:
   | `PRECISION_LOSS` | `ntconfig:precision-loss` | WARNING | an integer read for a `double`/`Double` that the conversion does not keep exactly (R8) |
   | `ASSERTION` | `ntconfig:assertion` | ERROR | a failed `@SerdeAssert` that the schema does not express (R9, R25), or a `SerdeAssertException` of the backstop (R4) |
   | `ADAPTER` | `ntconfig:adapter` | ERROR | the type adapter of the field refuses the value (R8) |
-  | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | the backstop (R4) |
+  | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | the backstop (R4), a text for a type the fork cannot read from text (R8), the stopping error of an evaluation (R9, R23) |
   | `DEFAULT_FILLED` | `ntconfig:default-filled` | WARNING | a key of the model absent from the file, filled with its default (R27); a warning in strict mode too |
 
   The other anomalies are NTSchema categories: `wrong-type`, `missing-value`, `out-of-range` (type
-  capacity, FR-008, and the declared bounds), `invalid-format` (temporals, UUID, URI, and the conversion
-  probes of R8), `not-in-enum` (with the allowed values and the case suggestion), `pattern-mismatch`,
+  capacity, FR-008, and the declared bounds), `invalid-format` (the temporals and UUID through the formats
+  of B, `Path`, `File`, `URI` and `URL` through the conversion probes of R8), `not-in-enum` (with the allowed values and the case suggestion), `pattern-mismatch`,
   `invalid-length`, `invalid-size`, `unknown-key` (with the suggestion, FR-043), `decimal-for-integer`,
   `no-alternative-matches` (a non-numeric text for a `BigInteger`/`BigDecimal`, through the `anyOf` of B).
   A constraint violation of night-config (evaluation, backstop, save) takes the NTSchema category of its
@@ -268,13 +275,19 @@ Outcome of the first assumptions:
 ## R8. The checks of NTConfig
 
 Run on the values whose path, and every parent path, hold no **conversion** error of the NTSchema report
-(NTSchema reports no cascade; neither does NTConfig). An error is a conversion error unless the value passes
-the **type schema** of its occurrence: the shape B gives the declared type alone, without the declared
-constraints and exported assertions of C (the validation model keeps that schema beside the full one, R14).
-A value that passes the type schema and fails the full one fails only declared rules (a declared bound, a
-length, a size, a pattern, allowed values, an exported `NOT_EMPTY`/`NOT_NULL`): night-config converts it, so
-the checks go on at it and below it. Items below a container whose only error is `invalid-size` are
-therefore still probed and evaluated.
+(NTSchema reports no cascade; neither does NTConfig). An ERROR at a path is a conversion error **when the
+type validator reports an error at the same path** (an ERROR anomaly at that path, or an alternative it
+holds at that path). The **type schema** is the schema B generates without C's declared-constraints
+contributor, without the enumeration of allowed values and without the `NOT_NULLABLE` override of
+`NOT_NULL` (it keeps B's own rules and the `NULLABLE` override of R28, since night-config converts a null
+there); the validation model builds it beside the full one in phase 4 (R14; before phase 4 C adds no rule,
+and the full schema is the type schema). The type validator runs only when the full report holds an
+ERROR, on the same tree, so a valid file pays nothing (SC-005). A value whose error the type validator does
+not report fails only declared rules (a declared bound, a length, a size, a pattern, allowed values, an
+exported `NOT_EMPTY`/`NOT_NULL`): night-config converts it, so the checks go on at it and below it. Items
+below a container whose only error is `invalid-size` are therefore still probed and evaluated; a list with
+one wrong-typed item and an `invalid-size` keeps its other items (the comparison is per path, never "the
+whole value validates alone").
 
 - **Precision loss** (FR-011): an integer value (`Integer`, `Long`, `BigInteger`) at a `double`/`Double`
   field is converted as the fork converts it (`Number.doubleValue()`, `RiskyNumberDeserializer`); when
@@ -339,9 +352,13 @@ therefore still probed and evaluated.
     an anomaly of the evaluation at or below a replaced path is **dropped** (that path already holds its
     error, and the replacing value, from the fill source or a fresh instance, is not the value of the
     file), so a replacement never adds an anomaly. At a kept path, an anomaly of the evaluation is dropped
-    **only when the report already holds one at the same path with the same category** (the exported
-    constraint NTSchema found first); any other one (a `CUSTOM` assertion beside an `invalid-length`, a
-    constraint the schema does not carry) is reported. A failure with an **empty path** (anchored at `$`, its
+    **only when the report already holds the same rule there**, found by NTSchema first: an anomaly at the
+    same path with the same category, or one whose held alternatives (`Anomaly.alternatives()`) hold that
+    category at that path (a `no-alternative-matches` of B's `anyOf` for a `BigInteger`, whose integer
+    alternative holds the `out-of-range`, R28); and, for an `AssertionFailure` of an **exported** condition
+    (R25), its schema category at that path (`NOT_EMPTY`: `invalid-length` or `invalid-size`; `NOT_NULL`:
+    `missing-value`). Any other one (a `CUSTOM` assertion beside an `invalid-length`, a constraint the schema
+    does not carry, the text form of a `BigInteger`) is reported. A failure with an **empty path** (anchored at `$`, its
     message naming its field and class) is dropped only when its field belongs to a class that a replaced
     value holds: the class of a replaced value, or a class reachable from it through sections (the walk plan
     of R7 knows the declared type at each replaced path). Any other empty-path failure (an unrelated
@@ -355,25 +372,28 @@ therefore still probed and evaluated.
     annotation `{NOT_NULL, NOT_EMPTY}`, or two annotations) give two anomalies at the same path, never one
     grouped anomaly: each keeps its own `expected`, so a reader of the report (and a test) can tell which rule
     failed, and NTSchema reports two independent checks of one value the same way (a length and a pattern);
-  - an **empty path** (an instance night-config cannot locate: an assertion failure, 004 E7, or, since 004
-    c5849501, a constraint violation inside a section that an adapter of its own converts, whose
-    `ConstraintViolation.path()` and `SerdeConstraintException.getConfigPath()` may be empty) is anchored at
-    the root `$`, for both kinds and in the backstop of R4 too; the
+  - an **empty path** (an instance night-config cannot locate: an assertion failure, 004 E7; since 004
+    c5849501, a constraint violation inside a section that an adapter of its own converts; since 9a095ae7,
+    anything in or below a section a developer `ValueDeserializer` builds, and the constraint violations of
+    a stopped read; `ConstraintViolation.path()` and `SerdeConstraintException.getConfigPath()` may then be
+    empty) is anchored at the root `$`, for both kinds and in the backstop of R4 too, and dropped only by
+    the rule of replaced classes above; the
     message of night-config already names the field and its declaring class (`<field> of <class> (not
     located)`), and C keeps it, so the administrator still gets the rule and the developer the class. The
     root is the only `JsonPath` that is true for any key; a guessed path would point at a value that may
     not be the one checked;
   - each `ConstraintViolation` gives one anomaly
-    with the category of its kind (R6). The constraints exported to the schema were already checked by
-    NTSchema, and their refused values replaced, so a violation found here is either a constraint not exported
-    (R26) or a disagreement of the two engines, reported either way;
+    with the category of its kind (R6). The values that fail an exported constraint are kept and evaluated
+    (above), so such a violation is the normal case: it is dropped by the rule above when NTSchema already
+    holds the same rule at that path, and reported otherwise (a constraint the schema does not carry, R26,
+    R28, or a disagreement of the two engines);
   - a `SerdeEvaluationException` (the evaluation stopped on another error): its `getPartialEvaluation()`
     is mapped as above and added to the report in every case (with the default engine its assertion
     failures have empty paths, so they are anchored at `$` with messages that name the class of each
-    field; on read, assertion failures only: the
-    constraint violations of the read are walked after the conversion, so a stopped read loses the
-    violations of the constraints the schema does not carry, R26; the exported ones were checked by
-    NTSchema); its cause is mapped by kind, when the report has no error yet, and dropped otherwise (the
+    field; on read it holds the assertion failures and the constraint violations recorded by the hooks
+    before the error, all without a path, anchored at `$` the same way; the violations the walk after the
+    conversion would have found are lost, so a stopped read may miss violations of the constraints the
+    schema does not carry, R26; the exported ones are checked by NTSchema); its cause is mapped by kind, when the report has no error yet, and dropped otherwise (the
     load fails with the errors already found):
     - a `SerdeConstraintException` (a nested entry point called by an adapter or a provider, 004 E4): one
       anomaly per violation, category of its kind (R6);
@@ -519,8 +539,10 @@ therefore still probed and evaluated.
 ## R14. Cache and the 50 ms budget (SC-005)
 
 - **Decision**: a package-private `ValidationModels` cache, per `NTConfig` instance, keyed by (model class,
-  format class), holds the `SchemaDocument` generated by B, the two `Validator`s (normal, strict) and the
-  walk plan of the model (fields, keys, adapters, assertions, probes). It is filled on the first validation
+  format class), holds the `SchemaDocument` generated by B, the two `Validator`s (normal, strict), from
+  phase 4 the **type schema** and its strict `Validator` (R8: B's generation run a second time without C's
+  declared-constraints contributor, enumeration and `NOT_NULL` override), and the walk plan of the model
+  (fields, keys, adapters, assertions, probes). It is filled on the first validation
   of a key (R15) and **cleared** by every method that changes what the generation reads (B R24):
   `registerTypeAdapter`, both `setNamingStrategy`, `clearNamingStrategy`, both `registerFormat` (the
   reference style of a format). A `ConcurrentHashMap` with `computeIfAbsent`; the values are immutable.
@@ -877,7 +899,8 @@ therefore still probed and evaluated.
   `default` metadata of the schema and the first-use checks (R15), not the values of a fill.
 - **A missing file**: a plain load and `validate` check that the file exists before building the
   `FileConfig` (whose default builder, `GenericBuilder`, uses `FileNotFoundAction.CREATE_EMPTY`): a missing
-  file throws `NTConfigException` naming the path, and nothing is created. Without that, a typo in a path
+  file throws `NTConfigException` naming the path, and nothing is created. The check runs after the
+  first-use checks of R15 (which read no file), so a refused model gives its own error first. Without that, a typo in a path
   would create an empty file and, with the fill, load the class defaults. A `load(FileConfig, Class)` keeps
   the `FileNotFoundAction` its caller chose. An existing empty file is a valid file with every key absent:
   every key is filled and warned. The migrating calls keep their existing handling of a missing file

@@ -70,7 +70,9 @@ not a `Saveable` or `SaveableCommented` root:
 
 - **A missing file** (research R27): a plain `load` (every overload but `migrateAndLoad` and
   `loadAndUpdate`) of a path that does not exist throws `NTConfigException` naming the path and creates
-  nothing (before C the default `FileConfig` builder created an empty file); `validate` does the same; an
+  nothing (before C the default `FileConfig` builder created an empty file), after the first-use checks,
+  so a refused model gives its first-use error first; `validate` does the same; the JSON module now
+  registers the empty-tolerant JSON format (same writer), so an empty JSON file is valid too; an
   existing empty file loads with every default and one `ntconfig:default-filled` warning per filled key.
   `migrateAndLoad` and `loadAndUpdate` keep creating the file from the template, through the save (R23).
 - **Absent keys** (research R27): a key of the model that the file lacks takes the value of the fill
@@ -115,7 +117,9 @@ Changed behaviour of the save methods (`save` with a `String`, a `Path` or a `Fi
 `Strictness`, and the saves of `migrateAndLoad` and `loadAndUpdate`), from phase 4, for a model whose
 fields carry assertions or night-config constraints: the write is evaluated first; an object that violates
 them throws `NTConfigValidationException` (the target file, a report of every violation) and nothing is
-written, no backup taken (FR-034, research R23).
+written, no backup taken (FR-034, research R23). A save is also a first use of its class when no load came
+before (research R15, R23): it can throw the first-use `NTConfigException` (an inconsistent declaration, a
+constraint violated by a default NTConfig builds, a pattern NTSchema refuses) before anything is written.
 - `registerTypeAdapter`, `setNamingStrategy` (both overloads), `clearNamingStrategy` and `registerFormat`
   (both overloads) drop the cached validation models of the instance.
 

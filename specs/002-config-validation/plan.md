@@ -205,7 +205,13 @@ says something else than B:
    member stays as B writes it.
 8. **Absent keys** (R27): B's schema has no `required` (B FR-004), which C keeps; C makes the load agree
    with it by filling the absent keys, instead of failing.
-9. **Golden files**: unchanged, since B's example model declares no constraint and no assertion; a
+9. **A second generation, the type schema** (R8, R14): C runs B's generation a second time for the
+   validation model, without C's declared-constraints contributor, without the enumeration of allowed
+   values and without the `NOT_NULLABLE` override (B's own contributor and the `NULLABLE` override kept).
+   B ships one contributor list and no such mode, so C's implementation of B's seam takes a flag "declared
+   rules on/off" that the generator passes to the contributors and to the text and nullability overrides;
+   B's public `generateSchema` always uses "on". Only C's validation uses "off".
+10. **Golden files**: unchanged, since B's example model declares no constraint and no assertion; a
    constrained model gets its own golden file in phase 4.
 
 ## Complexity Tracking

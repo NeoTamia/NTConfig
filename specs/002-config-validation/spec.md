@@ -140,6 +140,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **Explicit null on a field whose read replaces or skips a null** (a default value provider for null, a skip whose condition is null, or a custom skip): accepted, as today, even with a "not null" assertion; a default or a skip for empty values does not concern a null.
 - **Explicit null value** for a field that does not accept it (a primitive, or a reference type that is neither `@Nullable` nor null by default, the rule of spec `001-editor-schema`): "missing value" error in every mode, with a message that tells to remove the key or to accept null.
 - **Arbitrary-precision numbers** (`BigInteger`, `BigDecimal`): a numeric text and a number are both accepted with no anomaly; a text that is not a number is an error.
+- **Non-finite numbers** (`.nan`, `.inf`): accepted as today for a double-precision field, and an infinity for a single-precision field; a NaN for a single-precision field, or a non-finite number for any other field, is a "wrong type" error (the fork refuses those today).
 - **Constraint on a field converted by an adapter**: checked by night-config on the Java value and reported on load and save; not in the schema (the shape written in the file is unknown), and the schema generation warns the developer.
 - **Assertions on records**: night-config asserts no component of a record on read; none is reported.
 - **Several failed conditions on one field**: each is reported on its own, at the same path.
