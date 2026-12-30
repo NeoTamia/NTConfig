@@ -32,7 +32,8 @@ own (R1, R2). Test only: nothing new (JUnit Platform, Kotlin test, already there
 (`GeneratedSchema.writeTo`).
 
 **Testing**: JUnit Platform. Generation, reference and editor-proxy tests in `modules/core` (it reads
-YAML, JSON and TOML in its tests); style registration tests in `modules/yaml` and `modules/json`; golden
+YAML, JSON and TOML in its tests); style registration tests in `modules/yaml`, `modules/json` and `modules/toml` (plus the
+`#:schema` guard in `modules/toml`); golden
 files for the example model;
 the NTSchema `Validator` as a proxy of the editor (R22); a manual VS Code check
 ([quickstart.md](quickstart.md)).
@@ -52,7 +53,7 @@ keys on that state as well as on (model, defaults, format), or is dropped when t
 exhaustive `switch` over the NTSchema `Schema` outside one walker (R12); never read the text of
 `format()`; the save keeps its existing order (render, unknown keys, strict check, backup, report, write).
 
-**Scale/Scope**: about 12 production classes in `modules/core`, 1 line each in the YAML and JSON modules,
+**Scale/Scope**: about 12 production classes in `modules/core`, 1 line each in the YAML, JSON and TOML modules,
 the root demo, the user documentation (`docs/configuration.md`, `README.md`).
 
 ## Constitution Check
