@@ -568,8 +568,10 @@ it reports nothing and backs nothing up.
 
 - [ ] T067 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaInferenceTest.kt` (R21;
   data-model.md `SchemaWarning.reason`): the schema of a `SaveableCommented` root is inferred from its
-  rendered default (texts, integers without bounds, numbers, booleans, lists by their first item, closed
-  sections), with one `INFERRED_FROM_SAVEABLE` warning at `$`, and passes the key-superset invariant.
+  rendered default (texts, integers without bounds, numbers, booleans, closed sections, list items merged
+  over every item, R21), with one `INFERRED_FROM_SAVEABLE` warning at `$`, and passes the key-superset
+  invariant; a list `[{"a": 1}, {"b": 2}]` gets one closed item section with `a` and `b`; a list mixing a
+  text and a number gets `any()` items; an empty list gets `any()` items.
   **Expected red**: `generateSchema` on a `Saveable` describes no key (the invariant throws).
 - [ ] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
   roots to it in `SchemaGenerator.java`. **Done when**:

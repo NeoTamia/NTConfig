@@ -437,8 +437,12 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 ## R21. `Saveable` models
 
 - **Decision**: a `Saveable` or `SaveableCommented` root has no fields to read: its schema is inferred
-  from the rendered default tree (texts, integers with no bound, numbers, booleans, lists described by
-  their first item, closed sections), with one `SchemaWarning` at the root.
+  from the rendered default tree (texts, integers with no bound, numbers, booleans, closed sections),
+  with one `SchemaWarning` at the root. The item shape of a list is the **merge of all its items**, not
+  of the first one: sections merge into one closed section holding the union of their keys, each key
+  merged the same way across the items that have it; two different kinds at one place (a text and a
+  number, a section and a text) give `any()` there; an empty list gets `any()` items. So every written
+  entry is described (the key-superset invariant holds for `[{"a": 1}, {"b": 2}]`).
 - **Rationale**: the save of a `Saveable` already removes the keys it does not render (unknown keys), so
   closed sections match the runtime.
 
