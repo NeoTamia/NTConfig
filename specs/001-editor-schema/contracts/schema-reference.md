@@ -9,8 +9,8 @@ Normative: a change to any line below is a change of this contract. Decisions: r
   `<baseName>.schema.json` otherwise. `<version>` is the text of `MigrationVersion` (`3`, `1.2.0`), the
   current version of the model (the version of its default instance, research R19): every file a release
   writes names the schema of that release.
-- Format: a schema is generated for one format (naming strategy, written forms, the root `$schema` key of
-  a root-key format) and describes the files of that format; the name does not carry the format, so a
+- Format: a schema is generated for one format (naming strategy, the root `$schema` key of a
+  root-key format) and describes the files of that format; the name does not carry the format, so a
   base name is published with the schema of the format of the files that reference it (research R18).
 - Content: the output of the NTSchema `SchemaWriter` of the chosen dialect (draft-07 by default):
   indented JSON, LF, final line break, deterministic. `$schema` names the meta-schema of the dialect;

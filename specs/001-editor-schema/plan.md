@@ -170,7 +170,7 @@ NTSchema model and writer without redefining them.
    `missing-value` for it; files that loaded before with such a null would then fail, which C SC-004
    (every file that loaded still loads) must account for.
 5. **One reference per model class, one schema per format** (R18): a schema describes the files of one
-   format (naming strategy, written forms, root `$schema`), and the file name does not carry the format. A
+   format (naming strategy, root `$schema`), and the file name does not carry the format. A
    model whose files use two formats needs two base names, hence two NTConfig instances. Documented;
    revisit if it is asked for.
 6. **Nullability in Kotlin** (R8): Kotlin nullable types are invisible at runtime without a metadata
