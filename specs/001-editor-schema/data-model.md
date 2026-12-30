@@ -104,7 +104,7 @@ section).
 | `Instant` | `string().format(DATE_TIME)` | |
 | other `Temporal` | `string()` | R6 |
 | `UUID` | `string().format(UUID)` | |
-| `URL` | `string().format(URI)` | always absolute |
+| `URL` | `string()` | `java.net.URL` accepts and writes characters RFC 3986 refuses (an unencoded space: `https://example.com/a b`), which `format: uri` would underline |
 | `URI` | `string()` | may be relative (`relative/path`), which `format: uri` (absolute, scheme mandatory) refuses; NTSchema 0.1.0 has no `uri-reference` |
 | `Path`, `File` | `string()` | |
 | `Set<E>` | `set(<E>)` | |

@@ -145,9 +145,12 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   (NTSchema 001-R7). `OffsetDateTime`, `OffsetTime`, `ZonedDateTime` and the other temporals are plain
   texts with no format: their `toString()` omits zero seconds (refused by RFC 3339) or adds a zone id.
 - **Paths and addresses**: `Path` and `File` are texts with no format (no JSON Schema format matches a
-  file path); `URL` is a text with the `URI` format (a `URL` is always absolute); `URI` is a plain text, since a
-  `java.net.URI` may be relative and the fork writes it as given, while NTSchema's `URI` format requires an
-  absolute URI (scheme mandatory) and 0.1.0 has no `uri-reference` format; `UUID` uses the `UUID` format.
+  file path); `URI` and `URL` are plain texts too: a `java.net.URI` may be relative, a `java.net.URL` accepts
+  characters RFC 3986 refuses (`new URL("https://example.com/a b")` keeps the space), and the fork writes
+  both with `toString()`, while NTSchema's `URI` format requires an absolute RFC 3986 URI and 0.1.0 has no
+  `uri-reference` format. A format would refuse values the runtime loads (spec C validates every load
+  against this schema). This replaces the earlier choice of `format: uri` for `URL`, which assumed a
+  `URL` is always a valid absolute URI; `UUID` uses the `UUID` format.
 - **`char`**: a one-character text. The fork turns a `char` into an integer only when the format of the
   destination does not support it (`ObjectSerializerBuilder`), and NTConfig always renders into
   `CommentedConfig.inMemory()`, whose format supports `Character`: the rendered value stays a
