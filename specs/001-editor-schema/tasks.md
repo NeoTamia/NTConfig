@@ -35,7 +35,8 @@ branch and one PR, mergeable on its own: it ends on a green gate.
   The test models live in `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaModels.kt` (T023).
   A test outside `re.neotamia.config` that must validate a file (read it back with night-config, convert it
   to a JSON value) goes through `modules/core/src/test/kotlin/re/neotamia/config/SchemaTestAccess.kt`
-  (T023), a test-only file of the same package that exposes `SchemaJsonValues.toJson` and
+  (T023), a test-only file of the same package that exposes `SchemaJsonValues.toJson` (and its sentinel
+  `NO_VALUE`) and
   `SchemaShapes.describes` as public top-level functions; no test calls a package-private class from
   another package.
   Files are written under a JUnit `@TempDir`.
@@ -126,11 +127,14 @@ the public value types.
   `List` stays a list, `NullObject.NULL_OBJECT` and `null` become `null`, `0.1f` becomes
   `BigDecimal("0.1")`, a `Character` a one-character `String`, `Byte`/`Short`/`Integer`/`Long`/`Double`/`Boolean`/`String`
   are kept (a `byte` or `short` field renders as `Byte` or `Short`); a `NaN` or infinite `Float` or `Double`,
-  alone or inside a section or a list, has no JSON value (`toJson` returns empty, so the generator omits that
-  `default`: NTSchema refuses a non-finite default); another Java object throws `IllegalArgumentException` naming its class. **Expected red**: does
+  alone or inside a section or a list, has no JSON value: `toJson` returns the sentinel
+  `SchemaJsonValues.NO_VALUE` (never `null`, which is the JSON value of `NullObject` and a real default
+  for NTSchema), and the generator then omits that `default`, since NTSchema refuses a non-finite one; another Java object throws `IllegalArgumentException` naming its class. **Expected red**: does
   not compile (`SchemaJsonValues` absent).
 - [ ] T009 Create `modules/core/src/main/java/re/neotamia/config/SchemaJsonValues.java` (package-private,
-  `static Object toJson(Object rendered)`). **Done when**:
+  `static Object toJson(Object rendered)`, and `static final Object NO_VALUE`, a package-private sentinel
+  returned for a value with no JSON form; `toJson` of a section or a list that holds a non-finite number
+  returns `NO_VALUE` for the whole value). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaJsonValuesTest'`.
   **Commit (T008, T009)**: `feat(core): convert rendered values to JSON values`.
 - [ ] T010 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaCommentsTest.kt` (R9): a null or
@@ -268,10 +272,12 @@ the key-superset test passes for every test model.
   field with a null default or a runtime `@Nullable` is nullable, a primitive never; the `transient` and
   `@SerdeSkip(ALWAYS)` fields are absent; a field skipped on a condition (`@SerdeSkipSerializingIf(IS_EMPTY)`
   with an empty default, `@SerdeSkip(IS_NULL)` with a null default) is present without a default, and the
-  same field with a default the instance writes (a non-empty list) is present with that default.
+  same field with a default the instance writes (a non-empty list) is present with that default; a key
+  whose default is `Double.NaN` (and one whose default is a section holding `Double.POSITIVE_INFINITY`) has
+  no `default` keyword, not `"default": null` (data-model "Metadata of an occurrence", `default`).
   **Expected red**: no description, nothing nullable, the conditionally skipped fields absent.
-- [ ] T029 [US1] Apply comments (T011), nullability (T013) and the skip rules (rule 3) in
-  `SchemaGenerator.java`. **Done when**:
+- [ ] T029 [US1] Apply comments (T011), nullability (T013), the skip rules (rule 3) and the omission of a
+  default for which `SchemaJsonValues.toJson` returns `NO_VALUE` in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationMetadataTest'`.
   **Commit (T028, T029)**: `feat(core): describe comments, missing values and skipped keys`.
 - [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
@@ -412,7 +418,8 @@ fixtures with the NTSchema validator against the generated schema.
 - [ ] T051 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
   `re.neotamia.config`: it calls `SchemaJsonValues`; R22, US1
   scenarios 2, 4, 5, 7, 9; SC-001 automated part): the YAML file saved for `ExampleModel`, read back with
-  night-config and converted with `SchemaJsonValues`, validates against the generated document with no
+  night-config and converted with `SchemaJsonValues` (the saved file holds no non-finite number, so the
+  conversion never gives `NO_VALUE`: the test asserts it), validates against the generated document with no
   anomaly; fixtures derived from it give exactly: `nmae` instead of `name` `unknown-key` at `$.nmae`; a typo
   in a nested section `unknown-key` at its path; `toto: 3000000000` `out-of-range` at `$.toto`; an empty
   `toto:` `missing-value`; an empty value for a field that accepts it (a field of `ExampleModel` with a
