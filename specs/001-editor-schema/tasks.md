@@ -251,7 +251,7 @@ the key-superset test passes for every test model.
   whole `:modules:core:test` suite. **Commit (T024, T025)**: `feat(core): generate the skeleton of the schema of a model`.
 - [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationScalarsTest.kt`
   (FR-002, FR-005, FR-011; type mapping rows `boolean` to enum): each scalar gets its shape and the bounds
-  of its type (through the contributors of T015); a `char` follows its written form; an enumeration lists
+  of its type (through the contributors of T015); a `char` is a one-character text (`string().minLength(1).maxLength(1)`); an enumeration lists
   its constant names; the version field has its type and no `const` nor `enum`. **Expected red**: every
   scalar is `any()` (the fallback of T025).
 - [ ] T027 [US1] Add the scalar rows to `SchemaTypeShapes.java`, and apply the final `NumericBounds` of the
@@ -328,8 +328,9 @@ the key-superset test passes for every test model.
   `re.neotamia.config`: it calls `SchemaShapes` and the invariant check of `SchemaGenerator`)
   (FR-008, SC-002, rule 2): for every model of `SchemaModels.kt` and `ExampleModel`, in YAML, JSON and TOML
   and with the kebab, snake and identity naming strategies (the TOML leg leaves out the models that render
-  a null value: `TomlFormat.supportsType(null)` is false, and one assertion records what a TOML save of
-  such a model does today, without changing it), every key path of the file `save` writes for
+  a null value: `TomlFormat.supportsType(null)` is false; the JSON and TOML legs leave out the model with a
+  `char` field: the render keeps a `Character`, which their writers refuse; one assertion per exclusion
+  records what that save does today, without changing it), every key path of the file `save` writes for
   the default instance (read back with night-config) is described (`SchemaShapes.describes`); and the
   invariant check of `SchemaGenerator`, given a hand-built document missing one key of a rendered tree,
   throws `NTConfigException` whose message holds that JSONPath. **Expected red**: the invariant check does

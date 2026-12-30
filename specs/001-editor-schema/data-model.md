@@ -94,7 +94,7 @@ section).
 | `double`, `Double` | `number()` | |
 | `BigInteger` | `any().anyOf(integer(), string().pattern("^-?[0-9]+$"))` | written as text by the fork (R6) |
 | `BigDecimal` | `any().anyOf(number(), string().pattern(<decimal>))` | idem |
-| `char`, `Character` | written form: `string().minLength(1).maxLength(1)` or `integer().range(0, 65535)` | R6 |
+| `char`, `Character` | `string().minLength(1).maxLength(1)` | R6; the render keeps a `Character`, which only YAML can save |
 | `String`, `CharSequence` | `string()` | |
 | enum | `enumOf(<constant names>)` | `Enum.name()`, as the fork writes it |
 | `LocalDate` | `string().format(DATE)` | |

@@ -70,9 +70,11 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
   format gives the naming strategy (`NTConfig.getNamingStrategy(format)`) and the serde context
   (`getSerdeContext(format)`) the save uses. Without a default instance, NTConfig builds one through the
   public no-argument constructor, with the rule `load(Path, Class)` already applies.
-- **Rationale**: NTConfig has one naming strategy per format (`setNamingStrategy(Class, NamingStrategy)`)
-  and the serializer picks the written form per format (`format.supportsType`). The keys and the values
-  written depend on the format, so the schema does too.
+- **Rationale**: NTConfig has one naming strategy per format (`setNamingStrategy(Class, NamingStrategy)`),
+  so the keys depend on the format, and the schema does too. The values are rendered into
+  `CommentedConfig.inMemory()` with the serde context of the format, so their written form does not depend
+  on the format's `supportsType`; a value the format cannot hold (a `char` in JSON or TOML, a null in TOML)
+  makes the save fail, before and after spec B.
 - **Alternatives considered**: a format-agnostic schema with the default naming strategy (wrong keys as
   soon as a format has its own strategy).
 
@@ -143,8 +145,12 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   texts with no format: their `toString()` omits zero seconds (refused by RFC 3339) or adds a zone id.
 - **Paths and addresses**: `Path` and `File` are texts with no format (no JSON Schema format matches a
   file path); `URI` and `URL` are texts with the `URI` format; `UUID` uses the `UUID` format.
-- **`char`**: described by its written form (the fork turns it into an integer when the format does not
-  support it): a one-character text, or an integer in `[0, 65535]`.
+- **`char`**: a one-character text. The fork turns a `char` into an integer only when the format of the
+  destination does not support it (`ObjectSerializerBuilder`), and NTConfig always renders into
+  `CommentedConfig.inMemory()`, whose format supports `Character`: the rendered value stays a
+  `Character`. YAML writes it as a text; the JSON and TOML writers refuse it (`WritingException:
+  Unsupported value type`), so a `char` model cannot be saved in those formats today. That is an existing
+  limitation of the save, not of the schema; the schema describes the only form that is written.
 - **Sets** are `set(...)` (`uniqueItems`), lists, arrays and other iterables are `list(...)`.
 - **Dictionaries**: `Map` with `String` keys is `map(values)`; other key types are permissive (R11): the
   serializer refuses them at save.
@@ -365,7 +371,7 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   gets that reference as its `$id` (the generated document itself has none, so one generation can be
   written under several references).
 - **One schema per format**: a schema depends on the format of its files (R3): the naming strategy of
-  the format, the written form of a `char`, and the root `$schema` key allowed only in a root-key format.
+  the format and the root `$schema` key allowed only in a root-key format.
   The file name does not carry the format, so **a published schema is generated for the format of the
   files that reference it**, and the contract says so. A model whose files use two formats needs two
   schemas, hence two base names: with one reference per model class, the developer uses two NTConfig
