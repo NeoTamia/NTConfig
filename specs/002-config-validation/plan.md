@@ -207,7 +207,9 @@ says something else than B:
    with it by filling the absent keys, instead of failing.
 9. **A second generation, the type schema** (R8, R14): C runs B's generation a second time for the
    validation model, without C's declared-constraints contributor, without the enumeration of allowed
-   values and without the `NOT_NULLABLE` override (B's own contributor and the `NULLABLE` override kept).
+   values and without the `NOT_NULLABLE` override (B's own contributor kept, and C's declared-constraints
+   contributor returning only the `NULLABLE` override, so the type schema accepts a null where night-config
+   converts one).
    B ships one contributor list and no such mode, so C's implementation of B's seam takes a flag "declared
    rules on/off" that the generator passes to the contributors and to the text and nullability overrides;
    B's public `generateSchema` always uses "on". Only C's validation uses "off".

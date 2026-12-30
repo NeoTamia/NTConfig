@@ -238,9 +238,13 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (the same file through `validate` is checked in T032, which adds `validate`); `load(path, instance)` with an instance whose
   `port` is 1234 fills `port` with 1234 (the instance of this call), and a second call with another
   instance fills with that one's value (R27 fill source); a plain `load` of a path that does not exist
-  throws `NTConfigException` naming the path and creates no file; an existing empty file loads `Root`, in
-  YAML, JSON and TOML, with every default and one `ntconfig:default-filled` warning per root key (the
-  version with `defaultVersion()`), and stays empty on disk (and
+  throws `NTConfigException` naming the path and creates no file; an existing **zero-byte** file loads
+  `Root`, in YAML, JSON and TOML (the core test registers its JSON leg with
+  `JsonFormat.emptyTolerantInstance()`, the instance `JsonModule` registers after T023, since a core test
+  registers its formats itself), with every default and one `ntconfig:default-filled` warning per root key
+  (the version with `defaultVersion()`), and stays empty on disk; a JSON file holding only a newline or
+  spaces is still a parse error (the empty-tolerant parser accepts zero bytes only), an `NTConfigException`
+  with nothing written (and
   `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonEmptyFileTest.kt`: after
   `JsonModule.register`, an empty `.json` file loads with every default, and a save of the model writes the
   same text as `JsonFormat.fancyInstance()` writes for it); a file without the version key, on a plain load
@@ -276,8 +280,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (a missing file throws `NTConfigException` before any `FileConfig` is built, so nothing is created, R27;
   after the first-use checks of R15, so a refused model gives its own error first), and in
   `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java` the registration of
-  `JsonFormat.emptyTolerantInstance()` instead of `fancyInstance()` (the same `FancyJsonWriter`, a parser
-  that accepts empty input; the existing JSON tests that compare the format instance updated),
+  `JsonFormat.emptyTolerantInstance()` instead of `fancyInstance()`, kept in one static field of
+  `JsonModule` (the method returns a new object per call, and a second instance would add a second entry
+  to `FormatRegistry`; the same `FancyJsonWriter`, a parser that accepts zero-byte input; the existing JSON
+  tests that compare the format instance updated),
   and the validating signature of R14 in the cache key of `ValidationModels.java` for classes without a
   public no-argument constructor, and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
   with the serde context of the format; add `DEFAULT_FILLED` to `NTConfigCategories.java`. **Done when**:
@@ -505,11 +511,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `minProperties: 1`, `minItems: 1` for `tags`, `motd` not nullable; `AdaptedBounded` gets no bound and one
   `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at its path; `big: 70000` (a number) on `WideNumber` gives
   exactly one anomaly, the `no-alternative-matches` of NTSchema whose integer alternative holds the
-  `out-of-range`, the evaluation's own `out-of-range` dropped (a held alternative of that category, R9),
-  and `big: "70000"` (a text) exactly one `out-of-range`; `WideNumber` gets `minimum: 1`/`maximum: 65535` on
+  `out-of-range`, the evaluation's own `out-of-range` dropped (a held alternative of that category, R9);
+  `WideNumber` gets `minimum: 1`/`maximum: 65535` on
   the integer member of its `anyOf`, none on the text member, one warning, and `big: "70000"` passes the
-  schema and gives `out-of-range` (from the backstop through the mapping of T043 until T049, from the
-  evaluation after: the test asserts the category and the path only); `ReplacedOnRead` exports neither `minLength` nor the
+  schema and gives exactly one `out-of-range` (from the backstop through the mapping of T043 until T049,
+  from the evaluation after: the test asserts the category, the path and the count only); `ReplacedOnRead` exports neither `minLength` nor the
   non-nullability; `motd` (`@SerdeDefault(IS_NULL)` with `NOT_NULL`) is nullable, `NULLABLE` winning over
   `NOT_NULL`, while `name` (`IS_EMPTY`) keeps B's nullability; it warns twice, and `name: ""` and
   `motd: null` load with the night-config defaults and no `missing-value`; a primitive field with
@@ -527,9 +533,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   of R16), the enumeration for allowed values in `SchemaTypeShapes.java`, `NOT_NULL` in
   `SchemaNullability.java`, `Reason.CONSTRAINT_NOT_EXPORTED` in `schema/SchemaWarning.java`, register
   `DeclaredConstraints` as the second contributor of `SchemaFieldContributors.java`, and the flag "declared
-  rules on/off" of the generation (plan "Changes to spec B" item 9): with "off", no declared-constraints
-  contributor, no enumeration of allowed values, no `NOT_NULLABLE` override; `ValidationModels.java` builds
-  that type schema and its strict `Validator` beside the full one (R14); the public `generateSchema` always
+  rules on/off" of the generation (plan "Changes to spec B" item 9): with "off", the declared-constraints
+  contributor returns only the `NULLABLE` override (no declared constraint, no enumeration of allowed
+  values, no `NOT_NULLABLE`); `ValidationModels.java` builds that type schema and its `Validator` with the
+  **normal** options beside the full one (R14), so `count: 11.0` on a `@SerdeMax(10)` integer is not a
+  conversion error; the public `generateSchema` always
   uses "on". **Done when**:
   `./gradlew :modules:core:test --tests 'ConstraintSchemaParityTest' --tests 'DeclaredConstraintsTest'` and
   `./gradlew test` (B's golden files unchanged). **Commit (T044, T045)**: `feat(core): export the declared
@@ -561,8 +569,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   throwing check, and a wrong type in a third field gives three anomalies, two `ntconfig:assertion`
   (`@SerdeAssert(CUSTOM even)` and `@SerdeAssert(CUSTOM <the throwing check>)`, the second with the message
   of the cause) and the `wrong-type`; `AssertedModel`
-  of T002 with both fields empty gives two anomalies (`invalid-length` with the `(@SerdeAssert NOT_EMPTY)`
-  hint, since `NOT_EMPTY` is now exported), and `AdapterAndBackstopTest` changes its interim expectation of
+  of T002 with both fields empty gives exactly two anomalies (the `invalid-length` of NTSchema with the
+  `(@SerdeAssert NOT_EMPTY)` hint, since `NOT_EMPTY` is now exported; the evaluation's `ntconfig:assertion`
+  dropped, its schema category at that path, R9), and `AdapterAndBackstopTest` changes its interim expectation of
   T026 to them; `AdaptedBounded` with `0` and a failing `CUSTOM` assertion in another field of the same
   model gives both (the backstop alone would stop at the first `SerdeAssertException`, raised during the
   conversion before the constraints are walked, 004 C5); the same field (`SameField`: `@SerdeLength(max =
@@ -595,11 +604,11 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   through the backstop, and `validate` holds one `ntconfig:assertion` warning at `$` saying its assertions
   are not checked; one with a private no-argument constructor is evaluated (night-config's rule);
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
-  the version key (R27); `AssertedModel` of T002 with both fields empty gives exactly the two
-  `invalid-length` of NTSchema, the evaluation's `ntconfig:assertion` for the exported `NOT_EMPTY` dropped
-  (its schema category at that path, R9); a section built by a developer `ValueDeserializer` that violates a
+  the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the
-  class named (004 9a095ae7); a context without evaluator falls back to the backstop, first assertion failure
+  class named (004 9a095ae7), and a hook violation of a stopped read that NTSchema already reported at the
+  real path of its field is not reported again at `$` (R9); `count: 11.0` on a `@SerdeMax(10)` integer with
+  a `CUSTOM` check that fails keeps the value (not a conversion error) and reports both; a context without evaluator falls back to the backstop, first assertion failure
   only (R3), through the test seam of T043 (the evaluator lookup given as `{ Optional.empty() }`, since
   NTConfig only builds default-engine contexts, which have a key description).
   **Expected red**: one assertion anomaly only (the backstop stops at the first `SerdeAssertException`), so
@@ -608,7 +617,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 - [ ] T049 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`
   (`evaluateRead` on the filled tree where only the values night-config cannot convert are replaced, R9:
   conversion error when the type validator of T045 reports an error at the same path, run only when the
-  full report holds an error), only when the model `evaluates`, with the drop rules of R9 (replaced paths,
+  full report holds an error; the probes of R8 in `ValueChecks.java` switch to the same test for "no
+  conversion error at or above the path"), only when the model `evaluates`, with the drop rules of R9 (replaced paths,
   the same rule at the same path, a held alternative, the schema category of an exported assertion, the
   classes under a replaced value for an empty path). **Done
   when**: `./gradlew :modules:core:test --tests 'AssertionReportTest' --tests 'AdapterAndBackstopTest'` and
@@ -661,7 +671,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   configuration entry\": a plain `load` now reads a version under a legacy variant, moves it and never
   reports it, and takes `defaultVersion()` only for a file without any version; a plain `load` of a path
   that does not exist throws instead of creating an empty file, and an existing empty file loads with every
-  default, in every format; a `NaN` or an infinity loads into a `double`, an infinity into a `float`),
+  default, in every format registered by its module (a developer who registers `JsonFormat.fancyInstance()`
+  through `registerJson(format)` keeps the parse error of an empty JSON file; a JSON file of whitespace
+  only stays a parse error); a `NaN` or an infinity loads into a `double`, an infinity into a `float`),
   `NTConfigValidationException`, `validate`, the categories and their severity per mode, the explicit null
   and how to accept it, `BigInteger`/`BigDecimal` written as text and both forms read silently (former
   FR-013, R20), the JSON numbers beyond a `double` (plan open point 3), the constraints declared with

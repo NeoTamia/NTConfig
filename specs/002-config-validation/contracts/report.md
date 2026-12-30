@@ -34,6 +34,8 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | failed `@SerdeAssert(NOT_EMPTY)` (exported, R25) | `invalid-length` or `invalid-size` | ERROR | ERROR | `length >= 1` | `""` |
 | night-config refuses a value the report accepted (R4) | the category of the kind of each constraint violation, else `ntconfig:deserialization` or `ntconfig:assertion` | ERROR | ERROR | `value night-config accepts` | the value, or `<unknown>` |
 | declared bound not met (US3-1, phase 4) | `out-of-range` | ERROR | ERROR | `>= 1 and <= 65535` | `70000` |
+| a number over the declared bound of a `BigInteger`/`BigDecimal` (R28, B's `anyOf`) | `no-alternative-matches`, one anomaly, whose integer alternative holds the `out-of-range` | ERROR | ERROR | as NTSchema | `70000` |
+| a numeric text over the declared bound of a `BigInteger`/`BigDecimal` (the text member is not bounded, R28) | `out-of-range`, from the evaluation | ERROR | ERROR | `>= 1 and <= 65535` | `"70000"` |
 | declared exclusive bound not met (US3-9) | `out-of-range` | ERROR | ERROR | `> 0` | `0` |
 | declared allowed values (US3-8) | `not-in-enum` | ERROR | ERROR | `one of: "survival", "creative"` | `"hardcore"` |
 | declared constraint on an adapted field (R26) | the category of its kind, from the evaluation | ERROR | ERROR | as above | the value |
