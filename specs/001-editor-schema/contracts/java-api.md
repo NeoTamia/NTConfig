@@ -86,10 +86,13 @@ Errors:
   an error either: its `default` keyword is left out (data-model "Metadata of an occurrence").
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
-- `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has the fixed
-  key `$schema` (`@SerdeKey`, `@SerdeConfig(key)`) and serde does not ignore it
-  (`ConfigKeys.isIgnoredBySerde`: static, synthetic, `transient`, `@SerdeSkip(ALWAYS)`): the model owns that
-  key (research R16). An ignored field declares no key, so it is never a collision.
+- `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has, as its
+  fixed key (`@SerdeKey`, `@SerdeConfig(key)`), the key of a root-key style registered on the instance at
+  that time (`$schema` for JSON and TOML; `meta` for a format registered with `rootKey("meta")`), and serde
+  does not ignore it (`ConfigKeys.isIgnoredBySerde`: static, synthetic, `transient`, `@SerdeSkip(ALWAYS)`):
+  the model owns that key (research R16). A fixed key that no registered style uses is no collision (a
+  `$schema` field when the only root-key style is `meta`), nor is an ignored field. A style registered
+  after `setSchemaReference` is checked at the save (next item).
 - A save with a reference into a root-key format fails with `NTConfigException`, nothing written, when the
   model declares `$schema` in a way `setSchemaReference` cannot see: a naming strategy that turns a root
   field into `$schema`, or a `Saveable` whose save writes a root `$schema` (research R16).

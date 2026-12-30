@@ -305,8 +305,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   - **A model that declares it** owns it, in every format and whether a reference is set or not: it is
     loaded into the field, written from it, and described by the schema like any other key (no
     `allowExtra`). Such a model cannot have a reference: `setSchemaReference` refuses it when the key is
-    fixed (`@SerdeKey`, `@SerdeConfig(key)`, `ConfigKeys.hasFixedKey`), and a save with a reference into
-    a root-key format whose naming strategy turns a field into `$schema` fails with nothing written.
+    fixed (`@SerdeKey`, `@SerdeConfig(key)`, `ConfigKeys.hasFixedKey`) and is the key of a root-key style
+    registered on the instance at that time; a save with a reference into a root-key format whose key the
+    model declares otherwise (a naming strategy, a `Saveable`, or a style registered later) fails with
+    nothing written.
   - **A `Saveable` or `SaveableCommented`** has no fields to read: it reads and writes the configuration
     by key, and `load` hands it the whole tree today (`fileConfig.unmodifiable()` or the commented view).
     It keeps that behaviour: on load it sees the root `$schema` like any other key, and reads it or not.
