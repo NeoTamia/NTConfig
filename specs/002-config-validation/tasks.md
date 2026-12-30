@@ -240,17 +240,16 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   and one `ntconfig:default-filled` warning at the version key, never the current version 3; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
   with an empty default), absent from the file, gives no warning and its implied value; a present section
   whose default is null gets its missing child keys from a fresh instance of its class; a live instance
-  holding a write-invalid value (a `@SerdeMax(10)` field at 99, phase 4 only, or a write `CUSTOM` assertion
-  that fails) loads a file that gives every key, since nothing of the source is read then (R27 lazy fill
-  source); two instances of a class without a public no-argument constructor, one with a null `motd` and
+  holding a value that fails a write `CUSTOM` assertion loads a file that gives every key, since nothing of
+  the source is read then (R27 lazy fill source; the constraint case of phase 4 is in T048); two instances of a class without a public no-argument constructor, one with a null `motd` and
   one with `motd = "x"`, give each its own validation model: an explicit `motd: null` is accepted with the
   first and a `missing-value` with the second (R14 validating signature); a class without a public
-  no-argument constructor whose instance holds a write-invalid value (phase 4: a `@SerdeMax(10)` field at
-  99; any phase: a write `CUSTOM` assertion that fails) loads, at its first use, a file that gives every
-  key (R15 never checks the values of an instance the caller passes), and a file without that key gets
-  the value filled and reported at its path with the hint `(from the given instance)`; a second instance of
-  that class with the same validating signature but a valid value, loaded after it, fills that key with no
-  anomaly (nothing of the first instance is kept); a root model with `@SerdeAssert(NOT_EMPTY) name = ""`
+  no-argument constructor whose instance fails a write `CUSTOM` assertion and holds a `names` list with a
+  null item loads, at its first use, a file that gives every key (R15 never checks the values of an
+  instance the caller passes), and a file without `names` gets the list filled and reported
+  (`missing-value` at `$.names[1]`, hint `(from the given instance)`); a second instance of that class with
+  the same validating signature but a valid `names`, loaded after it, fills that key with no anomaly
+  (nothing of the first instance is kept); a root model with `@SerdeAssert(NOT_EMPTY) name = ""`
   (a public no-argument constructor) loads a file that gives `name`, and a file without it reports `name`
   with the hint `(from the defaults of <class>)`; `BadDefaultModel` with a file without `names` reports
   `$.names[1]` (a `missing-value` for the null item) with the hint `(from the defaults of BadDefaultModel)`,
@@ -428,7 +427,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   test adapter; `WideNumber`: `@SerdeMin(1) @SerdeMax(65535) big: BigInteger = 1`; `ReplacedOnRead`:
   `@SerdeDefault(IS_EMPTY) @SerdeLength(min = 1) name` and `@SerdeDefault(IS_NULL) @SerdeAssert(NOT_NULL)
   motd`; `EmptySection`: `@SerdeAssert(NOT_EMPTY) inner: Inner`; `EmptyAllowed`:
-  `@SerdeAllowedValues("", "a") @SerdeAssert(NOT_EMPTY) mode = "a"`; three refused models, one rule each
+  `@SerdeAllowedValues("", "a") @SerdeAssert(NOT_EMPTY) mode = "a"`; `SameField`: `@SerdeLength(max = 16) @SerdeAssert(value = CUSTOM, customCheck = "noSpace") name = "server"`;
+  `SizedServers`: `@SerdeSize(max = 5) servers: List<ServerItem> = listOf(ServerItem())`, `ServerItem` with an
+  adapted field (the test adapter refusing `"bad"`) and a `CUSTOM` check on `port` (valid defaults); three refused models, one rule each
   (`MinAboveMax`: `@SerdeMin(10) @SerdeMax(1)`; `UncheckablePattern`: a `@SerdePattern` of the portable
   subset that NTSchema 0.1.0 refuses, chosen by T039 from the whitelist of NTSchema 001-R8, the case dropped
   if none exists; `BadDefault`: `@SerdeMin(1) port = 0`)) and
@@ -458,8 +459,14 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   and a `CONSTRAINT_NOT_EXPORTED` marker (R28). **Expected red**: does not compile.
 - [ ] T043 [US3] Create `modules/core/src/main/java/re/neotamia/config/DeclaredConstraints.java` (the only
   importer of the 004 API: reading, mapping, and later the validator and the evaluator),
-  `TextConstraints.java` and `SizeConstraints.java`. **Done when**:
-  `./gradlew :modules:core:test --tests 'DeclaredConstraintsTest'`. **Commit (T042, T043)**:
+  `TextConstraints.java` and `SizeConstraints.java`; wire the backstop of T027 to the mapping of
+  `DeclaredConstraints`, so a `SerdeConstraintException` of a load gives one anomaly per violation with the
+  category of its kind (R4); give `DeclaredConstraints` its package-private constructor taking the
+  evaluator lookup (`Function<SerdeContext, Optional<SerdeEvaluator>>`, default
+  `SerdeConstraints::evaluator`), the test seam T048 also uses. **Done when**:
+  `./gradlew :modules:core:test --tests 'DeclaredConstraintsTest'`, with in it a load of `AdaptedBounded`
+  with `0` through the seam returning `Optional.empty()` giving `out-of-range` at its path from the
+  backstop, never `ntconfig:deserialization`. **Commit (T042, T043)**:
   `feat(core): read the constraints declared with night-config`.
 - [ ] T044 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintSchemaParityTest.kt`
   (FR-031, FR-033, SC-002, US3 scenarios 1 to 3 and 6 to 9, R16, R25, R26, data-model.md "Rules" 9 and 10):
@@ -469,7 +476,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `minProperties: 1`, `minItems: 1` for `tags`, `motd` not nullable; `AdaptedBounded` gets no bound and one
   `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at its path; `WideNumber` gets `minimum: 1`/`maximum: 65535` on
   the integer member of its `anyOf`, none on the text member, one warning, and `big: "70000"` passes the
-  schema and gives `out-of-range` from the evaluation; `ReplacedOnRead` exports neither `minLength` nor the
+  schema and gives `out-of-range` (from the backstop through the mapping of T043 until T049, from the
+  evaluation after: the test asserts the category and the path only); `ReplacedOnRead` exports neither `minLength` nor the
   non-nullability; `motd` (`@SerdeDefault(IS_NULL)` with `NOT_NULL`) is nullable, `NULLABLE` winning over
   `NOT_NULL`, while `name` (`IS_EMPTY`) keeps B's nullability; it warns twice, and `name: ""` and
   `motd: null` load with the night-config defaults and no `missing-value`; a primitive field with
@@ -516,7 +524,17 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   (`@SerdeAssert(CUSTOM)`, the second with the message of the cause) and the `wrong-type`; `AssertedModel`
   of T002 with both fields empty gives two anomalies (`invalid-length` with the `(@SerdeAssert NOT_EMPTY)`
   hint, since `NOT_EMPTY` is now exported), and `AdapterAndBackstopTest` changes its interim expectation of
-  T026 to them; `AdaptedBounded` with `0` gives `out-of-range` from the evaluation; a record model with an
+  T026 to them; `AdaptedBounded` with `0` and a failing `CUSTOM` assertion in another field of the same
+  model gives both (the backstop alone would stop at the first `SerdeAssertException`, raised during the
+  conversion before the constraints are walked, 004 C5); the same field (`SameField`: `@SerdeLength(max =
+  16)` and a `CUSTOM` check on `name`) with a 17-character value that also fails the check gives the
+  `invalid-length` of NTSchema and the `ntconfig:assertion`, the evaluation's own length violation dropped
+  (same path and category) and the value kept (R9); a container (`SizedServers`: `@SerdeSize(max = 5)
+  servers` of items with an adapted field and a `CUSTOM` check) with 6 items, item 2 refused by its
+  adapter and item 4 failing its check, gives `invalid-size` at `$.servers`, `ntconfig:adapter` at
+  `$.servers[2]...` and `ntconfig:assertion` at `$.servers[4]...` in one load (R8, R9); the lazy fill
+  source of phase 4: a live instance with a `@SerdeMax(10)` field at 99 loads a file that gives every key,
+  and a file without that key reports `out-of-range` at it with the hint `(from the given instance)`; a record model with an
   component with an assertion reports none (004 E9); a failed assertion in a nested section that carries only
   assertions is at its real path (`$.section.field`) and comes before the failure of the field that holds the
   section (post-order on read), and the assertion failures come before the constraint violations of the
@@ -538,12 +556,12 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   through the backstop, and `validate` holds one `ntconfig:assertion` warning at `$` saying its assertions
   are not checked; one with a private no-argument constructor is evaluated (night-config's rule);
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
-  the version key (R27); a context without evaluator falls back to the backstop, first failure only (R3), through the test seam of
-  `DeclaredConstraints`: a package-private constructor taking the evaluator lookup
-  (`Function<SerdeContext, Optional<SerdeEvaluator>>`, default `SerdeConstraints::evaluator`), which the
-  test gives as `{ Optional.empty() }`, since NTConfig only builds default-engine contexts, which have a
-  key description.
-  **Expected red**: one assertion anomaly only (the backstop), and nothing for `AdaptedBounded`.
+  the version key (R27); a context without evaluator falls back to the backstop, first assertion failure
+  only (R3), through the test seam of T043 (the evaluator lookup given as `{ Optional.empty() }`, since
+  NTConfig only builds default-engine contexts, which have a key description).
+  **Expected red**: one assertion anomaly only (the backstop stops at the first `SerdeAssertException`), so
+  the `out-of-range` of `AdaptedBounded` beside a failing assertion, the `CUSTOM` failure of `SameField` and
+  the item failures of `SizedServers` are missing.
 - [ ] T049 [US3] Run the evaluation of the read in `ConfigValidation.java` through `DeclaredConstraints`
   (`evaluateRead` on the filled tree whose refused values are replaced by their defaults, R9), only when the
   model `evaluates`. **Done
