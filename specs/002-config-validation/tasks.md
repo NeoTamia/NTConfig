@@ -466,7 +466,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   kind, an `AssertionFailure` (one anomaly per failed condition: the two conditions of
   `@SerdeAssert({NOT_NULL, NOT_EMPTY})` failing give two anomalies at one path, expected
   `@SerdeAssert(NOT_NULL)` and `@SerdeAssert(NOT_EMPTY)`), an `AssertionFailure` with an empty path (anchored
-  at `$`, the message naming the class), a `SerdeEvaluationException` (its partial evaluation mapped, its
+  at `$`, the message naming the class), a `ConstraintViolation` with an empty path (a section converted by an adapter of its own) anchored at `$` the same way, a `SerdeEvaluationException` (its partial evaluation mapped, its
   cause one `ntconfig:deserialization`, a `SerdeConstraintException` cause one anomaly per violation), and
   a `SerdeConstraintException` of two violations map to the anomalies of the mapping table (category, path
   `$.servers`, `expected`, `found`); for `port` at `70000` the `expected` is `>= 1 and <= 65535` and for

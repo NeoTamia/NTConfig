@@ -117,7 +117,8 @@ field (R15). A field with a type adapter gets none of them (R26).
 | `SerdeEvaluationException.getPartialEvaluation()` | each failure as the rows above | as above | as above |
 
 The path is the `List<Object>` of night-config (keys and indices) as a `JsonPath` (`Path.of(segments)`);
-an empty path (an assertion failure whose instance night-config cannot locate) is the root `$`, and the
+an empty path (a failure whose instance night-config cannot locate: an assertion failure, or a constraint
+violation inside a section an adapter of its own converts) is the root `$`, and the
 message, which then names the field and its declaring class, says where to look. The message is the one
 of night-config. One anomaly per failure: the failures of one field are never grouped (R9).
 

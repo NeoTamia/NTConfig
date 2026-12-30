@@ -61,9 +61,10 @@ The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (
 - One anomaly per failed condition of a `@SerdeAssert`: two failed conditions of one field give two
   anomalies at the same path, with their own `expected` (`@SerdeAssert(NOT_NULL)`,
   `@SerdeAssert(NOT_EMPTY)`).
-- An assertion failure night-config cannot locate (an empty path: an object built by a deserializer of the
-  developer, or an assertion of a load whose evaluation stopped early) is reported at `$`; its message
-  names the field and its declaring class.
+- A failure night-config cannot locate (an empty path: an assertion of an object built by a deserializer
+  of the developer or of a load whose evaluation stopped early, or a constraint violation inside a section
+  converted by an adapter of its own) is reported at `$`; its message names the field and its declaring
+  class (`<field> of <class> (not located)`).
 - Order: after the NTSchema anomalies and the checks of NTConfig, the failures of night-config in its order
   (load: assertions post-order, then constraints pre-order; save: constraints, then assertions, both
   pre-order). An instance shared by several paths is reported at each of them.

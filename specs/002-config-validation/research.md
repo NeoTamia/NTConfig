@@ -95,7 +95,7 @@ What C uses:
 | Read the declarations of a field | `SerdeConstraints.of(Field)` and `of(RecordComponent)` return one `FieldConstraints` (`NONE` when empty) with six optional kinds: `Minimum(value, exclusive)`, `Maximum(value, exclusive)` (`BigDecimal`, trailing zeros stripped), `Length(min, max)`, `Size(min, max)` (`max == UNBOUNDED` for no maximum), `Pattern` (`source()`), `AllowedValues(values)` | export (R16) |
 | Refuse an inconsistent declaration | `ConstraintValidator.checkDeclarations(Type)` throws a `SerdeException` "Invalid constraint on field <Class>.<field>: <reason>" for the first one: type outside the family, two bounds on one side, a decimal bound not finite, an empty interval, an interval outside the type, a bad length or size range, a pattern outside the portable subset, bad allowed values | first use (R15) |
 | Every violation of a write | not used by C: `ConstraintValidator.validate(Object)` gives the violations a write would raise without converting, which 004 guarantees only when no assertion fails and the skip predicates and default providers are deterministic; C uses `evaluateWrite` instead (row below), which runs the real write | none |
-| Every assertion and violation of a read | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(@NotNull source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s, on read the `AssertionFailure`s (post-order: the fields of a nested section before the field that holds it) then the `ConstraintViolation`s (pre-order), each with its path (`List<Object>` of keys and indices, empty only for an assertion failure whose instance is not located, E7), its field, its value and its message. One `AssertionFailure(path, field, assertion, condition, phase, value, cause, message)` per failed condition of one `@SerdeAssert`. It raises neither `SerdeAssertException` nor `SerdeConstraintException`; another error stops it with a `SerdeEvaluationException` whose cause is that error and whose `getPartialEvaluation()` holds what was collected before (E10) | assertions and constraints on load (R9) |
+| Every assertion and violation of a read | `SerdeConstraints.evaluator(SerdeContext)` gives an `Optional<SerdeEvaluator>`; `evaluateRead(@NotNull source, type)` returns a `ModelEvaluation` whose `all()` lists `FieldViolation`s, on read the `AssertionFailure`s (post-order: the fields of a nested section before the field that holds it) then the `ConstraintViolation`s (pre-order), each with its path (`List<Object>` of keys and indices, empty for a failure whose instance is not located: an assertion failure (E7), or, since 004 c5849501, a constraint violation inside a section converted by an adapter of its own), its field, its value and its message. One `AssertionFailure(path, field, assertion, condition, phase, value, cause, message)` per failed condition of one `@SerdeAssert`. It raises neither `SerdeAssertException` nor `SerdeConstraintException`; another error stops it with a `SerdeEvaluationException` whose cause is that error and whose `getPartialEvaluation()` holds what was collected before (E10) | assertions and constraints on load (R9) |
 | Every violation of a write, with assertions | `evaluateWrite(Object)`: constraints (pre-order) then assertions (pre-order); `null` gives an empty evaluation | first use (defaults, R15), save (R23) |
 | Every violation in one exception | `SerdeConstraintException.getViolations()`, thrown by a read (after the conversion, C1) or a write (before anything is written, C2) | backstop (R4), save (R23) |
 | A read into an existing object | restored on a constraint error (C7, 004 R8b) | R24 |
@@ -151,6 +151,12 @@ Outcome of the first assumptions:
     keep the written keys;
   - the error of a write default provider carries its cause.
   C reads all of it in `DeclaredConstraints` only (T042, T048).
+- **Since c5849501** (no API change): the fields skipped on read (`IS_MISSING` with an absent key, a read
+  skip whose predicate holds) are never checked by night-config, so never reported by the evaluation (C
+  exports nothing for them either, R28, and fills no `IS_MISSING` key, R27); on write, a conversion error
+  that is not a constraint wins over the violations and nothing is restored with the default engine (C's
+  save renders into a fresh tree, so nothing of the caller's needs a restore, R23; the Gson and Jackson
+  variant of 004 M13 does not concern C).
 - **Outside an evaluation**: `@SerdeAssert` behaves as in 3.12.0, except that the error of a static
   `CUSTOM` check now carries the exception of the check in its cause chain (a fix of two upstream lines of
   `AnnotationProcessor`). C relies on nothing more: the backstop (R4) keeps the message of night-config.
@@ -349,7 +355,10 @@ therefore still probed and evaluated.
     annotation `{NOT_NULL, NOT_EMPTY}`, or two annotations) give two anomalies at the same path, never one
     grouped anomaly: each keeps its own `expected`, so a reader of the report (and a test) can tell which rule
     failed, and NTSchema reports two independent checks of one value the same way (a length and a pattern);
-  - an **empty path** (an instance night-config cannot locate, 004 E7) is anchored at the root `$`; the
+  - an **empty path** (an instance night-config cannot locate: an assertion failure, 004 E7, or, since 004
+    c5849501, a constraint violation inside a section that an adapter of its own converts, whose
+    `ConstraintViolation.path()` and `SerdeConstraintException.getConfigPath()` may be empty) is anchored at
+    the root `$`, for both kinds and in the backstop of R4 too; the
     message of night-config already names the field and its declaring class (`<field> of <class> (not
     located)`), and C keeps it, so the administrator still gets the rule and the developer the class. The
     root is the only `JsonPath` that is true for any key; a guessed path would point at a value that may
