@@ -204,6 +204,12 @@ Outcome of the first assumptions:
   plain `string()`, and the fork reads no `OffsetDateTime` from a text, so a text there is the model error
   of R8, while a TOML native one (converted to its ISO text here) is the value the fork assigns as is. Any
   other object is kept: NTSchema reports it `wrong-type` (found `<full.name.of.the.Class>`, its rendering).
+  A **non-finite number** (`.nan`, `.inf` in YAML, `nan`, `inf` in TOML) is kept as read: NTSchema reports
+  `NaN` and infinities `wrong-type`, but the fork reads them into a `double` or a `float` today (SC-004), so C
+  drops that `wrong-type` anomaly when its field is a `double`, a `Double`, a `float` or a `Float`; a declared
+  bound of such a field is checked by the evaluation with the rules of 004 (`Minimum` refuses `NaN` and
+  `-Inf`, accepts `+Inf`). At any other field (an integer, a text) the `wrong-type` stays an error. B writes
+  no `default` for a non-finite default (its `SchemaJsonValues` has no JSON value for it); C needs none.
 - **Rationale**: NTSchema validates generic JSON values (contract java-api, `Validator.validate`); B's
   `SchemaJsonValues` converts a *rendered default* (Float through `Float.toString`), while a read value must
   keep what the file holds, `25565.0` included, for `decimal-for-integer`.
@@ -241,7 +247,8 @@ Outcome of the first assumptions:
 ## R7. Pairing the read tree with the model
 
 - **Decision**: a package-private `ModelValueWalker` walks the read tree guided by the declared types of
-  the model: for a model class, each declared field not ignored by serde (`ConfigKeys.isIgnoredBySerde`)
+  the model: for a model class, each field not ignored by serde (`ConfigKeys.isIgnoredBySerde`), its own
+  fields first and then those of its superclasses up to `Object`, the order of B's schema,
   under its key (`ConfigKeys.keyOf(field, strategy)`, the version key included as B); for a list, a set or
   an array, each item with its index; for a `Map<String, V>`, each value under its key. It visits
   `(Path, Field, Type declared, Object read value)` for every present value; an absent key is not visited.
@@ -279,9 +286,11 @@ therefore still probed and evaluated.
   - a `float`/`Float` field: the fork refuses a lossy conversion (`RiskyNumberDeserializer`, "the
     conversion would be lossy"); reported as `ntconfig:precision-loss` with severity ERROR in every mode,
     since the load cannot proceed;
-  - a type the fork reads from text without a format in the schema of B (`Path`, `File`, `URL`: the text
-    deserializers of `ObjectDeserializerBuilder` are those three, the four temporals with a format, `URI`,
-    `UUID`, `BigInteger` and `BigDecimal`): `invalid-format`, expected `<simple type name> text` (FR-014);
+  - a type the fork reads from text that the schema of B does not fully decide (`Path`, `File`, `URI`,
+    which B writes as a plain `string()` since its review, and `URL`, whose `format: uri` accepts texts
+    `java.net.URL` refuses, an unknown protocol for one; the other text deserializers of
+    `ObjectDeserializerBuilder` are the four temporals with a format, `UUID`, `BigInteger` and
+    `BigDecimal`, which the schema decides): `invalid-format`, expected `<simple type name> text` (FR-014);
   - a **text for a declared type the fork cannot read from text** (no text deserializer and no type
     adapter: `OffsetDateTime`, `ZonedDateTime`, any other `Temporal`, a type of the developer): not a fault
     of the file, since no text could load. It is a model error: one `ntconfig:deserialization` anomaly,

@@ -15,8 +15,8 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | explicit null on a non-nullable field (edge case, R21) | `missing-value` | ERROR | ERROR | `integer` | `null` |
 | beyond the capacity of the type (FR-008, US1-7) | `out-of-range` | ERROR | ERROR | `>= -2147483648 and <= 2147483647` | `3000000000` |
 | value outside the enumeration (US1-4) | `not-in-enum` | ERROR | ERROR | `one of: "EASY", "NORMAL", "HARD"` | `"easy"` |
-| malformed date, time, instant, UUID, URI (FR-014) | `invalid-format` | ERROR | ERROR | `date (RFC 3339 full-date)` | `"2026-13-01"` |
-| malformed text for `Path`, `File`, `URL` (FR-014, probe) | `invalid-format` | ERROR | ERROR | `Path text` | `"a\u0000b"` (a NUL the platform refuses) |
+| malformed date, time, instant, UUID (FR-014) | `invalid-format` | ERROR | ERROR | `date (RFC 3339 full-date)` | `"2026-13-01"` |
+| malformed text for `Path`, `File`, `URI`, `URL` (FR-014, probe) | `invalid-format` | ERROR | ERROR | `Path text` | `"a\u0000b"` (a NUL the platform refuses) |
 | text for a declared type the fork cannot read from text, with no adapter (`OffsetDateTime`): a model error (R8) | `ntconfig:deserialization` | ERROR | ERROR | `a value night-config can read as OffsetDateTime` | `"2026-12-30T10:00:00Z"` |
 | non-numeric text for `BigInteger`/`BigDecimal` (R20) | `no-alternative-matches` | ERROR | ERROR | as NTSchema | `"abc"` |
 | unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
@@ -26,7 +26,7 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | integer losing precision as a `double` (FR-011) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a double` | `9007199254740993` |
 | number a `float` cannot hold (probe) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217` |
 | type adapter refuses the value (edge case) | `ntconfig:adapter` | ERROR | ERROR | `value accepted by <adapter type>` | the value |
-| failed assertion the schema does not express (`CUSTOM`, or not yet found by NTSchema; FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `@SerdeAssert(CUSTOM)` | the value |
+| failed assertion the schema does not express (`CUSTOM`, or not yet found by NTSchema; FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `@SerdeAssert(CUSTOM <check name>)`, `@SerdeAssert(NOT_EMPTY)` | the value |
 | `validate` of a model night-config cannot build (no declared no-argument constructor, not a record): its assertions are not checked (R9) | `ntconfig:assertion` | WARNING | WARNING | `assertions checked` | `<not checked>` |
 | failed `@SerdeAssert(NOT_NULL)` (exported, R25) | `missing-value` | ERROR | ERROR | `integer` | `null` |
 | failed `@SerdeAssert(NOT_EMPTY)` (exported, R25) | `invalid-length` or `invalid-size` | ERROR | ERROR | `length >= 1` | `""` |
@@ -36,6 +36,7 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | declared allowed values (US3-8) | `not-in-enum` | ERROR | ERROR | `one of: "survival", "creative"` | `"hardcore"` |
 | declared constraint on an adapted field (R26) | the category of its kind, from the evaluation | ERROR | ERROR | as above | the value |
 | save of an object that violates its constraints or assertions (FR-034, US3-10) | the category of the kind, or `ntconfig:assertion` | ERROR | ERROR | as above | the Java value |
+| save whose write stops on another error (an adapter or a serializer that throws, R23) | `ntconfig:deserialization`, for the stopping error, after the failures found before it | ERROR | ERROR | `value night-config accepts` | the Java value; the message names the failure of the serialization (the category is shared with the read side) |
 | declared pattern not matched (US3-2) | `pattern-mismatch` | ERROR | ERROR | `match for ^[a-z]+$` | `"Abc"` |
 | declared text length not met | `invalid-length` | ERROR | ERROR | `length >= 1` | `""` |
 | declared collection size not met (US3-3) | `invalid-size` | ERROR | ERROR | `size <= 5` | `list (6 items)` |

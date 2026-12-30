@@ -45,7 +45,7 @@ Only present values are visited.
 |---|---|---|
 | `ADAPTER` | `NTConfig.hasTypeAdapter(type)` | `ntconfig:adapter`, ERROR |
 | `FLOAT` | `float`, `Float` | `ntconfig:precision-loss`, ERROR in every mode |
-| `TEXT_TYPE` | `Path`, `File`, `URL` (the types without a schema format the fork reads from text) | `invalid-format`, ERROR |
+| `TEXT_TYPE` | `Path`, `File`, `URI` (no format in B's schema), `URL` (a format wider than `java.net.URL`) | `invalid-format`, ERROR |
 | `UNREADABLE_TEXT` | a text for a type the fork cannot read from text and with no adapter (`OffsetDateTime`, `ZonedDateTime`, another `Temporal`, a type of the developer) | `ntconfig:deserialization`, ERROR: a model error, the message tells to register a type adapter (R8) |
 
 A probe converts the value alone through `SerdeContext.deserialize(Object, Type)` of the format, catches

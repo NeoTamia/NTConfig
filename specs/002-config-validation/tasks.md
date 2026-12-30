@@ -82,14 +82,15 @@ the public report types, the warning change, the messages, the cache of the vali
   model has a valid default, so Kotlin generates a no-argument constructor and the first use of R15
   passes): `Server(host: String = "localhost", port: Int = 25565)`, `Root(servers: List<Server>,
   difficulty: Difficulty enum EASY/NORMAL/HARD, port: Int, ratio: Int,
-  big: BigInteger, precise: Double, small: Float, day: LocalDate, path: Path,
+  big: BigInteger, precise: Double, small: Float, day: LocalDate, path: Path, uri: URI,
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
   `@SerdeAssert(NOT_EMPTY)` and the defaults `"a"` and `"b"`, valid in both phases), `BadDefaultModel`
   (`names: List<String?> = listOf("a", null)`: the item type is nullable in Kotlin so it compiles, and the
   schema of B, which reads no Kotlin nullability, refuses the null item), a
-  `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `SchemaOwnerModel` (a
+  `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `InheritedModel` (a model extending a base class
+  that declares `host`), `SchemaOwnerModel` (a
   root `String` field with `@SerdeKey("\$schema")`, the `$` escaped in the Kotlin string, B R16). Fixtures
   under `modules/core/src/test/resources/validation/`: `valid.yml` (every key of `Root`, valid),
   `three-errors.yml` (every key of `Root`, with `servers[2].port: "abc"`, `difficulty: easy`,
@@ -113,7 +114,8 @@ the public report types, the warning change, the messages, the cache of the vali
 - [ ] T005 Write `modules/core/src/test/kotlin/re/neotamia/config/ModelValueWalkerTest.kt` (R7,
   data-model.md `Visited value.path`, `Visited value.field`, `Visited value.declared type`): on `Root`, the
   visited paths include `$.servers[2].port` with field `Server.port` and type `int`, `$.names.a` with the
-  map value type, the version key; an absent key is not visited; keys follow the naming strategy of the
+  map value type, the version key; the fields of a superclass are visited after those of the class
+  (`InheritedModel` of T002); an absent key is not visited; keys follow the naming strategy of the
   format (`setNamingStrategy(YamlFormat::class.java, KEBAB_CASE)`); a record model is walked by its
   components; and every path visited on the rendered default tree of every model of T002 is described by
   the schema of `generateSchema` (`SchemaTestAccess` `describes`). **Expected red**: does not compile.
@@ -276,7 +278,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `big: "123456789012345678901234567890"` and `big: 12` give no anomaly; `big: "abc"` gives
   `no-alternative-matches`; `day: "2026-13-01"` gives `invalid-format`; `path: "a\u0000b"`
   (a NUL the platform refuses, `InvalidPathException` from `Paths.get`) gives `invalid-format` expected
-  `Path text`, never a bare exception; for `TemporalModel` (`moment: OffsetDateTime`, defined in this test,
+  `Path text`, never a bare exception; a `URI` field holding `"a b"` gives `invalid-format` expected
+  `URI text` (B writes `URI` as a plain string); `precise: .nan` and `.inf` (YAML) load with no anomaly,
+  while `.nan` for `port` (an `int`) is `wrong-type`; for `TemporalModel` (`moment: OffsetDateTime`, defined in this test,
   not in `Root`), a YAML text `moment: "2026-12-30T10:00:00Z"` gives one `ntconfig:deserialization` naming
   the missing type adapter (the fork reads no `OffsetDateTime` from a text, R8), and a TOML native
   date-time for `moment` loads; a TOML native date for `day` gives no anomaly. **Expected red**: no
@@ -345,7 +349,8 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`
   (FR-001, contract java-api `validate`, R18): `validate(valid.yml, Root)` is empty and successful;
   `validate(three-errors.yml, Root)` has the three errors of T018 and throws nothing; no warning is
-  delivered; the file is unchanged; a missing file throws `NTConfigException`; `Strictness.STRICT` makes
+  delivered; the file is unchanged; a missing file throws `NTConfigException` and is still absent
+  afterwards (`validate` creates no file); `Strictness.STRICT` makes
   `lenient.yml` unsuccessful; a `Saveable` root gives an empty report, also one without a public
   no-argument constructor; `validate(missing.yml, Root)` fills `port` with the class default while
   `validate(missing.yml, rootWithPort1234)` fills it with 1234 and leaves `rootWithPort1234` unchanged;
@@ -529,7 +534,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 - [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`
   (FR-005, US1 scenario 6, R9, data-model.md `Validation model.evaluates`): `Asserted` with `even: 3`, the
   throwing check, and a wrong type in a third field gives three anomalies, two `ntconfig:assertion`
-  (`@SerdeAssert(CUSTOM)`, the second with the message of the cause) and the `wrong-type`; `AssertedModel`
+  (`@SerdeAssert(CUSTOM even)` and `@SerdeAssert(CUSTOM <the throwing check>)`, the second with the message
+  of the cause) and the `wrong-type`; `AssertedModel`
   of T002 with both fields empty gives two anomalies (`invalid-length` with the `(@SerdeAssert NOT_EMPTY)`
   hint, since `NOT_EMPTY` is now exported), and `AdapterAndBackstopTest` changes its interim expectation of
   T026 to them; `AdaptedBounded` with `0` and a failing `CUSTOM` assertion in another field of the same
