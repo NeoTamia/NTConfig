@@ -49,6 +49,9 @@ version: 3
 
 ## JSON (`SchemaReferenceStyle.rootKey("$schema")`)
 
+The rules of this section and of the TOML one apply to the key a root-key style registers; JSON and TOML
+register `$schema`, so the rules name it (research R16, "The key of the style").
+
 ```json
 {
 	"$schema": "https://example.org/schemas/myplugin-v3.schema.json",

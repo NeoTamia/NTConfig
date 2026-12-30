@@ -511,6 +511,9 @@ it reports nothing and backs nothing up.
     `$schema` is `unknown-key`, through `SchemaTestAccess.kt`), the YAML one does not allow it;
   - load: no unknown key reported for it (warning handler), in normal and strict mode; a migration keeps
     it;
+  - another key (R16, "The key of the style"): with a test format registered as `rootKey("meta")`, the
+    reference is written as the root key `meta`, reserved on load and on save, allowed by the schema, and
+    `$schema` is an ordinary unknown key there;
   - `Saveable` (R16): a `SaveableCommented` sees the root `$schema` on load, as before; one whose save
     does not write it gets the reserved behaviour (the reference spliced, the file value kept); one whose
     save writes a root `$schema` owns it (its value is written, no warning), and with a reference set its
@@ -521,7 +524,8 @@ it reports nothing and backs nothing up.
     with nothing written.
 
   **Expected red**: no `$schema` is written, and a save or a load reports it as unknown.
-- [ ] T063 [US3] Implement the root-key style (data-model "Reference on save"): the root `$schema` added to
+- [ ] T063 [US3] Implement the root-key style (data-model "Reference on save"), always with the key the style
+  registered (`RootKey.key()`), never a literal `$schema` (R16, "The key of the style"): the root key added to
   the `ignoredKeys` given to `UnknownKeyDetector.findUnknownPaths` by `findUnknownKeys` and
   `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the
   file tree and the in-memory target); the key put first into the rendered tree in `SchemaReferences.java`

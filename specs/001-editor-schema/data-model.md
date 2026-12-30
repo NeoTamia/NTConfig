@@ -176,7 +176,7 @@ save(model, file)
   write (existing atomic write)
 ```
 
-A model **declares** `$schema` when a root field that serde does not ignore has that key in the format, or,
+A model **declares** `$schema` (more generally, the key of the root-key style of the format) when a root field that serde does not ignore has that key in the format, or,
 for a `Saveable`, when the tree its `save` renders holds a root `$schema` (R16).
 
 `version` is the current version of the model, read once by `setSchemaReference` from the default instance

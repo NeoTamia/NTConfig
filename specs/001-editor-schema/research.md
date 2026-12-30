@@ -277,6 +277,11 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 
 ## R16. JSON and TOML: the root `$schema` key
 
+- **The key of the style**: `SchemaReferenceStyle.rootKey(key)` takes any key, and every rule below
+  applies to the key the format registered, never to a literal: the reservation, the ignored key of the
+  unknown-key detection, the collision with a declared field or a `Saveable`, `allowExtra`, the splice and
+  the warning. `$schema` is the key JSON and TOML register, and the only one the format modules of NTConfig
+  use, so the rules are written with it.
 - **Decision**: in a root-key format (JSON, TOML), the reference is the root key `$schema`, written
   first (the TOML writer quotes it, `"$schema" = "..."`, since `$` is not allowed in a bare key, and writes
   the simple values of a table before its sub-tables). The root `$schema` key is reserved **unless the model
