@@ -64,8 +64,8 @@ register `$schema`, so the rules name it (research R16, "The key of the style").
   decides it).
 - A model that declares a root key `$schema` owns it: it loads, saves and is described like any other key
   (an ordinary property of the schema, no `allowExtra`), and the model cannot have a reference (research
-  R16). A `Saveable` sees the root `$schema` on load like any key, and declares it when its save writes
-  one. Otherwise:
+  R16). A `Saveable` sees the root `$schema` on load like any key, and declares it when the save of its
+  default instance writes one (decided once, whatever the current object writes). Otherwise:
 - The generated schema of a root-key format allows it at the root (`allowExtra("$schema")`) and nowhere
   else.
 - On load, the root `$schema` is not given to the fields of the model, and is never an unknown key

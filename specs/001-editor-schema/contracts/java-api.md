@@ -96,7 +96,7 @@ Errors:
   after `setSchemaReference` is checked at the save (next item).
 - A save with a reference into a root-key format fails with `NTConfigException`, nothing written, when the
   model declares the key of that style in a way `setSchemaReference` could not see: a naming strategy that
-  turns a root field into it, a `Saveable` whose save writes it, or a style registered after
+  turns a root field into it, a `Saveable` whose default instance writes it, or a style registered after
   `setSchemaReference` (research R16).
 - A generated schema describes the files of the format it was generated for (research R18): publish, under
   a base name, the schema generated for the format of the files that reference that base name.
