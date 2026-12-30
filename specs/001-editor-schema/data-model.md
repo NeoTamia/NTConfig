@@ -146,7 +146,7 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
    finite); an occurrence without one whose resolved type (class and type arguments) is already on the
    descent stack is referenced, never descended again; definitions are keyed by resolved type
    (`Node<String>` and `Node<Integer>` have one each), and a class already on the stack under another
-   resolved type is referenced through its definition with unresolved type variables (R5). Every written key keeps its written default (R5).
+   resolved type is referenced through its definition with unresolved type variables (R5). Every written key keeps its written default (R5), except a non-finite one, left out (FR-007).
 5. **Determinism**: the same input gives the same document: properties in the rendered order, then the
    declared order for keys not rendered; definitions in discovery order.
 6. **Bounds** (FR-011): the bounds of a numeric key are a `NumericBounds` value (below) that the field

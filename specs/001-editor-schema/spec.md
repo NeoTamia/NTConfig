@@ -30,7 +30,7 @@ A developer gets, from their configuration model, a schema describing every key,
 
 **Acceptance Scenarios**:
 
-1. **Given** a model annotated with comments, **When** the developer asks for the schema, **Then** each key carries the name actually written in the file (naming strategy and renames applied), its description and its default value.
+1. **Given** a model annotated with comments, **When** the developer asks for the schema, **Then** each key carries the name actually written in the file (naming strategy and renames applied), its description and its default value, except a default JSON cannot express (a not-a-number or infinite value), which is left out (FR-007).
 2. **Given** an enumerated field, **When** the schema is generated, **Then** only the values of the enumeration are offered and accepted by the editor.
 9. **Given** a 32-bit integer field, **When** the administrator enters `3000000000`, **Then** the editor underlines the value as out of bounds.
 3. **Given** the schema reference enabled, **When** the configuration is saved as YAML, **Then** the first line of the file tells the editor where to find the schema, and the declared configuration header is kept below it.
