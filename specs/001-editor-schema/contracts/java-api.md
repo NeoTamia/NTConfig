@@ -69,7 +69,8 @@ public record NTConfigWarning(/* unchanged */) {
          * because the model has no reference and the file holds another one (research R16). Never raised
          * when a reference replaces the value (FR-027). {@code unknownKeys} is empty, as for every
          * kind but {@code UNKNOWN_KEYS} (the record's rule); {@code removing} is false; the message gives the
-         * path {@code $['$schema']} and both values.
+         * JSONPath of the root key of the style ({@code $['$schema']} for JSON and TOML, {@code $['meta']}
+         * for {@code rootKey("meta")}) and both values.
          */
         SCHEMA_REFERENCE_NOT_WRITTEN
     }

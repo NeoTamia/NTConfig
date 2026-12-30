@@ -526,7 +526,8 @@ it reports nothing and backs nothing up.
     it;
   - another key (R16, "The key of the style"): with a test format registered as `rootKey("meta")`, the
     reference is written as the root key `meta`, reserved on load and on save, allowed by the schema, and
-    `$schema` is an ordinary unknown key there;
+    `$schema` is an ordinary unknown key there; a `SCHEMA_REFERENCE_NOT_WRITTEN` raised there names the path
+    `$['meta']`;
   - `Saveable` (R16): a `SaveableCommented` sees the root `$schema` on load, as before; one whose save
     does not write it gets the reserved behaviour (the reference spliced, the file value kept); one whose
     save writes a root `$schema` owns it (its value is written, no warning), and with a reference set its
