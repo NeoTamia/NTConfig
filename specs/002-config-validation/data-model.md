@@ -131,7 +131,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
   tree  = DefaultFiller.fill(copy of tree)      absent keys -> defaults; one ntconfig:default-filled each (R27)
   json  = ReadTreeValues.toJson(tree)
   base  = (strict ? model.strict : model.normal).validate(json)
-  extra = ValueChecks over ModelValueWalker(tree), values with no ERROR at or above their path
+  extra = ValueChecks over ModelValueWalker(tree), values with no conversion error at or above their path (R8)
   eval  = phase 4, model.evaluates: evaluateRead(tree, refused values replaced by defaults, class) (R9)
   report = merge(base, extra, eval) -> strict: PRECISION_LOSS -> ERROR -> ReportMessages
   report.isSuccess()?
