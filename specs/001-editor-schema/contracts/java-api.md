@@ -66,7 +66,8 @@ public record NTConfigWarning(/* unchanged */) {
         UNKNOWN_KEYS, UNREADABLE_FILE, MIGRATION_HOOK_FAILED,           // existing
         /**
          * The caller's configuration held in memory a root {@code $schema} that the save did not write,
-         * because the file holds another one (research R16). {@code unknownKeys} is {@code ["$['$schema']"]},
+         * because the model has no reference and the file holds another one (research R16). Never raised
+         * when a reference replaces the value (FR-027). {@code unknownKeys} is {@code ["$['$schema']"]},
          * {@code removing} is false; the message gives both values.
          */
         SCHEMA_REFERENCE_NOT_WRITTEN
