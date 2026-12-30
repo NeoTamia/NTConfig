@@ -379,7 +379,8 @@ the key-superset test passes for every test model.
   **Commit (T042, T043)**: `test(core): pin the schema of the example model`.
 - [ ] T044 [US1] Gate of phase 3.
 
-**Checkpoint**: the schema of any model can be generated and written; no file references it yet.
+**Checkpoint**: the schema of any model can be generated and written; no file references it yet. Not to
+release before phase 5 (plan, "Release constraint").
 
 ---
 
@@ -446,7 +447,7 @@ fixtures with the NTSchema validator against the generated schema.
 - [ ] T052 [US1] Gate of phase 4. **Commit (T051)**: `test(core): check the editor behaviour of the example schema`.
 
 **Checkpoint**: User Story 1 is complete: MVP, to validate, not to release on its own: phase 5 must reach
-`dev` before the next NTConfig release (plan, "Release constraint").
+`dev` before the next NTConfig release (plan, "Release constraint", which covers phases 3, 4 and 5).
 
 ---
 
