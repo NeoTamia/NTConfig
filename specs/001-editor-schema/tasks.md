@@ -285,7 +285,8 @@ the key-superset test passes for every test model.
   **Commit (T030, T031)**: `feat(core): describe dates, identifiers and big numbers`.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
   (FR-002, FR-003, FR-007, R5): a nested class is inlined and closed; two fields of the same class keep
-  their own defaults; a record is described from its components; the items of a list of a class (empty or not:
+  their own defaults; a record is described from its components; the subclass model of T023 describes the keys of its base
+  class with their defaults; the items of a list of a class (empty or not:
   the written items are the default of the list key) with a public no-argument constructor get the
   defaults of a fresh instance, none otherwise; a section
   whose default is null is nullable with no nested defaults; `Holder<String>` resolves its type variable.
