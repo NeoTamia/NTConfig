@@ -201,7 +201,8 @@ Outcome of the first assumptions:
   ISO text with the seconds always written (`DateTimeFormatter.ISO_LOCAL_DATE`, `ISO_LOCAL_TIME`,
   `ISO_LOCAL_DATE_TIME`, `ISO_OFFSET_DATE_TIME`): the formats of the schema of B check `LocalDate`,
   `LocalTime` and `LocalDateTime` (and `Instant`, written as a date-time text); B maps `OffsetDateTime` to a
-  plain `string()`, so its text is checked by the `TEXT_TYPE` probe of R8, not by a format. Any
+  plain `string()`, and the fork reads no `OffsetDateTime` from a text, so a text there is the model error
+  of R8, while a TOML native one (converted to its ISO text here) is the value the fork assigns as is. Any
   other object is kept: NTSchema reports it `wrong-type` (found `<full.name.of.the.Class>`, its rendering).
 - **Rationale**: NTSchema validates generic JSON values (contract java-api, `Validator.validate`); B's
   `SchemaJsonValues` converts a *rendered default* (Float through `Float.toString`), while a read value must
@@ -253,8 +254,14 @@ Outcome of the first assumptions:
 
 ## R8. The checks of NTConfig
 
-Run on the values whose path, and every parent path, hold no ERROR anomaly of the NTSchema report (NTSchema
-reports no cascade; neither does NTConfig).
+Run on the values whose path, and every parent path, hold no **conversion** error of the NTSchema report
+(NTSchema reports no cascade; neither does NTConfig). An error is a conversion error unless the value passes
+the **type schema** of its occurrence: the shape B gives the declared type alone, without the declared
+constraints and exported assertions of C (the validation model keeps that schema beside the full one, R14).
+A value that passes the type schema and fails the full one fails only declared rules (a declared bound, a
+length, a size, a pattern, allowed values, an exported `NOT_EMPTY`/`NOT_NULL`): night-config converts it, so
+the checks go on at it and below it. Items below a container whose only error is `invalid-size` are
+therefore still probed and evaluated.
 
 - **Precision loss** (FR-011): an integer value (`Integer`, `Long`, `BigInteger`) at a `double`/`Double`
   field is converted as the fork converts it (`Number.doubleValue()`, `RiskyNumberDeserializer`); when
@@ -262,15 +269,26 @@ reports no cascade; neither does NTConfig).
   anomaly (expected `number exactly representable as a double`, found the value, message with the value
   kept). Warning in normal mode, error in strict mode.
 - **Conversion probes**: for a field whose read value the schema cannot fully decide, NTConfig converts the
-  value alone with `SerdeContext.deserialize(Object, Type)` of the serde context of the format, and turns a
-  `SerdeException` into an anomaly at the path:
+  value alone with `SerdeContext.deserialize(Object, Type)` of the serde context of the format, and turns
+  **any exception** of that conversion into an anomaly at the path: a standalone conversion is not wrapped
+  by the field loop of night-config (`DeserializerContext.deserializeValue` has no try/catch, only the
+  field loop wraps into a `SerdeException`), so a probe meets raw exceptions (`InvalidPathException` of
+  `Paths.get`, the `IllegalArgumentException` of an adapter); `VirtualMachineError` only is rethrown:
   - a field with a type adapter (`NTConfig.hasTypeAdapter`): `ntconfig:adapter`, the message of the
     adapter (edge case "fields converted by an adapter");
   - a `float`/`Float` field: the fork refuses a lossy conversion (`RiskyNumberDeserializer`, "the
     conversion would be lossy"); reported as `ntconfig:precision-loss` with severity ERROR in every mode,
     since the load cannot proceed;
-  - a type read from text without a format in the schema of B (`Path`, `File`, `URL`, a `Temporal` other
-    than the four with a format): `invalid-format`, expected `<simple type name> text` (FR-014).
+  - a type the fork reads from text without a format in the schema of B (`Path`, `File`, `URL`: the text
+    deserializers of `ObjectDeserializerBuilder` are those three, the four temporals with a format, `URI`,
+    `UUID`, `BigInteger` and `BigDecimal`): `invalid-format`, expected `<simple type name> text` (FR-014);
+  - a **text for a declared type the fork cannot read from text** (no text deserializer and no type
+    adapter: `OffsetDateTime`, `ZonedDateTime`, any other `Temporal`, a type of the developer): not a fault
+    of the file, since no text could load. It is a model error: one `ntconfig:deserialization` anomaly,
+    ERROR, at the path, expected `a value night-config can read as <type>`, message "the model declares
+    <type>, which night-config cannot read from a text; register a type adapter for it". The walk plan
+    knows these fields (R7), so the probe is the same; only the category and the message differ. A
+    value of another form (a TOML native date for an `OffsetDateTime`) is converted by the fork as is.
   The probed Java value is never assigned to the instance.
 - **Rationale**: FR-010 to FR-014; probing through the public conversion of the fork reproduces its rules
   instead of copying them. `decimal-for-integer` (FR-010) is the NTSchema category already.
@@ -282,11 +300,17 @@ reports no cascade; neither does NTConfig).
 - **Decision** (phase 4): after the NTSchema validation and the checks of R8, when the walk plan of the
   model holds an assertion (`@SerdeAssert`, `@SerdeConfig.asserts`, phase `DESERIALIZING` or `BOTH`) or a
   constraint, NTConfig asks night-config for the evaluation of the read:
-  - the source is the **filled** tree (R27) in which every value at a path that already holds an ERROR
-    anomaly (of NTSchema or of the checks of R8: adapter, float and text-type probes included) is
-    **replaced by its default value**, never removed: the evaluation runs the real conversion and stops at
-    a conversion error (004 E10), so a refused value must not reach it, and a removed key would stop it on
-    a missing entry, losing every assertion failure and every constraint violation after it (FR-005). The
+  - the source is the **filled** tree (R27) in which a value is **replaced by its default value**, never
+    removed, **only when night-config cannot convert it**: an error of the NTSchema report at its path that
+    the type schema of R8 also gives (wrong type, explicit null, type capacity, format, enumeration of a
+    Java enum, a non-numeric text for an arbitrary-precision number, `missing-key`), or an anomaly of the
+    probes of R8 (adapter, float, text type, unreadable type). The evaluation runs the real conversion and
+    stops at a conversion error (004 E10), so such a value must not reach it, and a removed key would stop
+    it on a missing entry. A value whose only errors are **declared rules** (it passes the type schema:
+    a declared bound, length, size, pattern or allowed values, an exported assertion) is **kept**: night-config
+    converts it and its evaluation collects those violations without stopping (004 E4), so the `CUSTOM`
+    assertions of the same field and the items of the same container are still evaluated (FR-005; the edge
+    cases "several failed conditions on one field" and "assertions and constraints on the same field"). The
     replacement of a value at a path:
     - a field of a section: the value of that field in the fill source of the call (R27);
     - an item of a list, a set or an array: the rendered default of a fresh instance of the item class
@@ -299,7 +323,10 @@ reports no cascade; neither does NTConfig).
     - a value below a replaced one: replaced with it;
     an anomaly of the evaluation at or below a replaced path is **dropped** (that path already holds its
     error, and the replacing value, from the fill source or a fresh instance, is not the value of the
-    file), so a replacement never adds an anomaly. A failure with an **empty path** (anchored at `$`, its
+    file), so a replacement never adds an anomaly. At a kept path, an anomaly of the evaluation is dropped
+    **only when the report already holds one at the same path with the same category** (the exported
+    constraint NTSchema found first); any other one (a `CUSTOM` assertion beside an `invalid-length`, a
+    constraint the schema does not carry) is reported. A failure with an **empty path** (anchored at `$`, its
     message naming its field and class) is dropped only when its field belongs to a class that a replaced
     value holds: the class of a replaced value, or a class reachable from it through sections (the walk plan
     of R7 knows the declared type at each replaced path). Any other empty-path failure (an unrelated

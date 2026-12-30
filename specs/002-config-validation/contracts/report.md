@@ -16,7 +16,8 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | beyond the capacity of the type (FR-008, US1-7) | `out-of-range` | ERROR | ERROR | `>= -2147483648 and <= 2147483647` | `3000000000` |
 | value outside the enumeration (US1-4) | `not-in-enum` | ERROR | ERROR | `one of: "EASY", "NORMAL", "HARD"` | `"easy"` |
 | malformed date, time, instant, UUID, URI (FR-014) | `invalid-format` | ERROR | ERROR | `date (RFC 3339 full-date)` | `"2026-13-01"` |
-| malformed text for `Path`, `File`, `URL`, another temporal (FR-014, probe) | `invalid-format` | ERROR | ERROR | `OffsetDateTime text` | `"tomorrow"` |
+| malformed text for `Path`, `File`, `URL` (FR-014, probe) | `invalid-format` | ERROR | ERROR | `Path text` | `"a\u0000b"` (a NUL the platform refuses) |
+| text for a declared type the fork cannot read from text, with no adapter (`OffsetDateTime`): a model error (R8) | `ntconfig:deserialization` | ERROR | ERROR | `a value night-config can read as OffsetDateTime` | `"2026-12-30T10:00:00Z"` |
 | non-numeric text for `BigInteger`/`BigDecimal` (R20) | `no-alternative-matches` | ERROR | ERROR | as NTSchema | `"abc"` |
 | unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
 | key of the model absent from the file, filled with its default (FR-009, R27) | `ntconfig:default-filled` | WARNING | WARNING | `key "port"` | `<absent>` |

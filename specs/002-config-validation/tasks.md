@@ -82,7 +82,7 @@ the public report types, the warning change, the messages, the cache of the vali
   model has a valid default, so Kotlin generates a no-argument constructor and the first use of R15
   passes): `Server(host: String = "localhost", port: Int = 25565)`, `Root(servers: List<Server>,
   difficulty: Difficulty enum EASY/NORMAL/HARD, port: Int, ratio: Int,
-  big: BigInteger, precise: Double, small: Float, day: LocalDate, moment: OffsetDateTime, path: Path,
+  big: BigInteger, precise: Double, small: Float, day: LocalDate, path: Path,
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
@@ -271,17 +271,24 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `decimal-for-integer` WARNING and loads `2`; `precise: 9007199254740993` gives
   `ntconfig:precision-loss` WARNING and loads; `small: 16777217` gives `ntconfig:precision-loss` ERROR;
   `big: "123456789012345678901234567890"` and `big: 12` give no anomaly; `big: "abc"` gives
-  `no-alternative-matches`; `day: "2026-13-01"` gives `invalid-format`; `moment: "tomorrow"` gives
-  `invalid-format` expected `OffsetDateTime text`; a TOML native date for `day` gives no anomaly.
-  **Expected red**: no `ntconfig:precision-loss` anomaly, and `moment`/`small` fail through night-config.
+  `no-alternative-matches`; `day: "2026-13-01"` gives `invalid-format`; `path: "a\u0000b"`
+  (a NUL the platform refuses, `InvalidPathException` from `Paths.get`) gives `invalid-format` expected
+  `Path text`, never a bare exception; for `TemporalModel` (`moment: OffsetDateTime`, defined in this test,
+  not in `Root`), a YAML text `moment: "2026-12-30T10:00:00Z"` gives one `ntconfig:deserialization` naming
+  the missing type adapter (the fork reads no `OffsetDateTime` from a text, R8), and a TOML native
+  date-time for `moment` loads; a TOML native date for `day` gives no anomaly. **Expected red**: no
+  `ntconfig:precision-loss` anomaly, and `path`/`small`/`moment` fail through night-config or escape as raw
+  exceptions.
 - [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/ValueChecks.java` (precision loss and
-  the `FLOAT` and `TEXT_TYPE` probes through `SerdeContext.deserialize(Object, Type)`, only on values with no
-  ERROR at or above their path) and run it from `ConfigValidation`. **Done when**:
+  the `FLOAT`, `TEXT_TYPE` and `UNREADABLE_TEXT` probes through `SerdeContext.deserialize(Object, Type)`,
+  catching every exception of the conversion, only on values with no conversion error at or above their
+  path, R8) and run it from `ConfigValidation`. **Done when**:
   `./gradlew :modules:core:test --tests 'ImplicitConversionTest'`. **Commit (T024, T025)**:
   `feat(core): report the implicit conversions of a load`.
 - [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AdapterAndBackstopTest.kt`
   (R4, R8, edge case "fields converted by an adapter"): `AdaptedModel` with both fields `"bad"` gives two
-  `ntconfig:adapter` errors at their paths with the message of the adapter; `AssertedModel` with both fields
+  `ntconfig:adapter` errors at their paths with the message of the adapter, whose test adapter throws an
+  `IllegalArgumentException` (a raw exception of a standalone conversion, caught by the probe, R8); `AssertedModel` with both fields
   empty fails with `NTConfigValidationException` holding one `ntconfig:assertion` anomaly at the path of
   the first field (interim state, R9; T048 changes it); a test deserializer registered for a type that
   always throws gives `ntconfig:deserialization` at the mapped key path (a model with a kebab-case
