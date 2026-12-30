@@ -77,9 +77,11 @@ public record NTConfigWarning(/* unchanged */) {
 Errors:
 
 - `generateSchema` throws `NTConfigException` when no default instance can be built, when the rendering
-  fails (the message of the serializer, as `save` gives it), and when the key-superset invariant fails (a
+  fails (the message of the serializer, as `save` gives it: for instance a default map with non-text keys
+  and entries, which the serializer refuses), and when the key-superset invariant fails (a
   bug of NTConfig, with the path). A model that declares a root key `$schema` is not refused: the schema
-  describes that key like any other (research R16).
+  describes that key like any other (research R16). A default holding a `NaN` or an infinite number is not
+  an error either: its `default` keyword is left out (data-model "Metadata of an occurrence").
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
 - `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has the fixed

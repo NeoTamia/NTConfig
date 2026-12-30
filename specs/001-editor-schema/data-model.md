@@ -109,7 +109,7 @@ section).
 | `Set<E>` | `set(<E>)` | |
 | `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |
 | `Map<String, V>` | `map(<V>)` | free keys |
-| `Map<K, V>`, `K` not `String` | `any()` | warning `NON_TEXT_MAP_KEY` |
+| `Map<K, V>`, `K` not `String` | `any()` | warning `NON_TEXT_MAP_KEY`; only reachable with an empty or null default: with entries the render fails ("Map keys must be strings"), and so does the generation |
 | model class (`ConfigKeys.isModelType`) | closed `object()` with one property per declared field not ignored by serde (`ConfigKeys.isIgnoredBySerde`) | inlined where the occurrence has its own rendered value; below that, a class on the descent stack is a definition plus `ref` (R5) |
 | interface, abstract class, `Object` | `any()` | warning `ABSTRACT_TYPE` |
 | type variable or wildcard left unresolved | `any()` | warning `UNRESOLVED_TYPE` |

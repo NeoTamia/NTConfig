@@ -81,7 +81,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 ### Edge Cases
 
 - **Recursive types**: generation terminates and produces a reference.
-- **Unresolved generics, dictionaries with non-textual keys, polymorphism**: described permissively; the developer is warned at generation time, with the path of the field.
+- **Unresolved generics, dictionaries with non-textual keys, polymorphism**: described permissively; the developer is warned at generation time, with the path of the field. A dictionary with non-textual keys can only be described when the default instance leaves it empty or null: with entries, the default instance cannot be saved (the serializer refuses non-textual keys), so generation fails with the message of the serializer, as the save does.
 - **YAML 1.2 booleans**: `yes`/`on` are strings; the editor and the runtime agree; the trap is documented for users coming from Bukkit.
 - **Decimal value for an integer** (`25565.0`): the editor underlines it while the runtime accepts it; documented, and reported at runtime by the spec `002-config-validation`.
 - **Schema reference already present** (old version, edited by hand): replaced, never duplicated; the declared header is not altered.
