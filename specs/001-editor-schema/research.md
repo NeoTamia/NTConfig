@@ -314,7 +314,8 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 
     When the target holds in memory a value the save does not write (case 2 with a different value), it is
     reported through the warning handler, with the new kind `NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN`
-    (path `$['$schema']`, `removing` false, both values in the message), as the existing report does for
+    (`unknownKeys` empty, as for every kind but `UNKNOWN_KEYS`; `removing` false; the path `$['$schema']` and
+    both values in the message), as the existing report does for
     the keys that only the caller's configuration holds in memory. The file loses nothing in any case, so no
     backup is needed. A `$schema` the caller or the user put there is therefore never dropped silently:
     without these rules, the ignore rule would hide it from the unknown-key report and `writeTree` would

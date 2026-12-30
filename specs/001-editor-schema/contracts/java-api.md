@@ -67,8 +67,9 @@ public record NTConfigWarning(/* unchanged */) {
         /**
          * The caller's configuration held in memory a root {@code $schema} that the save did not write,
          * because the model has no reference and the file holds another one (research R16). Never raised
-         * when a reference replaces the value (FR-027). {@code unknownKeys} is {@code ["$['$schema']"]},
-         * {@code removing} is false; the message gives both values.
+         * when a reference replaces the value (FR-027). {@code unknownKeys} is empty, as for every
+         * kind but {@code UNKNOWN_KEYS} (the record's rule); {@code removing} is false; the message gives the
+         * path {@code $['$schema']} and both values.
          */
         SCHEMA_REFERENCE_NOT_WRITTEN
     }
@@ -180,9 +181,13 @@ no change.
 
 ## Compatibility
 
-All additions; no existing signature changes. Pre-1.0, an API break would be allowed with `!`
-(constitution, development flow), none is needed. A new value of `SchemaWarning.Reason` is not a break for
-the callers (a `switch` on it needs a `default` branch, documented in the Javadoc).
+No existing signature changes. One source break: the new `NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN`
+makes an exhaustive `switch` expression over the three existing kinds stop compiling until it gets a
+`case` or a `default`. Pre-1.0 this is allowed when marked (constitution, development flow): the commit of
+T063 is `feat(core)!:` with a `BREAKING CHANGE:` footer naming the new kind and the migration (add a
+`case SCHEMA_REFERENCE_NOT_WRITTEN` or a `default`), and the Javadoc of `Kind` asks for a `default` branch
+from then on. A new value of `SchemaWarning.Reason` is a new enum too: its Javadoc asks for a `default`
+branch from the start, since the enum is new in this spec.
 
 ## Usage (non-normative)
 

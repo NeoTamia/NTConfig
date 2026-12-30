@@ -502,7 +502,8 @@ it reports nothing and backs nothing up.
     without `$schema` writes it first too; with no reference set, a `$schema` the caller sets on its
     `FileConfig` target in memory (absent from the file on disk) is written; with no reference set and a
     file whose `$schema` differs from the one the target holds (the user edited the file after the load),
-    the file value is written and one `SCHEMA_REFERENCE_NOT_WRITTEN` warning gives both values, with no
+    the file value is written and one `SCHEMA_REFERENCE_NOT_WRITTEN` warning gives both values (its
+    `unknownKeys` empty), with no
     backup created;
   - save of a file that already holds `$schema`: no `UNKNOWN_KEYS` warning, no backup file created, and a
     save with `Strictness` strict succeeds;
@@ -532,7 +533,9 @@ it reports nothing and backs nothing up.
   the whole tree. **Done when**:
   `./gradlew :modules:core:test --tests 'RootKeySchemaReferenceTest'` and the
   whole `:modules:core:test`, `:modules:json:test` and `:modules:toml:test` suites. **Commit (T062, T063)**:
-  `feat(core): write and reserve the root $schema key of JSON and TOML files`.
+  `feat(core)!: write and reserve the root $schema key of JSON and TOML files`, with a
+  `BREAKING CHANGE:` footer: the new `NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN` breaks an exhaustive
+  `switch` over `Kind` (add the case or a `default`; contract java-api, "Compatibility").
 - [ ] T064 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
   (US3 scenario 4, R17): with a reference set, the first key of a saved TOML file is `"$schema"` (below the
   header comment, if any), and no line starts with `#:schema` nor `# :schema`. A guard: it passes on first run (no behaviour
