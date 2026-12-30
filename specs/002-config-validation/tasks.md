@@ -237,7 +237,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   error at its path; an explicit null is not filled (`explicit-null.yml` still gives `missing-value`);
   (the same file through `validate` is checked in T032, which adds `validate`); `load(path, instance)` with an instance whose
   `port` is 1234 fills `port` with 1234 (the instance of this call), and a second call with another
-  instance fills with that one's value (R27 fill source); a file without the version key, on a plain load
+  instance fills with that one's value (R27 fill source); a plain `load` of a path that does not exist
+  throws `NTConfigException` naming the path and creates no file; an existing empty file loads `Root` with
+  every default and one `ntconfig:default-filled` warning per root key (the version with
+  `defaultVersion()`), and stays empty on disk; a file without the version key, on a plain load
   of a model whose `@ConfigVersion(defaultVersion = "1")` field is at version 3, loads with the version 1
   and one `ntconfig:default-filled` warning at the version key, never the current version 3; a kebab-case
   file that holds `configVersion: 3` under the raw field name (a legacy variant) loads, on a plain load,
@@ -591,7 +594,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   anomaly at each of the two paths (004 E11), constraints before assertions in the report; an object with a
   failed write assertion on one field and two violated constraints on later fields gives all three (the
   normal write of night-config would raise only part of them, 004 cd706e84, R23); a save into a loaded
-  `FileConfig` that is refused leaves its entries unchanged; an object whose write stops on a conversion
+  `FileConfig` that is refused leaves its entries unchanged; the first save of `MinAboveMax` (no load
+  before) throws the `NTConfigException` of R15 and writes nothing, and `migrateAndLoad` of a missing file
+  of that model throws the same and creates no file; an object whose write stops on a conversion
   error of a later field (an adapter that throws), after a violated constraint on an earlier field, gives
   the earlier `out-of-range` and one `ntconfig:deserialization` for the stopping error (R9 mapping by kind),
   nothing written; a valid object

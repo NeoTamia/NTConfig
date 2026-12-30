@@ -68,6 +68,11 @@ Changed behaviour of the existing load methods (`load` with a `String`, a `Path`
 instance or a class, with or without `Strictness`; `migrateAndLoad`; `loadAndUpdate`), for a model that is
 not a `Saveable` or `SaveableCommented` root:
 
+- **A missing file** (research R27): a plain `load` (every overload but `migrateAndLoad` and
+  `loadAndUpdate`) of a path that does not exist throws `NTConfigException` naming the path and creates
+  nothing (before C the default `FileConfig` builder created an empty file); `validate` does the same; an
+  existing empty file loads with every default and one `ntconfig:default-filled` warning per filled key.
+  `migrateAndLoad` and `loadAndUpdate` keep creating the file from the template, through the save (R23).
 - **Absent keys** (research R27): a key of the model that the file lacks takes the value of the fill
   source of the call (`migrateAndLoad`, `loadAndUpdate`: the `currentTemplate` passed, as their Javadoc
   already says; `load(Path, T)`: the instance passed to this call; `load(Path, Class)`,

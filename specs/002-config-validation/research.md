@@ -571,7 +571,9 @@ therefore still probed and evaluated.
      an array, a value of a map, a section whose default is `null` or skipped, with a public no-argument
      constructor): `evaluateWrite(instance)`. Its **constraint violations throw** `NTConfigException`,
      whose message lists them with their paths (`$.port`, `$.servers[*].host` for a fresh item) (US3
-     scenario 5); its assertion failures are ignored here. `evaluateWrite` runs the real write of the
+     scenario 5); its assertion failures are ignored here. When the evaluation stops on another error (a
+     `SerdeEvaluationException`, 004 E10), the constraint violations of its partial evaluation still
+     refuse the model, and the cause is ignored here (the render of step 3 meets it again and falls back); `evaluateWrite` runs the real write of the
      engine (004), so its verdict is the one of a write; the limit is C's own: this evaluation and the
      render of step 3 are two conversions, so a model whose skip predicates or default providers are not
      deterministic (time, randomness) is checked on the values of this evaluation;
@@ -754,6 +756,11 @@ therefore still probed and evaluated.
   the Javadoc). The save renders into a fresh in-memory tree (B's `renderModel`) before writing into the
   file or the caller's `FileConfig`, so a refused save leaves both untouched, whatever the restore rules of
   night-config.
+- **First use on a save**: a save builds the validation model of its class when it does not exist yet (it
+  needs `evaluates`, R14), so a save runs the first-use checks of R15 and can throw their errors (an
+  inconsistent declaration, a constraint violated by a default NTConfig builds, a pattern NTSchema refuses)
+  before anything is written; `migrateAndLoad` of a missing file, which saves the template first, is such a
+  first use.
 - **Rationale**: spec FR-034 (added with the reconciliation): a save of an invalid object must not end with
   the first exception of night-config, and must not write.
 - **Alternatives considered**: letting the save throw the `SerdeConstraintException` (a bare exception,
@@ -859,6 +866,13 @@ therefore still probed and evaluated.
   render of `currentTemplate` that the existing flow already makes before reading the file (unchanged
   behaviour). The default instance of the validation model (R14) still gives the
   `default` metadata of the schema and the first-use checks (R15), not the values of a fill.
+- **A missing file**: a plain load and `validate` check that the file exists before building the
+  `FileConfig` (whose default builder, `GenericBuilder`, uses `FileNotFoundAction.CREATE_EMPTY`): a missing
+  file throws `NTConfigException` naming the path, and nothing is created. Without that, a typo in a path
+  would create an empty file and, with the fill, load the class defaults. A `load(FileConfig, Class)` keeps
+  the `FileNotFoundAction` its caller chose. An existing empty file is a valid file with every key absent:
+  every key is filled and warned. The migrating calls keep their existing handling of a missing file
+  (save the template, which goes through the write check of R23 and the first use of R15).
 - **Rules of the fill**:
   - "absent" means the key is not in its section (`contains`), never an explicit null (an explicit null
     stays the `missing-value` of R21, or is accepted where R28 makes the field nullable);
