@@ -306,7 +306,9 @@ the key-superset test passes for every test model.
   (FR-002; type mapping rows `Set` to `Map<K, V>`): sets are unique lists, lists, iterables and arrays
   (primitive ones too, with the bounds on the items) are lists, nested lists, `Map<String, V>` a map of
   `V`, `Map<Int, V>` `any()` with a `NON_TEXT_MAP_KEY` warning at its path (data-model.md
-  `SchemaWarning.path`, `SchemaWarning.reason`). **Expected red**: containers are `any()` (the fallback of T025).
+  `SchemaWarning.path`, `SchemaWarning.reason`), with its empty default; the same field with a
+  `mapOf(1 to "a")` default makes `generateSchema` throw `NTConfigException` whose message holds
+  `Map keys must be strings` (contract java-api, "Errors"; spec edge case). **Expected red**: containers are `any()` (the fallback of T025).
 - [ ] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
