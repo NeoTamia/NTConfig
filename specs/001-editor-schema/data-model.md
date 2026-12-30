@@ -121,7 +121,7 @@ section).
 |---|---|
 | `description` | the comment, line breaks kept (R9) |
 | `markdownDescription` | the comment, CommonMark punctuation escaped, hard line breaks (R9) |
-| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Float` through `Float.toString`, `Character` to a one-character text; absent when the occurrence has no rendered value and no fresh instance (R4); for a list or a map, the whole written collection on the key, and fresh-instance defaults inside its item shape (FR-007, R4); inside the definition of a recursive class, the defaults of a fresh instance, as for any occurrence without a rendered value (R5) |
+| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Byte`, `Short`, `Integer`, `Long`, `Double`, `Boolean` and `String` kept (NTSchema takes `Byte` and `Short` as integers), `Float` through `Float.toString`, `Character` to a one-character text; absent when the occurrence has no rendered value and no fresh instance (R4); for a list or a map, the whole written collection on the key, and fresh-instance defaults inside its item shape (FR-007, R4); inside the definition of a recursive class, the defaults of a fresh instance, as for any occurrence without a rendered value (R5) |
 | `nullable` | rule R8 |
 
 No `required` anywhere (FR-004), no `const` and no `enum` on the version field (FR-005), no
