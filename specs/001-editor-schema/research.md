@@ -113,7 +113,8 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
   no-argument constructor, none otherwise), and inside it every occurrence of a class on the descent
   stack is a reference.
 - **FR-007**: every section the default instance writes through a field, at every depth, is inlined with
-  the per-key defaults it is written with. A list or a map is one key whose default is the whole written
+  the per-key defaults it is written with. The only exception is a default JSON cannot express (a `NaN` or infinite
+  number), left out as FR-007 states (data-model `default` row). A list or a map is one key whose default is the whole written
   collection (its entries included, exact); its items share one shape, a reference to the definition when
   the class is recursive, whose per-key defaults come from a fresh instance (R4). FR-007 says so
   explicitly; no written value is lost or replaced.

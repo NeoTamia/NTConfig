@@ -39,3 +39,4 @@
 - Iteration 4 (review of PR #59): FR-026 says what happens when the model itself declares a key named `$schema` (it owns the key, and cannot have a reference). All items still pass.
 - Iteration 5 (review of PR #59, 2026-12-30): the input line names the release that last wrote the file (FR-023); FR-026 and US3 scenario 2 say how a `Saveable` relates to the reference key. All items still pass.
 - Iteration 6 (review of PR #59, 2026-12-30): FR-007 states how the defaults of lists and dictionaries are given (the whole written collection on the key, fresh-instance defaults in the item shape). All items still pass.
+- Iteration 7 (review of PR #59, 2026-12-30): FR-002 states the format rule for addresses without naming Java types; FR-007 states that a default JSON cannot express (not-a-number, infinite) is left out. All items still pass.
