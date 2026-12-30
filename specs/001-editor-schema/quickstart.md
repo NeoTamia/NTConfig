@@ -26,8 +26,8 @@ Expected: every test passes, among them:
 | `modules/core` `SchemaGeneration*Test` | type mapping, bounds, defaults, comments, closed sections, recursion, warnings (US1, FR-001 to FR-011) |
 | `modules/core` `SchemaKeySupersetTest` | the schema keys cover every saved key of every test model (FR-008, SC-002) |
 | `modules/core` `ExampleModelSchemaGoldenTest` | the schema of the example model, draft-07 and 2020-12, byte for byte |
-| `modules/core` `YamlSchemaReference*Test` | first line, header kept, one line after 10 cycles, versions and migration (US1-3, US2, SC-004) |
-| `modules/core` `EditorProxyTest` | the NTSchema validator, as a proxy of the editor, flags a key typo, `3000000000`, an empty primitive, a value outside the enumeration, and accepts the saved default file (US1, SC-003) |
+| `modules/core` `YamlSchemaReference*Test` | first line, header kept, one line after 10 cycles, versions and migration (US1-3, US2, SC-003, SC-004) |
+| `modules/core` `EditorProxyTest` | the NTSchema validator, as a proxy of the editor, flags a key typo, `3000000000`, an empty primitive, a value outside the enumeration, and accepts the saved default file (US1, SC-001 automated part) |
 | `modules/core` `RootKeySchemaReferenceTest` | JSON and TOML: `$schema` first, allowed by the schema, ignored on load, no warning nor backup on save, kept when disabled (US3) |
 | `modules/yaml`, `modules/json`, `modules/toml` `*ModuleSchemaStyleTest` | each module registers its reference style |
 
