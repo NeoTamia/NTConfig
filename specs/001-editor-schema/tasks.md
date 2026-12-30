@@ -125,7 +125,9 @@ the public value types.
   "Metadata of an occurrence", `default`): a night-config `Config` becomes an ordered `Map` (nested too), a
   `List` stays a list, `NullObject.NULL_OBJECT` and `null` become `null`, `0.1f` becomes
   `BigDecimal("0.1")`, a `Character` a one-character `String`, `Byte`/`Short`/`Integer`/`Long`/`Double`/`Boolean`/`String`
-  are kept (a `byte` or `short` field renders as `Byte` or `Short`), another Java object throws `IllegalArgumentException` naming its class. **Expected red**: does
+  are kept (a `byte` or `short` field renders as `Byte` or `Short`); a `NaN` or infinite `Float` or `Double`,
+  alone or inside a section or a list, has no JSON value (`toJson` returns empty, so the generator omits that
+  `default`: NTSchema refuses a non-finite default); another Java object throws `IllegalArgumentException` naming its class. **Expected red**: does
   not compile (`SchemaJsonValues` absent).
 - [ ] T009 Create `modules/core/src/main/java/re/neotamia/config/SchemaJsonValues.java` (package-private,
   `static Object toJson(Object rendered)`). **Done when**:
