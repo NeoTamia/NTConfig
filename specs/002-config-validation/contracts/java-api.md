@@ -74,7 +74,8 @@ not a `Saveable` or `SaveableCommented` root:
   `load(FileConfig, Class)`: the defaults of the class; for a key inside a list item, a map value or a null
   section, a fresh instance of its class), and gives one `ntconfig:default-filled` warning at its path, in
   normal and in strict mode. The version key is filled the same way on a migrating call (from the
-  template); on a plain load it takes `@ConfigVersion.defaultVersion()`, never the current version. Keys NTConfig never writes (skipped on save) are left to night-config and not
+  template); on a plain load it takes the version a legacy key variant of the file holds, moved to the
+  right key and never reported, else `@ConfigVersion.defaultVersion()`, never the current version. Keys NTConfig never writes (skipped on save) are left to night-config and not
   reported. Before C, a plain `load` failed with "Missing configuration entry". A load modifies
   neither the file nor a `FileConfig` the caller gives. A key that has no default this way gives a
   `missing-key` error.

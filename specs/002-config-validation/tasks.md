@@ -237,7 +237,11 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `port` is 1234 fills `port` with 1234 (the instance of this call), and a second call with another
   instance fills with that one's value (R27 fill source); a file without the version key, on a plain load
   of a model whose `@ConfigVersion(defaultVersion = "1")` field is at version 3, loads with the version 1
-  and one `ntconfig:default-filled` warning at the version key, never the current version 3; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
+  and one `ntconfig:default-filled` warning at the version key, never the current version 3; a kebab-case
+  file that holds `configVersion: 3` under the raw field name (a legacy variant) loads, on a plain load,
+  with version 3, no `ntconfig:default-filled` for the version and no `unknown-key` for the variant, and
+  its next save writes `config-version: 3` and drops the variant with no warning and no backup; two
+  variants with different versions throw the `NTConfigException` of the migrating calls; a field skipped on save when empty (`@SerdeSkip(IS_EMPTY)`
   with an empty default), absent from the file, gives no warning and its implied value; a present section
   whose default is null gets its missing child keys from a fresh instance of its class; a live instance
   holding a value that fails a write `CUSTOM` assertion loads a file that gives every key, since nothing of
@@ -316,6 +320,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `unknown-key` for the renamed key; a V1 file with a wrong type in a key the migration keeps fails with
   `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards; a
   key that neither the V1 file nor the migration provides is filled from `currentTemplate` and warned once;
+  a file already at the current version that lacks a key is rewritten by `migrateAndLoad` with
+  `MERGE_MISSING_ONLY` (`wasWritten()` true, the file holds the value of the template), and a second
+  `migrateAndLoad` of it gives no `ntconfig:default-filled` (the merge runs on the unfilled tree, R13);
   an unversioned file is migrated from its `defaultVersion` and its version key filled from the template;
   an unversioned file whose `defaultVersion` equals the current version (returned unchanged by
   `migrateRaw`) loads, its version key filled, with no `missing-key` and no `ntconfig:deserialization`
@@ -381,7 +388,8 @@ strict mode.
   every model of T002 and a file with unknown keys at the root, in a section, in a list item and in a map
   of sections, the `unknown-key` paths of `validate` equal `UnknownKeyDetector.findUnknownPaths` on the
   same tree, including a JSON file with a root `$schema` for a model that does not declare it (neither
-  reports it) and for `SchemaOwnerModel` of T002 (a root field with `@SerdeKey("\$schema")`: neither reports
+  reports it), a file holding its version under a legacy key variant (neither reports the variant,
+  R27), and for `SchemaOwnerModel` of T002 (a root field with `@SerdeKey("\$schema")`: neither reports
   it, and a number there is `wrong-type` in the report, B R16); a normal load then a save of that file gives one `VALIDATION` warning, then one
   `UNKNOWN_KEYS` warning with `removing` true and a backup that holds the original bytes; a strict save
   writes nothing. **Done when**: `./gradlew :modules:core:test --tests 'UnknownKeysDifferentialTest'`
@@ -610,7 +618,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 - [ ] T054 [P] Document in `docs/configuration.md` a "Validation" section (contract report): the report and
   the filling of the absent keys with one `ntconfig:default-filled` warning each (R27: replace the sentence of
   the version key paragraph that says a plain `load` of a file without a key fails with \"Missing
-  configuration entry\"),
+  configuration entry\": a plain `load` now reads a version under a legacy variant, moves it and never
+  reports it, and takes `defaultVersion()` only for a file without any version),
   `NTConfigValidationException`, `validate`, the categories and their severity per mode, the explicit null
   and how to accept it, `BigInteger`/`BigDecimal` written as text and both forms read silently (former
   FR-013, R20), the JSON numbers beyond a `double` (plan open point 3), the constraints declared with

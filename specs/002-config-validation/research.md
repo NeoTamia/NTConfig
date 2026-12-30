@@ -470,9 +470,12 @@ therefore still probed and evaluated.
   `NTConfigValidationException` and **writes nothing** (the file keeps its old content; a backup the
   migration took stays). The fill source of a migrating call is the render of `currentTemplate` (R27), the
   same `templateConfig` the existing merge uses (`mergeWithDefaults` for the load, `mergeMissingOnly`
-  before the save), so the values of the template are the ones filled, warned and saved: the merge then
-  finds no absent key left, and with `MERGE_MISSING_ONLY` the save writes the values of `currentTemplate`
-  for the filled keys, as today. The version key is filled from the template too (R27), as
+  before the save), so the values of the template are the ones filled, warned and saved. The fill works on
+  a **copy**: the existing flow keeps its own tree, the unfilled migrated `fileConfig`, so
+  `mergeMissingOnly(fileConfig, templateConfig)` still finds the absent keys and still decides `changed`
+  (`mergedMissing`), and with `MERGE_MISSING_ONLY` the save writes the values of `currentTemplate` for them,
+  as today. A file at the current version that lacks a key is therefore still rewritten once (`written`
+  true), and its `ntconfig:default-filled` warning does not repeat on the next start. The version key is filled from the template too (R27), as
   `mergeWithDefaults` does today; the migration manager has read the version of the file before (its
   `getDefaultVersion` for an absent one, unchanged).
 - **The template is checked before it is rendered**: the existing flow renders `currentTemplate` into
@@ -870,10 +873,19 @@ therefore still probed and evaluated.
   - **the version key** (models with an `@ConfigVersion` field only) is filled like any key, with the
     meaning the model already gives an absent version: on a migrating call, from the render of
     `currentTemplate`, as `mergeWithDefaults` does today (the migration manager has read the version of the
-    file before, with `getDefaultVersion` for an absent one); on a plain load, with
-    `@ConfigVersion.defaultVersion()` (default `"1"`, "the default version to use if the field is not
-    present in the loaded configuration"), converted to the type of the field, never with the current
-    version of the default instance, plus the usual `ntconfig:default-filled` warning. A later save writes
+    file before, with `getDefaultVersion` for an absent one, and `moveLegacyVersion` has moved a legacy
+    variant to the right key); on a plain load, first from a **legacy key variant** the tree holds (the
+    version written under another naming strategy or the raw field name, `docs/configuration.md`,
+    "The version key"): `VersionUtils.extractVersion(tree, class, strategy)` reads it, the filler moves it
+    to the version key in the copy (as `moveLegacyVersion` does on a migrating call) and removes the
+    variant there, so neither the version is downgraded nor the variant reported as unknown (the save
+    already treats the variants as version keys, `NTConfig.versionKeys`, and drops them without a warning),
+    with **no** `ntconfig:default-filled` warning (the file has a version); several variants holding
+    different versions are the `NTConfigException` the migrating calls already throw, naming them; only
+    when the tree holds no variant, with `@ConfigVersion.defaultVersion()` (default `"1"`, "the default
+    version to use if the field is not present in the loaded configuration"), converted to the type of the
+    field, never with the current version of the default instance, plus the usual `ntconfig:default-filled`
+    warning. A later save writes
     that old default version, so a later `migrateAndLoad` still runs the migrations of the file. This also
     keeps the hole out of the evaluation of phase 4: an unversioned file whose `defaultVersion` equals the
     current version is returned unchanged by `migrateRaw`, and its filled version key lets the evaluation
