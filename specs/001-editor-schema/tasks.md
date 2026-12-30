@@ -187,8 +187,10 @@ the public value types.
   `SchemaShapes.java`.
   **Commit (T016, T017)**: `feat(core): walk generated schemas in one place`.
 - [ ] T018 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaValueTypesTest.kt`:
-  `SchemaReference.of` refuses a blank base name or one holding `/` or `\`, and a blank location or one
-  holding `\` (data-model.md `SchemaReference.location`, `SchemaReference.baseName`); `https://x/y` is
+  `SchemaReference.of` refuses a blank base name or one holding a character outside the RFC 3986
+  unreserved set (`my#plugin`, `my plugin`, `a/b`, `a\b`, `50%`), and a blank location, one holding `\`,
+  a query or a fragment (`https://x/y?v=1`, `https://x/y#a`) (data-model.md `SchemaReference.location`,
+  `SchemaReference.baseName`); `https://x/y` is
   absolute, `schemas` and `../schemas` are relative;
   `fileName(null)` is `<base>.schema.json`, `fileName(3)` `<base>-v3.schema.json`, `fileName(1.2.0)`
   `<base>-v1.2.0.schema.json`; `resolve` joins with exactly one `/` (the three rows of contract

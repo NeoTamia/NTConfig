@@ -129,8 +129,9 @@ public final class GeneratedSchema {
 public final class SchemaReference {
     /**
      * @param location a relative path ("schemas", "../schemas") or an absolute URI
-     *                 ("https://example.org/schemas/")
-     * @param baseName the start of the file names, non-blank, without '/' nor '\'
+     *                 ("https://example.org/schemas/"), with no query and no fragment
+     * @param baseName the start of the file names, non-blank, made of RFC 3986 unreserved characters
+     *                 only (A-Z a-z 0-9 - . _ ~)
      * @throws IllegalArgumentException on an invalid location or base name
      */
     public static @NotNull SchemaReference of(@NotNull String location, @NotNull String baseName);

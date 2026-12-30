@@ -63,11 +63,12 @@ maximum) is an error naming the field. Applied to `IntegerSchema.Builder` (value
 
 | Field | Type | Rule |
 |---|---|---|
-| location | `String` | a relative path (`schemas`, `../schemas`, `/` separators, no scheme, no `\`) or an absolute URI (`https://example.org/schemas/`); trailing `/` optional |
-| baseName | `String` | non-blank, no `/`, no `\`; used as the start of the file name |
+| location | `String` | a relative path (`schemas`, `../schemas`, `/` separators, no scheme, no `\`) or an absolute URI (`https://example.org/schemas/`); trailing `/` optional; no query (`?`) and no fragment (`#`), since the file name is appended to its path |
+| baseName | `String` | non-blank, made only of the unreserved characters of RFC 3986 (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), so the file name is a valid URI path segment as is (no `#`, `?`, `%`, space, `/` or `\`) and a portable file name; used as the start of the file name |
 
 Derived: `fileName(version)` = `<baseName>-v<version>.schema.json`, or `<baseName>.schema.json` with no
-version; `resolve(version)` = location and file name joined by exactly one `/`. The version text is
+version; `resolve(version)` = location and file name joined by exactly one `/`; with the rules above it needs no
+encoding (the version text of `MigrationVersion` is digits and dots). The version text is
 `MigrationVersion.getVersion()` (`3`, `1.2.0`).
 
 ### SchemaReferenceStyle (public)
