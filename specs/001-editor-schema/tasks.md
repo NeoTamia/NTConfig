@@ -529,10 +529,11 @@ it reports nothing and backs nothing up.
     reference is written as the root key `meta`, reserved on load and on save, allowed by the schema, and
     `$schema` is an ordinary unknown key there; a `SCHEMA_REFERENCE_NOT_WRITTEN` raised there names the path
     `$['meta']`;
-  - `Saveable` (R16): a `SaveableCommented` sees the root `$schema` on load, as before; one whose save
-    does not write it gets the reserved behaviour (the reference spliced, the file value kept); one whose
-    save writes a root `$schema` owns it (its value is written, no warning), and with a reference set its
-    save fails with nothing written;
+  - `Saveable` (R16): a `SaveableCommented` sees the root `$schema` on load, as before; one whose default
+    instance does not write it gets the reserved behaviour (the reference spliced, the file value kept);
+    one whose default instance writes a root `$schema` owns it: its value is written, no warning; when the
+    current object omits it, the key is reported as unknown, the file backed up and the key removed (the
+    existing behaviour of an omitted key); with a reference set its save fails with nothing written;
   - a model that declares `$schema` (R16): with `@SerdeKey("\$schema")`, and no reference, its field is
     loaded from the file, saved from the field, described as a plain property by `generateSchema` (no
     `allowExtra`); a field that a naming strategy turns into `$schema` makes a save with a reference fail
@@ -547,8 +548,8 @@ it reports nothing and backs nothing up.
   (the reference, else the value of the file, else the in-memory value of the target, and the
   `SCHEMA_REFERENCE_NOT_WRITTEN` kind added to `NTConfigWarning.java` for a target value not written: only with no reference and a file `$schema` that differs from it); `writeTree` keeping it first in a loaded target (re-set the
   entries in rendered order when it is new or not first); `allowExtra` of the root in `SchemaGenerator.java` (only when the model does not declare `$schema`);
-  all of it only when the model does not declare `$schema` (a root field, or a `Saveable` whose rendered tree
-  holds it), and the refusal of a save with a reference when it does; the view given to a `Saveable` stays
+  all of it only when the model does not declare `$schema` (a root field, or a `Saveable` whose default
+  instance writes it, decided once per class and format), and the refusal of a save with a reference when it does; the view given to a `Saveable` stays
   the whole tree. **Done when**:
   `./gradlew :modules:core:test --tests 'RootKeySchemaReferenceTest'` and the
   whole `:modules:core:test`, `:modules:json:test` and `:modules:toml:test` suites. **Commit (T062, T063)**:

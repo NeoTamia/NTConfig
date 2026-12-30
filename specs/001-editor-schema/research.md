@@ -312,10 +312,17 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   - **A `Saveable` or `SaveableCommented`** has no fields to read: it reads and writes the configuration
     by key, and `load` hands it the whole tree today (`fileConfig.unmodifiable()` or the commented view).
     It keeps that behaviour: on load it sees the root `$schema` like any other key, and reads it or not.
-    It **owns** the key when its save writes a root `$schema` (the tree rendered by its `save` holds one):
-    the value it writes is the one written, nothing is spliced, and a save with a reference fails with
-    nothing written, as for a declared field. When its save does not write it, the key is reserved as for
-    any model that does not declare it (the rules below).
+    It **owns** the key when the save of its **default instance** writes a root key of the style (the
+    default instance given to `setSchemaReference`, else one built through the public no-argument
+    constructor; rendered once per class and format, and kept). Ownership does not depend on what the
+    current object writes: an owning `Saveable` whose current save omits the key gets the existing
+    behaviour of an omitted key (reported as an unknown key with its path, backed up, removed), and one
+    that writes it has its value written, nothing spliced; a save with a reference fails with nothing
+    written, as for a declared field. A `Saveable` whose default instance does not write the key never
+    owns it: the key is reserved as for any model that does not declare it (the rules below), so a value
+    its current save writes there is replaced by the reserved value. Without a default instance (no
+    argument given and no public no-argument constructor), ownership falls back to the current save, and
+    the documentation says so.
   - **On load**, when the model does not declare it, it is not passed to the fields of the model (the
     deserializer reads only the declared keys) and is not reported as unknown.
   - **On save**, the unknown-key detection runs before the comment copy and the reference splice
