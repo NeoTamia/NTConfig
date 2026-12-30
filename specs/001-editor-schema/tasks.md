@@ -188,7 +188,8 @@ the public value types.
   **Commit (T016, T017)**: `feat(core): walk generated schemas in one place`.
 - [ ] T018 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaValueTypesTest.kt`:
   `SchemaReference.of` refuses a blank base name or one holding a character outside the RFC 3986
-  unreserved set (`my#plugin`, `my plugin`, `a/b`, `a\b`, `50%`), and a blank location, one holding `\`,
+  unreserved set (`my#plugin`, `my plugin`, `a/b`, `a\b`, `50%`) or a Windows device name (`NUL`, `con`,
+  `COM1`, `lpt9`; `nul2` and `console` are accepted), and a blank location, one holding `\`,
   a query or a fragment (`https://x/y?v=1`, `https://x/y#a`) (data-model.md `SchemaReference.location`,
   `SchemaReference.baseName`); `https://x/y` is
   absolute, `schemas` and `../schemas` are relative;

@@ -64,7 +64,7 @@ maximum) is an error naming the field. Applied to `IntegerSchema.Builder` (value
 | Field | Type | Rule |
 |---|---|---|
 | location | `String` | a relative path (`schemas`, `../schemas`, `/` separators, no scheme, no `\`) or an absolute URI (`https://example.org/schemas/`); trailing `/` optional; no query (`?`) and no fragment (`#`), since the file name is appended to its path |
-| baseName | `String` | non-blank, made only of the unreserved characters of RFC 3986 (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), so the file name is a valid URI path segment as is (no `#`, `?`, `%`, space, `/` or `\`) and a portable file name; used as the start of the file name |
+| baseName | `String` | non-blank, made only of the unreserved characters of RFC 3986 (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), so the file name is a valid URI path segment as is (no `#`, `?`, `%`, space, `/` or `\`) and a portable file name; not a device name Windows reserves even with an extension (`CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9`, `LPT0` to `LPT9`, any letter case), since `NUL.schema.json` cannot be created there as a file; used as the start of the file name |
 
 Derived: `fileName(version)` = `<baseName>-v<version>.schema.json`, or `<baseName>.schema.json` with no
 version; `resolve(version)` = location and file name joined by exactly one `/`; with the rules above it needs no

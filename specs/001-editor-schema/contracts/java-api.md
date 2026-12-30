@@ -136,7 +136,8 @@ public final class SchemaReference {
      * @param location a relative path ("schemas", "../schemas") or an absolute URI
      *                 ("https://example.org/schemas/"), with no query and no fragment
      * @param baseName the start of the file names, non-blank, made of RFC 3986 unreserved characters
-     *                 only (A-Z a-z 0-9 - . _ ~)
+     *                 only (A-Z a-z 0-9 - . _ ~), and not a device name Windows
+     *                 reserves (CON, PRN, AUX, NUL, COM0-9, LPT0-9, any case)
      * @throws IllegalArgumentException on an invalid location or base name
      */
     public static @NotNull SchemaReference of(@NotNull String location, @NotNull String baseName);
