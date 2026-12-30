@@ -296,12 +296,10 @@ the key-superset test passes for every test model.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
   (FR-002, FR-003, FR-007, R5): a nested class is inlined and closed; two fields of the same class keep
   their own defaults; a record is described from its components; the subclass model of T023 describes the keys of its base
-  class with their defaults; the items of a list of a class (empty or not:
-  the written items are the default of the list key) with a public no-argument constructor get the
-  defaults of a fresh instance, none otherwise; a section
-  whose default is null is nullable with no nested defaults; `Holder<String>` resolves its type variable.
+  class with their defaults; a section whose default is null is nullable with no nested defaults; `Holder<String>` resolves its type variable.
   **Expected red**: nested sections are `any()` (the fallback of T025).
-- [ ] T033 [US1] Implement the model-class row (inlining, fresh-instance defaults, type-variable
+- [ ] T033 [US1] Implement the model-class row (inlining, the fresh-instance defaults of R4 for a section
+  without a rendered value, type-variable
   resolution) in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationSectionsTest'`.
   **Commit (T032, T033)**: `feat(core): describe nested sections`.
@@ -311,7 +309,10 @@ the key-superset test passes for every test model.
   `V`, `Map<Int, V>` `any()` with a `NON_TEXT_MAP_KEY` warning at its path (data-model.md
   `SchemaWarning.path`, `SchemaWarning.reason`), with its empty default; the same field with a
   `mapOf(1 to "a")` default makes `generateSchema` throw `NTConfigException` whose message holds
-  `Map keys must be strings` (contract java-api, "Errors"; spec edge case). **Expected red**: containers are `any()` (the fallback of T025).
+  `Map keys must be strings` (contract java-api, "Errors"; spec edge case); the items of a list of a model
+  class (empty or not: the written items are the default of the list key) with a public no-argument
+  constructor get the per-key defaults of a fresh instance, none otherwise (FR-007, R4; moved here from
+  T032, since lists are `any()` until T035). **Expected red**: containers are `any()` (the fallback of T025).
 - [ ] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
