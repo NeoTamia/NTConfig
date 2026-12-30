@@ -103,7 +103,8 @@ section).
 | `Instant` | `string().format(DATE_TIME)` | |
 | other `Temporal` | `string()` | R6 |
 | `UUID` | `string().format(UUID)` | |
-| `URI`, `URL` | `string().format(URI)` | |
+| `URL` | `string().format(URI)` | always absolute |
+| `URI` | `string()` | may be relative (`relative/path`), which `format: uri` (absolute, scheme mandatory) refuses; NTSchema 0.1.0 has no `uri-reference` |
 | `Path`, `File` | `string()` | |
 | `Set<E>` | `set(<E>)` | |
 | `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |

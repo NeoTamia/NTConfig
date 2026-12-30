@@ -273,7 +273,7 @@ the key-superset test passes for every test model.
 - [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
   (FR-002; type mapping rows `BigInteger` to `Path`): `LocalDate` `date`, `LocalTime` and `LocalDateTime`
   the local formats (written as a pattern), `Instant` `date-time`, `OffsetDateTime` and `ZonedDateTime`
-  plain texts, `UUID` `uuid`, `URI`/`URL` `uri`, `Path`/`File` plain texts, `BigInteger` and `BigDecimal`
+  plain texts, `UUID` `uuid`, `URL` `uri`, `URI` a plain text (a relative `URI` default validates against its own shape), `Path`/`File` plain texts, `BigInteger` and `BigDecimal`
   the `anyOf` of R6 with the text default; the default of a `LocalTime` of `10:00` validates against its
   own shape (NTSchema `Validator`). **Expected red**: the shapes are `any()` (the fallback of T025).
 - [ ] T031 [US1] Add the text-format rows to `SchemaTypeShapes.java`. **Done when**:
