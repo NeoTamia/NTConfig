@@ -94,8 +94,9 @@ Errors:
   `$schema` field when the only root-key style is `meta`), nor is an ignored field. A style registered
   after `setSchemaReference` is checked at the save (next item).
 - A save with a reference into a root-key format fails with `NTConfigException`, nothing written, when the
-  model declares `$schema` in a way `setSchemaReference` cannot see: a naming strategy that turns a root
-  field into `$schema`, or a `Saveable` whose save writes a root `$schema` (research R16).
+  model declares the key of that style in a way `setSchemaReference` could not see: a naming strategy that
+  turns a root field into it, a `Saveable` whose save writes it, or a style registered after
+  `setSchemaReference` (research R16).
 - A generated schema describes the files of the format it was generated for (research R18): publish, under
   a base name, the schema generated for the format of the files that reference that base name.
 
