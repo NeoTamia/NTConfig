@@ -565,7 +565,9 @@ it reports nothing and backs nothing up.
   `ServerConfig` for JSON (`server.json`). Register a `runDemo` `JavaExec` task in the root
   `build.gradle.kts` (main class `re.neotamia.config.main.MainKt`, qualified because `JavaExec` takes the binary name, the runtime classpath of the main source
   set, working directory `build/demo`, created first), so the demo runs from the command line. **Done when**: `./gradlew runDemo && head -n 1 build/demo/config.yml` prints the line of quickstart
-  section 2, and `ls build/demo/schemas/` lists the two files it states. **Commit**: `docs(demo): write the editor schema and its reference`.
+  section 2, `grep -c '"\$schema"' build/demo/server.json` prints `1` (the demo's `migrateAndLoad` saves
+  the file it migrates from version 1: `NTConfig.migrateAndLoad` calls `save` when the migration changed
+  it), and `ls build/demo/schemas/` lists the two files it states. **Commit**: `docs(demo): write the editor schema and its reference`.
 - [ ] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
   reference, write the schema at each release and publish it, versions and earlier files (FR-025), YAML,
   JSON, TOML, which fields accept an empty value (R8: JSpecify `@Nullable` or a null default, Kotlin
