@@ -129,8 +129,9 @@ format modules change nothing (their reference style already comes from B).
 
 Each phase is one PR, stacked with `gh stack` and merged into `dev` in order; [tasks.md](tasks.md) gives the
 tasks and their "Done when" commands. Phase 1 is based on the last branch of B's stack
-(`feat/001-editor-schema-7`) while B is open, on `dev` once B is merged. B's phases 4 and 5 ship in one
-release; C's phases come after B's last phase and assume no release of B in between.
+(`feat/001-editor-schema-7`) while B is open, on `dev` once B is merged. B's phases 3, 4 and 5 ship in one
+release (no release of B between its phase 3 and its phase 5); C's phases come after B's last phase and
+assume no release of B in between.
 
 | Phase | PR content | Needs |
 |---|---|---|

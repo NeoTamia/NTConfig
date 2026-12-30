@@ -726,9 +726,12 @@ whole value validates alone").
 - **Decision**: a `Saveable` or `SaveableCommented` root is not validated on load (its schema is inferred
   permissively, B R21, and its keys are its own business, as the strict load of today). `validate` on such
   a model returns an empty report with no check. Documented in the Javadoc and `docs/configuration.md`.
-  B passes the root `$schema` to a `Saveable` on load (it no longer hides it, B R16, and a `Saveable` whose
-  `save` writes the key declares it); C relies on no hiding: it neither validates a `Saveable` nor reports
-  its keys on load, and the save keeps `UnknownKeyDetector` with B's rule for the key (R10).
+  B passes the root key of the reference style to a `Saveable` on load (it no longer hides it, B R16). A
+  `Saveable` owns that key when its **default instance** writes it (decided once per class and format from
+  the save of the default instance, not from each save, B R16); an owning `Saveable` whose save omits the
+  key gets the unknown-key report, the backup and the removal of the existing save. C relies on no hiding:
+  it neither validates a `Saveable` nor reports its keys on load, and the save keeps `UnknownKeyDetector`
+  with B's rule for the key (R10), which covers that omitted case; C adds nothing to it.
 
 ## R19. Messages
 
