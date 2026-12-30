@@ -321,14 +321,18 @@ the key-superset test passes for every test model.
   instance that writes two levels of the recursive section, both levels are inlined with their own
   per-key defaults (two occurrences with different values keep different defaults); the levels the
   default instance does not write (a null `next`, the items of a `children` list) reference one definition
-  per recursive class, whose child defaults are those of a fresh instance, none without a public
+  per recursive resolved type, whose child defaults are those of a fresh instance, none without a public
   no-argument constructor; with a default instance whose `children` list holds two items with different
   values, the `children` key has exactly those two items as its default, its item shape references the
   definition with the fresh-instance child defaults, and no `prefixItems` is written (R5 "Collections,
-  decision", FR-007); the key-superset invariant holds; two recursive
+  decision", FR-007); a model with two fields `Node<String>` and `Node<Integer>` of a generic recursive
+  `Node<T>` gets two definitions (`Node_String`, `Node_Integer`), each with its own value type; a
+  `Node<T>` holding a `Node<List<T>>` terminates, its repeated level referencing the definition of `Node`
+  with an unresolved type variable and an `UNRESOLVED_TYPE` warning; the key-superset invariant holds; two recursive
   classes with the same simple name get distinct definition names, stable across runs. **Expected red**:
   `StackOverflowError` (or a timeout of 10 s set on the test).
-- [ ] T037 [US1] Implement the descent stack and the definitions in `SchemaGenerator.java`. **Done when**:
+- [ ] T037 [US1] Implement the descent stack and the definitions, both keyed by resolved type (R5), in
+  `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationRecursionTest'`.
   **Commit (T036, T037)**: `feat(core): terminate on recursive models`.
 - [ ] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationPermissiveTest.kt`

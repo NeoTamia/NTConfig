@@ -106,9 +106,19 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
   occurrence, recursive classes included: the rendered default tree is finite, so following it
   terminates, and two occurrences with different values keep their own defaults. Where an occurrence has
   no rendered value of its own (a null or skipped default, an item of a list, a value of a map, R4) and
-  its class is already on the descent stack, it is a `RefSchema` to a **definition** of that class,
-  named after its simple name (collisions get a numeric suffix in discovery order), carrying the
-  description and the default of the occurrence, if any. A definition is built once, from the class, as
+  its type is already on the descent stack, it is a `RefSchema` to a **definition** of that type. Both
+  the stack and the definitions are keyed by the **resolved type** (the class and its resolved type
+  arguments), not by the class: `Node<String>` and `Node<Integer>` get two definitions, each with its own
+  item and value types. A definition is named after the simple names of the class and of its arguments
+  (`Node`, `Node_String`, `Node_Integer`; collisions get a numeric suffix in discovery order). A generic
+  class whose arguments grow at each level (`Node<T>` holding a `Node<List<T>>`) would never repeat a
+  resolved type, so when a class is already on the stack under another resolved type, the occurrence
+  references the definition of the class with its type variables left unresolved (`any()` for them, with
+  an `UNRESOLVED_TYPE` warning, R11): termination does not depend on the type arguments. This also covers
+  a class nested in itself under other arguments (a `Node<String>` holding a `Node<Integer>`), whose inner
+  level is then typed loosely. Every reference carries the description and the default of its occurrence,
+  if any. A definition is
+  built once per resolved type, as
   an occurrence without a rendered value: its child defaults are those of a fresh instance (R4: public
   no-argument constructor, none otherwise), and inside it every occurrence of a class on the descent
   stack is a reference.

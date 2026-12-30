@@ -111,7 +111,7 @@ section).
 | `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |
 | `Map<String, V>` | `map(<V>)` | free keys |
 | `Map<K, V>`, `K` not `String` | `any()` | warning `NON_TEXT_MAP_KEY`; only reachable with an empty or null default: with entries the render fails ("Map keys must be strings"), and so does the generation |
-| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per field not ignored by serde (`ConfigKeys.isIgnoredBySerde`), the fields of the class and of its superclasses up to `Object`, the class first, as the serializer walks them (`SerializerContext.serializeFields`, `UnknownKeyDetector`) | inlined where the occurrence has its own rendered value; below that, a class on the descent stack is a definition plus `ref` (R5) |
+| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per field not ignored by serde (`ConfigKeys.isIgnoredBySerde`), the fields of the class and of its superclasses up to `Object`, the class first, as the serializer walks them (`SerializerContext.serializeFields`, `UnknownKeyDetector`) | inlined where the occurrence has its own rendered value; below that, a resolved type on the descent stack is a definition plus `ref` (R5) |
 | interface, abstract class, `Object` | `any()` | warning `ABSTRACT_TYPE` |
 | type variable or wildcard left unresolved | `any()` | warning `UNRESOLVED_TYPE` |
 | type with an adapter | written form of the rendered default (R10) | warning `ADAPTER_FORM_UNKNOWN` when unknown |
@@ -143,8 +143,10 @@ No `required` anywhere (FR-004), no `const` and no `enum` on the version field (
    instance may write it, and the load reads it. Its `default` follows FR-007: the rendered value when the
    default instance writes it, none when the default instance skips it.
 4. **Termination** (FR-009): an occurrence with its own rendered value is inlined (the rendered tree is
-   finite); an occurrence without one whose class is already on the descent stack is referenced, never
-   descended again. Every written key keeps its written default (R5).
+   finite); an occurrence without one whose resolved type (class and type arguments) is already on the
+   descent stack is referenced, never descended again; definitions are keyed by resolved type
+   (`Node<String>` and `Node<Integer>` have one each), and a class already on the stack under another
+   resolved type is referenced through its definition with unresolved type variables (R5). Every written key keeps its written default (R5).
 5. **Determinism**: the same input gives the same document: properties in the rendered order, then the
    declared order for keys not rendered; definitions in discovery order.
 6. **Bounds** (FR-011): the bounds of a numeric key are a `NumericBounds` value (below) that the field
