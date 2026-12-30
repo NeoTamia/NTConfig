@@ -225,7 +225,8 @@ the key-superset test passes for every test model.
 
 - [ ] T023 [P] [US1] Write the test models in
   `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaModels.kt`: one class per row group of
-  data-model "Type mapping" (scalars with every integer width, text formats, containers, maps with text
+  data-model "Type mapping" (scalars with every integer width, a `char` field in a model of its own (T040
+  leaves that model out of the JSON and TOML legs, so the other scalars keep them), text formats, containers, maps with text
   and non-text keys (the non-text-key map defaults to empty: with entries the serializer refuses it, and
   generation fails as the save does), nested sections with two fields of the same class and different defaults, a
   `@JvmRecord` record, a subclass model whose base class declares fields of its own (every inherited key
