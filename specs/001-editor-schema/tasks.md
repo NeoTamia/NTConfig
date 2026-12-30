@@ -233,7 +233,8 @@ the key-superset test passes for every test model.
   generation fails as the save does), nested sections with two fields of the same class and different defaults, a
   `@JvmRecord` record, a subclass model whose base class declares fields of its own (every inherited key
   is described, data-model "Type mapping" model-class row), a generic holder used as `Holder<String>`, an abstract field, a self-recursive and a
-  mutually recursive pair, two recursive classes with the same simple name in two objects, adapter fields
+  mutually recursive pair, a generic recursive `Node<T>` used as `Node<String>` and `Node<Integer>` and one
+  holding a `Node<List<T>>`, two recursive classes with the same simple name in two objects, adapter fields
   of every written form, a model with `@ConfigVersion`, fields renamed by `@SerdeKey` and
   `@SerdeConfig(key)`, a `transient` and an `@SerdeSkip(ALWAYS)` field, a `@SerdeSkipSerializingIf(IS_EMPTY)`
   list with an empty and with a non-empty default, an `@SerdeSkip(IS_NULL)` field with a null default), `SchemaTestAccess.kt` (see Conventions), and `ExampleModel.kt` beside the models, a copy of the `Config` model of `src/main/kotlin/Main.kt` with its
