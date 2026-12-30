@@ -147,6 +147,14 @@ gives the tasks and their "Done when" commands.
 | 6. US3 JSON and TOML | root `$schema` key in JSON and TOML on save and load, `#:schema` guard | 5 |
 | 7. Polish | `Saveable` inference, demo and `runDemo`, documentation, roadmap | 6 |
 
+**Release constraint**: phases 4 and 5 reach users in the same NTConfig release. Phase 4 writes the
+reference of every model without its version (`resolve(null)`) and names the schema file without one; on
+its own, a versioned model would publish one unversioned schema that each later version overwrites, and
+older files would point at the newer schema. Merging phase 4 into `dev` is safe (nothing is released from
+it by itself); the release PR of release-please (the merge from `dev` to `main` is the maintainer's) is not
+merged while phase 4 is in `dev` without phase 5. Folding the version handling into phase 4 was rejected:
+its tests (T053) need the YAML splice of phase 4, and the two phases stay reviewable on their own.
+
 ## Post-design Constitution Check
 
 Re-checked against [data-model.md](data-model.md) and [contracts/](contracts/): unchanged, all pass. The

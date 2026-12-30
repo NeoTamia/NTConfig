@@ -436,7 +436,8 @@ fixtures with the NTSchema validator against the generated schema.
   failure is a bug of phases 3 or 4.
 - [ ] T052 [US1] Gate of phase 4. **Commit (T051)**: `test(core): check the editor behaviour of the example schema`.
 
-**Checkpoint**: User Story 1 is complete: MVP.
+**Checkpoint**: User Story 1 is complete: MVP, to validate, not to release on its own: phase 5 must reach
+`dev` before the next NTConfig release (plan, "Release constraint").
 
 ---
 
@@ -672,7 +673,8 @@ Agent B (code, in number order, once A is done): T024 -> T025 -> ... -> T044
 1. Phases 1 and 2: the dependency and the building blocks.
 2. Phase 3: the schema of any model, pinned by the golden files.
 3. Phase 4: the YAML reference and the editor check. Stop and validate: this is the request behind the
-   work (spec, US1 "Why this priority").
+   work (spec, US1 "Why this priority"). Do not release before phase 5 is in `dev` (plan, "Release
+   constraint").
 
 ### Incremental delivery
 
