@@ -1,6 +1,6 @@
 /**
  * The editor schema of a configuration model (spec 001): the generated schema
- * ({@code GeneratedSchema}), where it is published and how its files are named
+ * ({@link re.neotamia.config.schema.GeneratedSchema}), where it is published and how its files are named
  * ({@link re.neotamia.config.schema.SchemaReference}), how a format carries the reference in its files
  * ({@link re.neotamia.config.schema.SchemaReferenceStyle}), and the keys the generation described
  * permissively ({@link re.neotamia.config.schema.SchemaWarning}).
