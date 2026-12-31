@@ -50,4 +50,36 @@ class SchemaCommentsTest {
         assertEquals("first\nsecond", metadata.description().get())
         assertEquals("first\\\nsecond", metadata.markdownDescription().get())
     }
+
+    @Test
+    fun `leading and trailing empty lines are dropped`() {
+        val metadata = metadataOf("\n\nfirst\n\nsecond\n \n")
+        assertEquals("first\n\nsecond", metadata.description().get())
+        assertEquals("first\\\n\\\nsecond", metadata.markdownDescription().get())
+    }
+
+    @Test
+    fun `carriage returns are line breaks`() {
+        assertEquals("a\nb\nc", metadataOf("a\r\nb\rc").description().get())
+    }
+
+    @Test
+    fun `entities and line-leading block markers are escaped in the markdown`() {
+        assertEquals("""a \&amp; b""", metadataOf("a &amp; b").markdownDescription().get())
+        assertEquals("""\- item""", metadataOf("- item").markdownDescription().get())
+        assertEquals("""\+ item""", metadataOf("+ item").markdownDescription().get())
+        assertEquals("""\===""", metadataOf("===").markdownDescription().get())
+        assertEquals("""\# title""", metadataOf("# title").markdownDescription().get())
+        assertEquals("""12\. step""", metadataOf("12. step").markdownDescription().get())
+        assertEquals("""3\) step""", metadataOf("3) step").markdownDescription().get())
+        assertEquals("in-line - and 1. stay", metadataOf("in-line - and 1. stay").markdownDescription().get())
+    }
+
+    @Test
+    fun `leading spaces are trimmed in the markdown only, never a code block`() {
+        val metadata = metadataOf("    indented")
+        assertEquals("    indented", metadata.description().get())
+        assertEquals("indented", metadata.markdownDescription().get())
+        assertEquals("""\- x""", metadataOf("  - x").markdownDescription().get())
+    }
 }
