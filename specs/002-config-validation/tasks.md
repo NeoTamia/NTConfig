@@ -299,8 +299,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   integer, read as `BigInteger`) each give one `ntconfig:precision-loss` ERROR in both modes at
   `$.precise`, `found` the value as NTSchema renders it (`<integer of 1329 bits>` for the last), never a `NumberFormatException` nor a raw exception (the fork has no conversion for
   them, R8; the test asserts category, severity, path and `found`, not the message); in JSON and TOML,
-  `precise: 18446744073709551617` loads `1.0` with no anomaly (the known parser gap of R8, pinned so a fix
-  of night-config shows); `small: 16777217`
+  `precise: 18446744073709551617` loads `1.0` with no anomaly, in a test named
+  `jsonAndTomlWrapHugeIntegersKnownNightConfigGap` (the known parser gap of R8, plan open point 6, pinned so
+  a fix of night-config shows); `small: 16777217`
   gives `ntconfig:precision-loss` ERROR;
   `precise: .nan`, `precise: .inf` and `small: .inf` load with no anomaly, `small: .nan` gives `wrong-type`
   (the fork refuses a `NaN` for a `float`, R5), never `ntconfig:precision-loss`;
@@ -332,7 +333,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   always throws gives `ntconfig:deserialization` at the mapped key path (a model with a kebab-case
   strategy gives `$.server-list` for a failure in the field chain `serverList.port` of the second item, the
   index lost, R4), and `$` for a chain that cannot be mapped; a `ValueDeserializerProvider` whose
-  `provide` throws a raw `IllegalStateException` (it runs outside the `try` of the field loop) gives, for a
+  `provide` throws a raw `IllegalStateException` (it runs outside the `try` of the field loop) gives,
+  provided that its field is of a test type no standard provider claims (with a `String` field the
+  standard provider wins and the throwing one is never called) and that the file holds a section for it
+  (a text would be reported first by the `UNREADABLE_TEXT` probe of R8 at `$.<key>`), for a
   root field, one `ntconfig:deserialization` at `$` with the hint of R4, and, for a field of a nested
   section, one at the mapped path of that section (`$.section`, the outer loop wraps it); a
   `ValueDeserializer` whose `deserialize` throws is wrapped by the field loop and gives its anomaly at the
@@ -394,15 +398,18 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `validate(missing.yml, Root)` holds the three `ntconfig:default-filled` warnings of T022;
   `validate(path, NoDefaultCtorModel::class.java)` throws `NTConfigException` naming `validate(Path, T)`,
   and `validate(path, NoDefaultCtorModel(...))` validates, with one `ntconfig:deserialization` warning at
-  `$` saying its conversion is not checked; the scratch conversion of `validate` (R11) reports what only a
+  `$` saying its conversion is not checked; a public record root gets the same warning (no load fills a
+  record root today); a root type adapter and a general `ValueDeserializerProvider` registered for the
+  model type are never called by `validate` (the scratch runs `deserializeFields`, as a load, R11); the scratch conversion of `validate` (R11) reports what only a
   load meets: with the test deserializer of T026 that always throws, `validate` gives the same
   `ntconfig:deserialization` as the load, and on `AssertedModel` with an empty field (phases 2 and 3,
   before the evaluation) it gives the first failed assertion as `ntconfig:assertion` through the backstop,
   as the load does (the null-into-primitive case needs the `NULLABLE` override of phase 4 and is in T048).
   **Expected red**: does not compile (`validate` absent).
 - [ ] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
-  `NTConfig.java` (Javadoc and order of checks of the contract; the scratch deserialization with the
-  backstop when the report holds no error, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
+  `NTConfig.java` (Javadoc and order of checks of the contract; when the report holds no error,
+  `deserializeFields` of the filled tree into a scratch built by `getDeclaredConstructor().newInstance()`
+  without `setAccessible`, with the backstop, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
   **Commit (T032, T033)**: `feat(core): validate a file without loading it`.
 - [ ] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
   (R9, plan open point 2).
@@ -620,14 +627,15 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `CUSTOM` assertion of another section, reported at `$`, R9); a list whose item 1 has a wrong type, whose item class has no default instance, and whose item
   2 fails an assertion reports both, the failure of item 2 at `[2]` (the refused item left out of the
   evaluated list and the index mapped back, R9); a model with neither a declared no-argument constructor
-  nor a record shape (loaded with `load(path, instance)` and checked with `validate(path, instance)`)
+  nor a record with a public canonical constructor (loaded with `load(path, instance)` and checked with
+  `validate(path, instance)`)
   skips the evaluation: a `"70000"` for its `@SerdeMax(65535) BigInteger` is still `out-of-range` in both
   (the field-by-field check through `FieldConstraints.violatedBy`), the load reports its first assertion
   through the backstop, and `validate` holds one `ntconfig:assertion` warning at `$` saying its assertions
   are not checked; a field of it with `@SerdeDefault(IS_EMPTY) @SerdeLength(min = 1)` and an empty text in
   the file gives no `invalid-length` from the field-by-field check (night-config replaces the empty value
   first, R9), the load succeeding with the default, and the `validate` warning names that field kind
-  (that model cannot be built by night-config, so `validate` also gives the "conversion not checked"
+  (that model has no no-argument constructor, so `validate` also gives the "conversion not checked"
   warning of R11 when its report holds no error); a
   nested conversion started by the default provider of one field that violates a constraint, in a load
   where another field has a wrong type (so the evaluation has a replaced value), is still reported (an

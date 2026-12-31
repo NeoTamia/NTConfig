@@ -168,6 +168,13 @@ report without redefining it, and isolates the API of night-config 004 in one cl
    file at an older version reports the keys its migration would rename. `migrateAndLoad` gives the report
    of the migrated content. Revisit if a migrating `validate` is asked for.
 5. **Save without migration** (B plan, open point 7): unchanged by C.
+6. **Huge integers in JSON and TOML** (R8): their parsers wrap an integer beyond a signed 64-bit integer
+   silently (`18446744073709551617` becomes `1`, `9223372036854775808` becomes `Long.MIN_VALUE`). A
+   night-config issue is to be opened once the owner decides; C pins the behaviour in T024 and has no task
+   for the fix.
+7. **Record roots** (R11): no load fills a record root today (`load(path, Class)` needs a no-argument
+   constructor, `deserializeFields` cannot fill final fields); `validate` warns that their conversion is
+   not checked. A load path for records is out of scope of C.
 
 ## Changes to spec B
 

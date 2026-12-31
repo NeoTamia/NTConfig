@@ -81,3 +81,9 @@
   constructor or a record with a public canonical constructor, and the scratch takes the load's
   `deserializeFields` path; the default-provider cause falls back to `$`; FR-004 and an edge case aligned.
   All items pass.
+- Iteration 12 (2027-01-01, Fable re-check of 9a8b213): the scratch of `validate` runs `deserializeFields`
+  only, into an instance NTConfig builds with the constructor rule of `load(path, Class)` (no
+  `setAccessible`), so it never succeeds where the load fails and never calls a root type adapter; a record
+  root gets the "conversion not checked" warning, and the spec states that no load fills a record root
+  today (out of scope); the night-config issue for the JSON and TOML wrap is "to be opened" (plan open
+  point 6); the T026 provider case states its preconditions; T024 names its known-gap test. All items pass.

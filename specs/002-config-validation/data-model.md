@@ -143,7 +143,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
          migrating call: merge with defaults, save when changed (existing save path)
 ```
 
-Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also converts the filled tree into a scratch instance night-config builds (a declared no-argument constructor or a record) with the backstop, as a load would (R11), and returns the report. For a class night-config cannot build, a `ntconfig:deserialization` warning at `$` says the conversion was not checked (only when the report holds no error).
+Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also runs `deserializeFields` of the filled tree into a scratch instance NTConfig builds with the constructor rule of `load(path, Class)` (`getDeclaredConstructor().newInstance()`, no `setAccessible`), with the backstop, as a load would (R11), and returns the report. For a model that cannot get one (no callable no-argument constructor, or a record root), a `ntconfig:deserialization` warning at `$` says the conversion was not checked (only when the report holds no error).
 
 ## Save (phase 4)
 

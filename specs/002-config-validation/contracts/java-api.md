@@ -32,11 +32,12 @@ public class NTConfig {
      * without notifying the warning handler. Validating converts values all the same (the conversion
      * probes, and from phase 4 the evaluation of the read by night-config, research R8 and R9): the type
      * adapters, custom deserializers, default providers and custom checks of the model may run. When the
-     * report holds no error, the filled tree is also converted into a scratch instance that night-config
-     * builds (a declared no-argument constructor of any visibility, or a record with a public canonical
-     * constructor; through {@code deserializeFields} as a load, never a root type adapter; never an object of the
-     * caller), as a load would, so a conversion a load cannot do (a custom read-skip predicate letting a
-     * null into a primitive) is in the report; for a class night-config cannot build, a
+     * report holds no error, {@code deserializeFields} of the filled tree also runs into a scratch
+     * instance NTConfig builds as {@code load(Path, Class)} builds its instance (the no-argument
+     * constructor through {@code getDeclaredConstructor().newInstance()}, no {@code setAccessible}; never
+     * an object of the caller, never a root type adapter), as a load would, so a conversion a load cannot
+     * do (a custom read-skip predicate letting a null into a primitive) is in the report; for a model that
+     * cannot get one (no callable no-argument constructor, a record root, which no load fills today), a
      * {@code ntconfig:deserialization} warning says the conversion was not checked, only when the report
      * holds no error (research R11).
      * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}

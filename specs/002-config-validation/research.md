@@ -332,8 +332,8 @@ whole value validates alone").
   only **YAML** reads an integer beyond a signed 64-bit integer as a `BigInteger` (`9223372036854775808`,
   2^63, already is one; `18446744073709551617`, `10^400`). **JSON and TOML wrap it silently** (their parser
   reads `18446744073709551617` as the `Integer` `1` through `Utils.parseLong`), so such a file loads `1.0`
-  with no anomaly: a known gap, a bug of the night-config parsers that C cannot see (an issue is opened on
-  night-config). No parser of the three formats produces a `BigDecimal` (a long YAML decimal is a
+  with no anomaly: a known gap, a bug of the night-config parsers that C cannot see (an issue to be opened
+  on night-config, once the owner decides; plan open point 6, no task in C). No parser of the three formats produces a `BigDecimal` (a long YAML decimal is a
   `Double`): a `BigDecimal` at a floating field arises only from a tree changed in memory (a migration
   step), and is reported the same way. C reports it with the
   probe of the floating fields (the `FLOATING` probe of the data model: `float` and `double` fields), as `ntconfig:precision-loss`, ERROR in every mode, the category the `float` row already uses
@@ -553,23 +553,26 @@ whole value validates alone").
     migration, no object of the caller filled, no write and no warning delivered (FR-001); it still
     converts values (the probes of R8, the evaluation of R9), so the adapters and custom checks of the
     model may run. When its report holds no error, it also **converts the filled tree into a scratch
-    instance**, never the instance of `validate(Path, T)`, through the **same path as a load**: for a class,
-    `deserializeFields(filled tree, scratch)` into a fresh instance of its declared no-argument
-    constructor, of any visibility, opened as night-config opens it (`ConfigToPojoDeserializer`); for a
-    record, `deserializeToRecord` through its canonical constructor, which must be **public** (the record
-    path of night-config does not call `setAccessible`: a package-private record fails with "Failed to
-    create an instance of record"). Never `deserialize(tree, type)`, which may pick a root type adapter
-    whose `canHandle` accepts the model type while a load always runs `deserializeFields`. With the backstop
-    of R4, exactly as a load would, so every
-    conversion error of a load is in its report: a `CUSTOM` read-skip predicate that lets a null into a
-    primitive (R28), a custom deserializer that throws, the first failed assertion before phase 4. Letting
-    night-config build the scratch, rather than NTConfig through a public constructor, covers every class a
-    load into a new instance covers. A model **night-config can build** is a class with a declared
-    no-argument constructor, or a record whose canonical constructor is public; any other model cannot get
-    a scratch: then, **only when the report holds no error** (the scratch would run only
-    then; a report with errors already fails), `validate` adds one `ntconfig:deserialization` **warning**
-    at `$`, "the conversion of <class> is not checked: night-config cannot build it", beside the assertion
-    warning of R9. A missing or unreadable file
+    instance**, never the instance of `validate(Path, T)`, through the **same path as a load**:
+    `deserializeFields(filled tree, scratch)` (never `deserialize(tree, type)` nor
+    `deserializeToRecord`, which may pick a root type adapter or a general provider accepting the model
+    type, while a load always runs `deserializeFields`). NTConfig builds the scratch itself with the
+    constructor rule of `load(path, Class)`: `clazz.getDeclaredConstructor().newInstance()`, without
+    `setAccessible` (as `NTConfig.load(FileConfig, Class, Strictness)` does). For `validate(Path, Class)`
+    that is exactly the rule of the load it mirrors (the fill source already requires a public no-argument
+    constructor, R27). For `validate(Path, T)` it is the class of the given instance, built the same way
+    (the load `load(path, instance)` fills the given instance and builds nothing, so the scratch is a
+    stand-in for it). With the backstop of R4, exactly as a load would, so every conversion error of a load
+    is in its report: a `CUSTOM` read-skip predicate that lets a null into a primitive (R28), a custom
+    deserializer that throws, the first failed assertion before phase 4. So `validate` never succeeds where
+    the load fails for a reason of the conversion. A model that cannot get a scratch this way (a class
+    whose no-argument constructor `newInstance` cannot call, a class without one, or a **record root**:
+    `deserializeFields` cannot fill a record, whose fields are final, and no load fills a record root
+    today, `load(path, Class)` needing a no-argument constructor; a load path for records is out of scope
+    of C): then, **only when the report holds no error** (the scratch would run only then; a report with
+    errors already fails), `validate` adds one `ntconfig:deserialization` **warning** at `$`, "the
+    conversion of <class> is not checked: NTConfig cannot build a scratch instance of it", beside the
+    assertion warning of R9. A missing or unreadable file
     throws `NTConfigException`.
   - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`, `operation()` (`LOAD` for
     a load or `validate`, `SAVE` for a refused object, R23); its message is one header line naming the file,
