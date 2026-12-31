@@ -12,10 +12,10 @@ public sealed interface SchemaReferenceStyle {
     /**
      * The reference is the first header comment line, {@code <prefix><reference>}.
      *
-     * @param prefix the text before the reference, non-blank; YAML uses
+     * @param prefix the text before the reference, non-blank, on one line; YAML uses
      *               {@code "yaml-language-server: $schema="}
      * @return the style
-     * @throws IllegalArgumentException when the prefix is blank
+     * @throws IllegalArgumentException when the prefix is blank or holds a line break
      */
     static @NotNull SchemaReferenceStyle headerLine(@NotNull String prefix) {
         return new HeaderLine(prefix);
@@ -54,6 +54,8 @@ public sealed interface SchemaReferenceStyle {
          */
         public HeaderLine {
             if (Objects.requireNonNull(prefix, "prefix").isBlank()) throw new IllegalArgumentException("The prefix of a header line must not be blank.");
+            if (prefix.indexOf('\n') >= 0 || prefix.indexOf('\r') >= 0)
+                throw new IllegalArgumentException("The prefix of a header line must hold no line break.");
         }
     }
 
