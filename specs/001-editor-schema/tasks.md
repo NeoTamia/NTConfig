@@ -230,7 +230,7 @@ its description (FR-001 to FR-011).
 sections, lists, dictionaries, multi-line comments, adapter field) and compare it with its golden files;
 the key-superset test passes for every test model.
 
-- [ ] T023 [P] [US1] Write the test models in
+- [x] T023 [P] [US1] Write the test models in
   `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaModels.kt`: one class per row group of
   data-model "Type mapping" (scalars with every integer width, a `char` field in a model of its own (T040
   leaves that model out of the JSON and TOML legs, so the other scalars keep them), text formats, containers, maps with text
@@ -251,7 +251,7 @@ the key-superset test passes for every test model.
   (`@SerdeSkipSerializingIf(SkipSerIf.IS_NULL) val motd: String? = null`: nullable for the editor, and
   savable in TOML, whose format refuses a null value), which T069 adds to the demo too so that the two stay
   identical. **Done when**: `./gradlew :modules:core:compileTestKotlin`.
-- [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSkeletonTest.kt`
+- [x] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSkeletonTest.kt`
   (FR-001, FR-003, FR-004, FR-007; data-model.md `Generation input.default instance`,
   `Generation input.format`, `Field occurrence.key`): on a model of plain fields, one property per key in
   the rendered order, with the key of the naming strategy of the format
@@ -260,7 +260,7 @@ the key-superset test passes for every test model.
   anywhere; a type no row maps yet is `any()` with **no** warning (the fallback that the later reds rely
   on); `generateSchema(Class, format)` on a class without a public no-argument constructor throws
   `NTConfigException` naming the class. **Expected red**: does not compile (`generateSchema` absent).
-- [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaGenerator.java` (descent of
+- [x] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaGenerator.java` (descent of
   the root class, occurrences of data-model "Field occurrence", rendering through the same path as `save`'s
   `renderModel`, keys from the rendered tree else `ConfigKeys.keyOf`, defaults of T009) and
   `modules/core/src/main/java/re/neotamia/config/SchemaTypeShapes.java` with **only** the fallback: every
