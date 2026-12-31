@@ -125,7 +125,7 @@ the public value types.
 
 **Checkpoint**: no user-visible behaviour yet; every class is unit-tested.
 
-- [ ] T008 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaJsonValuesTest.kt` (data-model.md
+- [x] T008 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaJsonValuesTest.kt` (data-model.md
   "Metadata of an occurrence", `default`): a night-config `Config` becomes an ordered `Map` (nested too), a
   `List` stays a list, `NullObject.NULL_OBJECT` and `null` become `null`, `0.1f` becomes
   `BigDecimal("0.1")`, a `Character` a one-character `String`, `Byte`/`Short`/`Integer`/`Long`/`Double`/`Boolean`/`String`
@@ -134,33 +134,33 @@ the public value types.
   `SchemaJsonValues.NO_VALUE` (never `null`, which is the JSON value of `NullObject` and a real default
   for NTSchema), and the generator then omits that `default`, since NTSchema refuses a non-finite one; another Java object throws `IllegalArgumentException` naming its class. **Expected red**: does
   not compile (`SchemaJsonValues` absent).
-- [ ] T009 Create `modules/core/src/main/java/re/neotamia/config/SchemaJsonValues.java` (package-private,
+- [x] T009 Create `modules/core/src/main/java/re/neotamia/config/SchemaJsonValues.java` (package-private,
   `static Object toJson(Object rendered)`, and `static final Object NO_VALUE`, a package-private sentinel
   returned for a value with no JSON form; `toJson` of a section or a list that holds a non-finite number
   returns `NO_VALUE` for the whole value). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaJsonValuesTest'`.
   **Commit (T008, T009)**: `feat(core): convert rendered values to JSON values`.
-- [ ] T010 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaCommentsTest.kt` (R9): a null or
+- [x] T010 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaCommentsTest.kt` (R9): a null or
   blank comment gives no description; one line gives the same `description` and `markdownDescription`;
   three lines keep their `\n` in `description` and become hard line breaks (`\` + LF) in
   `markdownDescription`; `*`, `_`, `` ` ``, `[`, `]`, `#`, `<`, `>` and `\` are escaped in the markdown
   only; trailing spaces of a line are dropped. **Expected red**: does not compile.
-- [ ] T011 Create `modules/core/src/main/java/re/neotamia/config/SchemaComments.java` (applies both
+- [x] T011 Create `modules/core/src/main/java/re/neotamia/config/SchemaComments.java` (applies both
   descriptions to a `SchemaBuilder`). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaCommentsTest'`.
   **Commit (T010, T011)**: `feat(core): turn comments into schema descriptions`.
-- [ ] T012 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaNullabilityTest.kt`
+- [x] T012 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaNullabilityTest.kt`
   (data-model.md `Field occurrence.nullable`, R8): `int` field never nullable, even with an annotation;
   `Integer` with a non-null default not nullable; `String` with a null default nullable; a field annotated
   with a test annotation `@Retention(RUNTIME) annotation class Nullable` nullable; a field whose type use
   carries a `TYPE_USE` runtime `Nullable` nullable; `org.jetbrains.annotations.Nullable` (class retention;
   qualified because several annotations are named `Nullable`) not nullable. **Expected red**: does not compile.
-- [ ] T013 Create `modules/core/src/main/java/re/neotamia/config/SchemaNullability.java`
+- [x] T013 Create `modules/core/src/main/java/re/neotamia/config/SchemaNullability.java`
   (`static boolean acceptsNull(Field field, Object renderedDefault)`, the single place of the rule, Javadoc
   saying spec C reuses it). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaNullabilityTest'`.
   **Commit (T012, T013)**: `feat(core): decide which fields accept a missing value`.
-- [ ] T014 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaFieldContributorsTest.kt` (R7, FR-011;
+- [x] T014 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaFieldContributorsTest.kt` (R7, FR-011;
   data-model.md `NumericBounds.minimum`, `NumericBounds.maximum`), on the `NumericBounds` value only,
   never on a built shape: the capacity contributor gives `byte` `[-128, 127]`, `short`, `int`, `long` and
   their wrappers their bounds, `float` `[-Float.MAX_VALUE, Float.MAX_VALUE]`, unbounded for `double`,
@@ -169,7 +169,7 @@ the public value types.
   the other); contributors run in list order, each receiving the bounds the previous one produced; an
   empty intersection (`[10, 5]`) throws `IllegalStateException` naming the field. **Expected red**: does
   not compile.
-- [ ] T015 Create `modules/core/src/main/java/re/neotamia/config/NumericBounds.java` (package-private
+- [x] T015 Create `modules/core/src/main/java/re/neotamia/config/NumericBounds.java` (package-private
   value: optional `BigDecimal` minimum and maximum, `intersect`, `applyTo(IntegerSchema.Builder)` and
   `applyTo(NumberSchema.Builder)`, which only set what is bounded) and
   `modules/core/src/main/java/re/neotamia/config/SchemaFieldContributors.java` (internal contributor
@@ -177,19 +177,19 @@ the public value types.
   the capacity contributor; the generator applies the final bounds to the builder once).
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaFieldContributorsTest'`.
   **Commit (T014, T015)**: `feat(core): bound numeric keys by the capacity of their type`.
-- [ ] T016 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaShapesTest.kt` (R12): on documents
+- [x] T016 Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaShapesTest.kt` (R12): on documents
   built by hand with every shape of NTSchema 0.1.0 (the 13 permits of `Schema`, `ConstSchema` included), `SchemaShapes.describes(document, keyPath)` is
   true for a property path, any key under a map, an item path of a list or of a tuple, a path through a
   `ref` (definitions, recursion terminates), a path that only a member of `anyOf` of an `any()` describes;
   false for a key a closed object does not declare; true for any path under an open object or an `any()`
   without logic. **Expected red**: does not compile.
-- [ ] T017 Create `modules/core/src/main/java/re/neotamia/config/SchemaShapes.java`: the one exhaustive
+- [x] T017 Create `modules/core/src/main/java/re/neotamia/config/SchemaShapes.java`: the one exhaustive
   `switch` over `Schema`, no `default` branch, descending into `logic()` of every shape. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaShapesTest'` and
   `grep -rlnE "case [A-Za-z]*Schema |instanceof [A-Za-z]*Schema\b" modules/core/src/main/java` prints only
   `SchemaShapes.java`.
   **Commit (T016, T017)**: `feat(core): walk generated schemas in one place`.
-- [ ] T018 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaValueTypesTest.kt`:
+- [x] T018 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaValueTypesTest.kt`:
   `SchemaReference.of` refuses a blank base name or one holding a character outside the RFC 3986
   unreserved set (`my#plugin`, `my plugin`, `a/b`, `a\b`, `50%`) or a Windows device name (`NUL`, `con`,
   `COM1`, `lpt9`; `nul2` and `console` are accepted), and a blank location, one holding `\`,
@@ -201,22 +201,22 @@ the public value types.
   schema-reference "Reference value"); `isAbsolute`; value equality.
   `SchemaReferenceStyle.headerLine`, `rootKey` refuse a blank argument; `none()` equals `none()`.
   `SchemaWarning` refuses null components. **Expected red**: does not compile.
-- [ ] T019 Create `modules/core/src/main/java/re/neotamia/config/schema/SchemaReference.java`,
+- [x] T019 Create `modules/core/src/main/java/re/neotamia/config/schema/SchemaReference.java`,
   `SchemaReferenceStyle.java`, `SchemaWarning.java` and `package-info.java`, as contract java-api.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaValueTypesTest' :modules:core:javadoc`.
   **Commit (T018, T019)**: `feat(core): add the schema reference and warning types`.
-- [ ] T020 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/GeneratedSchemaTest.kt`
+- [x] T020 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/GeneratedSchemaTest.kt`
   (data-model.md `GeneratedSchema.document`, `GeneratedSchema.version`, `GeneratedSchema.warnings`):
   accessors; `toJson()` equals `SchemaWriter.draft07().toJson(document)`; `toJson(DRAFT_2020_12)` the
   2020-12 text; `writeTo(dir, reference)` creates a missing directory, names the file
   `reference.fileName(version)`, replaces an existing file, returns the path; with an absolute reference
   the written file holds `"$id"` equal to `reference.resolve(version)`, with a relative one no `$id`.
   **Expected red**: does not compile.
-- [ ] T021 Create `modules/core/src/main/java/re/neotamia/config/schema/GeneratedSchema.java` (warnings
+- [x] T021 Create `modules/core/src/main/java/re/neotamia/config/schema/GeneratedSchema.java` (warnings
   logged once per `writeTo` call through `System.Logger` `re.neotamia.config.schema`). **Done when**:
   `./gradlew :modules:core:test --tests 'GeneratedSchemaTest'`.
   **Commit (T020, T021)**: `feat(core): hold and write a generated schema`.
-- [ ] T022 Gate of phase 2.
+- [x] T022 Gate of phase 2.
 
 ---
 
