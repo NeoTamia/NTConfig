@@ -9,8 +9,10 @@ import re.neotamia.schema.write.SchemaWriter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,14 +40,19 @@ public final class GeneratedSchema {
     /**
      * Creates a generated schema.
      *
-     * @param document the schema document, with a closed object as its root
+     * @param document the schema document, with a closed object as its root and no {@code $id}
      * @param version  the version of the model, null when it has none
      * @param warnings the keys described permissively, in descent order
      * @return the generated schema
+     * @throws IllegalArgumentException when the document has an {@code $id}: {@code writeTo} sets it from
+     *                                  the reference, so that one generation can be written under several
      */
     public static @NotNull GeneratedSchema of(@NotNull SchemaDocument document, @Nullable MigrationVersion version,
                                               @NotNull List<SchemaWarning> warnings) {
-        return new GeneratedSchema(Objects.requireNonNull(document, "document"), version, List.copyOf(warnings));
+        Objects.requireNonNull(document, "document");
+        if (document.id().isPresent())
+            throw new IllegalArgumentException("A generated schema has no $id: writeTo gives it the reference when the reference is absolute.");
+        return new GeneratedSchema(document, version, List.copyOf(warnings));
     }
 
     /**
@@ -109,9 +116,10 @@ public final class GeneratedSchema {
     /**
      * Writes the schema to {@code directory}, under {@code reference.fileName(version())}, and returns
      * the file. When the reference is absolute, the written document gets
-     * {@code reference.resolve(version())} as its {@code $id}. Creates the directory if needed; replaces
-     * an existing file. Logs the warnings once per call through {@code System.Logger}
-     * {@code "re.neotamia.config.schema"} at {@code WARNING}.
+     * {@code reference.resolve(version())} as its {@code $id}; under a relative reference it has none. Creates
+     * the directory if needed; replaces an existing file atomically (a temporary file in the same
+     * directory, then a rename). Logs the warnings once per call through {@code System.Logger}
+     * {@code "re.neotamia.config.schema"} at {@code WARNING}, one record per warning.
      *
      * @param directory the directory of the schema files
      * @param reference where the schema is published
@@ -124,7 +132,19 @@ public final class GeneratedSchema {
         final String json = SchemaWriter.of(dialect).toJson(written);
         Files.createDirectories(directory);
         final Path file = directory.resolve(reference.fileName(version));
-        Files.writeString(file, json, StandardCharsets.UTF_8);
+        // Atomically, as a save with REPLACE_ATOMIC: a temporary file beside the target, then a rename, so
+        // that a crash never leaves a truncated schema.
+        final Path temporary = Files.createTempFile(directory, file.getFileName().toString(), ".tmp");
+        try {
+            Files.writeString(temporary, json, StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
         for (final SchemaWarning warning : warnings)
             LOGGER.log(System.Logger.Level.WARNING, "Schema " + file + ": " + warning.message());
         return file;

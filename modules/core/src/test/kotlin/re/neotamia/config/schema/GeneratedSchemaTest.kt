@@ -1,6 +1,7 @@
 package re.neotamia.config.schema
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.migration.version.MigrationVersion
 import re.neotamia.nightconfig.core.Config
@@ -11,6 +12,10 @@ import re.neotamia.schema.validate.Path
 import re.neotamia.schema.write.Dialect
 import re.neotamia.schema.write.SchemaWriter
 import java.nio.file.Files
+import java.util.logging.Handler
+import java.util.logging.Level
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.assertEquals
@@ -91,5 +96,54 @@ class GeneratedSchemaTest {
         assertEquals(absolute.resolve(MigrationVersion("1.2.0")), absoluteFile.get<String>("\$id"))
         assertFalse(relativeFile.contains("\$id"))
         assertFalse(schema.document().id().isPresent, "the generated document keeps no id")
+    }
+
+    @Test
+    fun `writeTo leaves no temporary file behind`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        val reference = SchemaReference.of("schemas", "myplugin")
+        val schema = GeneratedSchema.of(document, null, listOf())
+        schema.writeTo(dir, reference)
+        schema.writeTo(dir, reference)
+        assertEquals(listOf("myplugin.schema.json"), Files.list(dir).use { files -> files.map { it.fileName.toString() }.toList() })
+    }
+
+    @Test
+    fun `writeTo logs each warning once per call`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        val other = SchemaWarning(Path.of("other"), "java.lang.Object", SchemaWarning.Reason.ABSTRACT_TYPE, "other permissive")
+        val schema = GeneratedSchema.of(document, null, listOf(warning, other))
+        val records = mutableListOf<LogRecord>()
+        val handler =
+            object : Handler() {
+                override fun publish(record: LogRecord) {
+                    records += record
+                }
+
+                override fun flush() {}
+
+                override fun close() {}
+            }
+        val logger = Logger.getLogger("re.neotamia.config.schema")
+        logger.addHandler(handler)
+        try {
+            schema.writeTo(dir, SchemaReference.of("schemas", "p"))
+            assertEquals(2, records.size)
+            schema.writeTo(dir, SchemaReference.of("schemas", "p"))
+            assertEquals(4, records.size)
+        } finally {
+            logger.removeHandler(handler)
+        }
+        assertTrue(records.all { it.level == Level.WARNING })
+        assertTrue(records[0].message.contains("permissive"), records[0].message)
+        assertTrue(records[1].message.contains("other permissive"), records[1].message)
+    }
+
+    @Test
+    fun `a document that already has an id is refused`() {
+        val withId = document.toBuilder().id("https://example.org/x.schema.json").build()
+        assertThrows<IllegalArgumentException> { GeneratedSchema.of(withId, null, listOf()) }
     }
 }
