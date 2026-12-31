@@ -235,11 +235,9 @@ the key-superset test passes for every test model.
   leaves that model out of the JSON and TOML legs, so the other scalars keep them), text formats, containers, maps with text
   and non-text keys (the non-text-key map defaults to empty: with entries the serializer refuses it, and
   generation fails as the save does), nested sections with two fields of the same class and different defaults, a
-  `@JvmRecord` record, address models (R25: `URL` fields with absolute defaults, one annotated
-  `@ConfigAddressFormat(LENIENT)` and one `@ConfigAddressFormat(STRICT)`, a `List<URL>`, a `Set<URL>`, a
-  `URL[]`, a `Map<String, URL>`, a `List<List<URL>>`, a nested section with its own `URL` field, the
-  annotation on a `String`, a model-class and an adapted field, a `URI` field, and a `URL` default
-  `URL("https://example.com/a b")` alone and inside a `List<URL>`), a subclass model whose base class declares fields of its own (every inherited key
+  `@JvmRecord` record, address models (R25: a `URL` field with an absolute default, a `List<URL>`, a `Set<URL>`, a
+  `URL[]`, a `Map<String, URL>`, a `List<List<URL>>`, a nested section with its own `URL` field, a `URI`
+  field, and a `URL` default `URL("https://example.com/a b")` alone and inside a `List<URL>`), a subclass model whose base class declares fields of its own (every inherited key
   is described, data-model "Type mapping" model-class row), a generic holder used as `Holder<String>`, an abstract field, a self-recursive and a
   mutually recursive pair, a generic recursive `Node<T>` used as `Node<String>` and `Node<Integer>` and one
   holding a `Node<List<T>>`, two recursive classes with the same simple name in two objects, adapter fields
@@ -295,8 +293,8 @@ the key-superset test passes for every test model.
 - [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
   (FR-002; type mapping rows `BigInteger` to `Path`): `LocalDate` `date`, `LocalTime` and `LocalDateTime`
   the local formats (written as a pattern), `Instant` `date-time`, `OffsetDateTime` and `ZonedDateTime`
-  plain texts, `UUID` `uuid`, `URL` `uri` with an absolute default (strict, the default address format;
-  T074 covers the option, the annotation and a refused default), `URI` a plain text (a relative `URI`
+  plain texts, `UUID` `uuid`, `URL` `uri` with an absolute default (T074 covers the elements and a refused
+  default), `URI` a plain text (a relative `URI`
   default validates against its own shape; `uri-reference` is deferred, R25), `Path`/`File` plain texts, `BigInteger` and `BigDecimal`
   the `anyOf` of R6 with the text default; the default of a `LocalTime` of `10:00` validates against its
   own shape (NTSchema `Validator`). **Expected red**: the shapes are `any()` (the fallback of T025).
@@ -327,40 +325,29 @@ the key-superset test passes for every test model.
 - [ ] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
-- [ ] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressFormatTest.kt`
-  (FR-012, R25; data-model.md `Field occurrence.address format`, "AddressFormat", `SchemaWarning.reason`),
-  on the address models of T023:
-  - strict by default: `getAddressFormat()` is `STRICT`; a `URL` field is `string().format(URI)`, and the
-    NTSchema `Validator` refuses `https://example.com/a b` against it (`invalid-format`, the editor proxy of
-    R22) while it accepts `https://example.com/a%20b`;
-  - the option: after `setAddressFormat(LENIENT)`, the same field is a plain `string()` and the value with a
-    space is accepted;
-  - the annotation, both ways: `@ConfigAddressFormat(LENIENT)` on a field of a strict instance gives a plain
-    `string()`; `@ConfigAddressFormat(STRICT)` on a field of a lenient instance gives `format(URI)`; the
-    other fields follow the instance;
-  - elements: a `List<URL>`, a `Set<URL>`, a `URL[]`, a `Map<String, URL>` (its values) and a
-    `List<List<URL>>` follow the annotation of their field; a `URL` field of a nested section follows its own
-    annotation, else the instance, never the annotation of the parent field;
-  - not applicable: the annotation on a `String` field, on a model-class field and on an adapted field has
-    no effect and gives one `ADDRESS_FORMAT_NOT_APPLICABLE` warning at the path of the field; on a `URI`
-    field it gives no warning and the field stays a plain `string()`;
-  - refused default: a strict `URL` field whose default is `URL("https://example.com/a b")` is a plain
-    `string()` with one `ADDRESS_DEFAULT_REFUSED` warning naming its path and the value; the same with an
-    explicit `@ConfigAddressFormat(STRICT)`; a `List<URL>` whose default holds one such item is plain for
-    all its items, with one warning; in every case the default validates against the generated schema.
+- [ ] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressTest.kt`
+  (FR-012, R25; type mapping rows `URL` and `URI`; data-model.md `SchemaWarning.path`,
+  `SchemaWarning.reason`), on the address models of T023:
+  - a `URL` field is `string().format(URI)`; the NTSchema `Validator` refuses `https://example.com/a b`
+    against it (`invalid-format`, the editor proxy of R22) and accepts `https://example.com/a%20b`;
+  - elements: a `List<URL>`, a `Set<URL>`, a `URL[]`, a `Map<String, URL>` (its values), a `List<List<URL>>`
+    and the `URL` field of a nested section all have items or values `string().format(URI)`;
+  - a `URI` field is a plain `string()` (a relative `URI` default validates; `uri-reference` is deferred);
+  - refused default: a `URL` field whose default is `URL("https://example.com/a b")` keeps
+    `string().format(URI)` and its `default` as written, with exactly one `ADDRESS_DEFAULT_REFUSED` warning
+    whose path is the field and whose message names the value and says the fork cannot load it back
+    (`new URI(value).toURL()`); the `Validator` refuses that default against the generated schema; a
+    `List<URL>` whose default holds one or two such items gets one warning for the field, naming the first
+    refused value, and keeps the format on its items; `generateSchema` does not throw in either case.
 
-  **Expected red**: does not compile (`AddressFormat`, `@ConfigAddressFormat` and `setAddressFormat`
-  absent).
-- [ ] T075 [US1] Create `modules/core/src/main/java/re/neotamia/config/schema/AddressFormat.java` and
-  `modules/core/src/main/java/re/neotamia/config/annotation/ConfigAddressFormat.java` (contract java-api,
-  with their Javadoc), add `setAddressFormat` and `getAddressFormat` to `NTConfig.java` (volatile, as the
-  warning handler), add the two `SchemaWarning.Reason` values, and in `SchemaGenerator.java` and
-  `SchemaTypeShapes.java` resolve the address format of each occurrence (annotation, else instance), carry
-  it to the element positions of the declared type, warn when it is not applicable, and check the written
-  default of a strict field with the NTSchema `Validator` before keeping the format. **Done when**:
-  `./gradlew :modules:core:test --tests 'SchemaGenerationAddressFormatTest' --tests 'SchemaGenerationTextFormatsTest'`
-  and the whole `:modules:core:test` suite. **Commit (T074, T075)**:
-  `feat(core): make URL strict by default with an instance option and a field annotation`.
+  **Expected red**: no `ADDRESS_DEFAULT_REFUSED` warning is produced (no check of the defaults exists; the
+  format and element assertions already pass through T031 and T035, and pin them).
+- [ ] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` to `SchemaWarning.Reason` (contract java-api, with its
+  Javadoc), and in `SchemaGenerator.java` check the written default of each `URL` field (each element of a collection) with
+  the NTSchema `Validator` and add the warning, keeping the format and the default. **Done when**:
+  `./gradlew :modules:core:test --tests 'SchemaGenerationAddressTest' --tests 'SchemaGenerationTextFormatsTest'`
+  and the whole `:modules:core:test` suite. **Commit (T074, T075)**: `feat(core): describe URL with the uri format` (the row itself comes with T031;
+  this commit adds the elements test and the warning on a refused default).
 - [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
   (FR-007, FR-009, R5, rule 4): a self-recursive and a mutually recursive model terminate; with a default
   instance that writes two levels of the recursive section, both levels are inlined with their own
@@ -640,9 +627,9 @@ it reports nothing and backs nothing up.
 - [ ] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
   reference, write the schema at each release and publish it, versions and earlier files (FR-025), YAML,
   JSON, TOML, which fields accept an empty value (R8: JSpecify `@Nullable` or a null default, Kotlin
-  nullable types), adapters and warnings, the address formats (strict by default, `setAddressFormat`,
-  `@ConfigAddressFormat` on a field and its elements, a refused default made lenient with a warning, `URI`
-  plain until `uri-reference`, R25), the YAML 1.2 booleans trap (`yes`/`on` are texts), `25565.0` for
+  nullable types), adapters and warnings, addresses (`URL` always with the `uri` format, as the load accepts, elements
+  included; a refused default warned about, since a file saved from it will not load; `URI` plain until
+  `uri-reference`, R25), the YAML 1.2 booleans trap (`yes`/`on` are texts), `25565.0` for
   an integer (underlined by the editor, accepted at runtime), an unpublished earlier schema (the editor
   reports it missing, no runtime effect), the one-reference-per-model limitation (R18); a five-step recipe
   for SC-005. Add the NTSchema artifact and its repository to `README.md` "Installation". **Done when**:
