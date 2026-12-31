@@ -50,7 +50,7 @@ contract goes through a modification of one of these specs.
 ### Contract changes announced to NTConfig
 
 The constitution of NTSchema allows a break of the contract in 0.x if it is marked `!` and announced
-here. None of them needs a change of NTConfig code today: NTConfig does not depend on NTSchema yet (B and
+here. None of them needs a change of NTConfig code today: NTConfig depends on NTSchema 0.1.0 since phase 1 of B (B and
 C are not implemented). B and C read the report through the structured API (`anomalies()`,
 `alternatives()`, `selection()`, `keyword()`), never the text of `format()`.
 

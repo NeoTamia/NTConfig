@@ -288,6 +288,21 @@ If you want to build the project, clone the **main** or **dev** branch
 
 The artifacts will be available in the `build/libs` and `modules/*/build/libs` directories.
 
+#### Working on NTConfig and NTSchema together
+
+`modules/core` depends on a released NTSchema core (`re.neotamia.schema:ntschema-core`), pinned in
+`gradle/libs.versions.toml`. To build NTConfig against a local NTSchema checkout (for instance its `dev`
+branch, before a release), pass the absolute path of that checkout:
+
+```bash
+./gradlew -Pntschema.local=/absolute/path/to/NTSchema build
+```
+
+The build then includes the NTSchema build and uses its `:modules:core` project instead of the pinned
+release. This is for local work only: CI never sets `ntschema.local`, and every `publish*` task fails
+while it is set, since the POM would name the pinned release while the classes were compiled against the
+checkout. Once NTSchema releases the change, bump `ntschema` in the catalog in its own PR.
+
 ### Testing
 
 If you add code you need to add tests! We’ve learned the hard way that code without tests is undependable.

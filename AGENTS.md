@@ -7,6 +7,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 - **Project Structure**: 
   - Modules are located in the `modules/` directory.
   - Core logic resides in `modules/core`, a plain Java library.
+  - `core` has one `api` dependency besides night-config: NTSchema core (`re.neotamia.schema:ntschema-core`), pinned in `gradle/libs.versions.toml` (`ntschema`) and resolved from `repo.neotamia.re/releases`. To co-develop with NTSchema, pass `-Pntschema.local=<absolute path of an NTSchema checkout>`: `settings.gradle.kts` then includes that build and substitutes the module. Never set it in CI; every publication is refused while it is set.
   - `json`, `toml` and `yaml` are Java libraries too, with optional Kotlin extensions in `src/main/kotlin` (`JsonExtensions.kt`, `TomlExtensions.kt`, `YamlExtensions.kt`). A Java project calls `XModule.register`, the extensions are sugar for Kotlin projects.
   - The root project is the **unpublished demo** (`src/main/kotlin/Main.kt`). It applies `ntconfig-kotlin-provided` because it contains production Kotlin, and declares `runtimeOnly(libs.kotlinStdlib)` so `MainKt` can run. It must not apply `ntconfig-publish`.
   - Build logic and common configurations are in `buildSrc`, through four convention plugins:
