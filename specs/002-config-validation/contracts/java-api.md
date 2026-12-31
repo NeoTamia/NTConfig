@@ -31,7 +31,12 @@ public class NTConfig {
      * without migrating, without filling any object the caller holds, without writing anything, and
      * without notifying the warning handler. Validating converts values all the same (the conversion
      * probes, and from phase 4 the evaluation of the read by night-config, research R8 and R9): the type
-     * adapters, custom deserializers, default providers and custom checks of the model may run.
+     * adapters, custom deserializers, default providers and custom checks of the model may run. When the
+     * report holds no error, the filled tree is also deserialized into a scratch instance built through
+     * the public no-argument constructor (never an object of the caller), as a load would, so a conversion
+     * a load cannot do (a custom read-skip predicate letting a null into a primitive) is in the report;
+     * for {@code validate(Path, T)} of a class without such a constructor, a
+     * {@code ntconfig:deserialization} warning says the conversion was not checked (research R11).
      * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}
      * fills them, and reported as {@code ntconfig:default-filled} warnings (research R27).
      * @throws NTConfigException also when {@code type} has no public no-argument constructor and is not a

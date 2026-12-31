@@ -61,3 +61,9 @@
   `new URI(value).toURL()`), the `TEXT_TYPE` probe keeps the absolute URIs `java.net.URL` refuses (an
   unknown protocol); a default `URL` B's format refuses never refuses the model (R15), B warns with
   `ADDRESS_DEFAULT_REFUSED`, so B's reasons are six. All items pass.
+- Iteration 9 (2027-01-01, CodeRabbit on PR #61): the SC-003 procedure says participants open neither the code
+  nor the documentation; the strict-mode check calls the instance method; the manual schema check points at
+  the bounded fixture. Rules: an integer beyond a `double` is a precision loss tested before the
+  `BigDecimal` (R8); an independent cause of a stopped evaluation is kept (R9); the no-constructor fallback
+  skips fields read with a default or a skip (R9); `validate` deserializes into a scratch instance so a
+  custom skip predicate cannot make it succeed where the load fails (R11, R28). All items pass.

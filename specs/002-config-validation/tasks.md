@@ -294,7 +294,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 - [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
   (FR-010, FR-011, FR-014, R8, R20, data-model.md `Probe kind`, contract report rows): `ratio: 2.0` gives
   `decimal-for-integer` WARNING and loads `2`; `precise: 9007199254740993` gives
-  `ntconfig:precision-loss` WARNING and loads; `small: 16777217` gives `ntconfig:precision-loss` ERROR;
+  `ntconfig:precision-loss` WARNING and loads; `precise: 1` followed by 400 zeros (an integer beyond a
+  `double`) gives one `ntconfig:precision-loss` WARNING whose message says "converted to Infinity", never a
+  `NumberFormatException`, and loads; `small: 16777217` gives `ntconfig:precision-loss` ERROR;
   `precise: .nan`, `precise: .inf` and `small: .inf` load with no anomaly, `small: .nan` gives `wrong-type`
   (the fork refuses a `NaN` for a `float`, R5), never `ntconfig:precision-loss`;
   `big: "123456789012345678901234567890"` and `big: 12` give no anomaly; `big: "abc"` gives
@@ -380,10 +382,14 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `validate(missing.yml, rootWithPort1234)` fills it with 1234 and leaves `rootWithPort1234` unchanged;
   `validate(missing.yml, Root)` holds the three `ntconfig:default-filled` warnings of T022;
   `validate(path, NoDefaultCtorModel::class.java)` throws `NTConfigException` naming `validate(Path, T)`,
-  and `validate(path, NoDefaultCtorModel(...))` validates. **Expected red**: does not compile (`validate`
-  absent).
+  and `validate(path, NoDefaultCtorModel(...))` validates, with one `ntconfig:deserialization` warning at
+  `$` saying its conversion is not checked; a model with a primitive `int` field under a `CUSTOM` read-skip
+  predicate that returns false for null, and a file holding `count: null`, gives no error in the schema
+  (nullable, R28) but `validate` reports the `ntconfig:deserialization` of the scratch conversion, as the
+  load does (R11). **Expected red**: does not compile (`validate` absent).
 - [ ] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
-  `NTConfig.java` (Javadoc and order of checks of the contract). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
+  `NTConfig.java` (Javadoc and order of checks of the contract; the scratch deserialization with the
+  backstop when the report holds no error, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
   **Commit (T032, T033)**: `feat(core): validate a file without loading it`.
 - [ ] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
   (R9, plan open point 2).
@@ -605,7 +611,12 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   skips the evaluation: a `"70000"` for its `@SerdeMax(65535) BigInteger` is still `out-of-range` in both
   (the field-by-field check through `FieldConstraints.violatedBy`), the load reports its first assertion
   through the backstop, and `validate` holds one `ntconfig:assertion` warning at `$` saying its assertions
-  are not checked; one with a private no-argument constructor is evaluated (night-config's rule);
+  are not checked; a field of it with `@SerdeDefault(IS_EMPTY) @SerdeLength(min = 1)` and an empty text in
+  the file gives no `invalid-length` from the field-by-field check (night-config replaces the empty value
+  first, R9), the load succeeding with the default, and the `validate` warning names that field kind; a
+  nested conversion started by the default provider of one field that violates a constraint, in a load
+  where another field has a wrong type (so the evaluation has a replaced value), is still reported (an
+  independent cause, kept, R9); one with a private no-argument constructor is evaluated (night-config's rule);
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the

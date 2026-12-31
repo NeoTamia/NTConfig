@@ -144,7 +144,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
          migrating call: merge with defaults, save when changed (existing save path)
 ```
 
-Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration, and returns it.
+Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also deserializes the filled tree into a scratch instance (public no-argument constructor) with the backstop, as a load would (R11), and returns the report. Without such a constructor, a `ntconfig:deserialization` warning at `$` says the conversion was not checked.
 
 ## Save (phase 4)
 

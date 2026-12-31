@@ -52,18 +52,23 @@ lines with their paths, as in [contracts/report.md](contracts/report.md#console-
 Prepare ten independent broken files, each with errors of other kinds (wrong types, bounds, enumeration
 values, an explicit null, a typo of a key, a list item), from `build/demo/broken.yml` and nine variants
 under `build/demo/sc003/`. For each one, give the file and the console output of its load to someone who
-does not know the code (an administrator), who fixes it from the output alone; then load it again (the demo
+does not know the code (an administrator), who fixes it from the output alone: the participant opens
+neither the code nor the documentation (SC-003), and only the file and the console output are given; then
+load it again (the demo
 does not rewrite an existing `broken.yml`; delete it to start again). Record in the PR of phase 5 the
 number of files fixed on the first attempt: SC-003 is met at 9 out of 10 or more.
 
 ## 4. Strict mode
 
-Automated: `StrictValidationTest`. By hand: `NTConfig.setStrictMode(true)` in the demo makes `lenient.yml`
-fail with two `ERROR` lines; `load(path, Class, Strictness.LENIENT)` loads it again.
+Automated: `StrictValidationTest`. By hand: calling `setStrictMode(true)` on the `NTConfig` instance of the
+demo (`ntConfig.setStrictMode(true)` in `src/main/kotlin/Main.kt`, an instance method) makes `lenient.yml`
+fail with two `ERROR` lines; `ntConfig.load(path, Class, Strictness.LENIENT)` loads it again.
 
 ## 5. Constraints (phase 4)
 
 Automated: `ConstraintSchemaParityTest` (a `port` with `@SerdeMin(1) @SerdeMax(65535)`: `70000`
 gives `out-of-range` at `$.port`, and the generated schema holds `"minimum": 1, "maximum": 65535` for
-the same field) and `SaveViolationTest` (saving `port = 70000` throws with the report and writes nothing). By hand: `generateSchema(...).toJson()` of the demo
-model shows the bound.
+the same field) and `SaveViolationTest` (saving `port = 70000` throws with the report and writes nothing). By hand:
+`./gradlew :modules:core:test --tests 'ConstraintSchemaParityTest'`, then open the golden file it pins,
+`modules/core/src/test/resources/schema/constrained.draft-07.json` (T044): the `port` of `Bounded` holds
+`"minimum": 1, "maximum": 65535`. The demo model declares no constraint, so its schema shows none.

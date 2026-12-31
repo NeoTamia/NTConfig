@@ -304,10 +304,17 @@ one wrong-typed item and an `invalid-size` keeps its other items (the comparison
 whole value validates alone").
 
 - **Precision loss** (FR-011): an integer value (`Integer`, `Long`, `BigInteger`) at a `double`/`Double`
-  field is converted as the fork converts it (`Number.doubleValue()`, `RiskyNumberDeserializer`); when
+  field is converted as the fork converts it (`Number.doubleValue()`, `RiskyNumberDeserializer`, which
+  checks nothing for a `double`). The conversion is tested for a non-finite result **first**: an integer
+  beyond the range of a `double` (`10^400`) converts to an infinity, for which `new BigDecimal(double)`
+  would throw `NumberFormatException`; it gives a `ntconfig:precision-loss` anomaly (expected `number
+  exactly representable as a double`, found the integer, rendered by its size beyond 64 digits as
+  NTSchema does, message "converted to Infinity" or "-Infinity"). Otherwise, when
   `new BigDecimal(value).compareTo(new BigDecimal(converted))` is not zero, a `ntconfig:precision-loss`
-  anomaly (expected `number exactly representable as a double`, found the value, message with the value
-  kept). Warning in normal mode, error in strict mode.
+  anomaly (same expected, found the value, message with the value kept). Warning in normal mode, error in
+  strict mode, both cases: the fork loads the converted value today (an infinity included, R5), so the
+  normal mode keeps the load and the strict mode refuses it. This is not the `wrong-type` of a non-finite
+  value written in the file (R5): the file holds a finite integer.
 - **Conversion probes**: for a field whose read value the schema cannot fully decide, NTConfig converts the
   value alone with `SerdeContext.deserialize(Object, Type)` of the serde context of the format, and turns
   **any exception** of that conversion into an anomaly at the path: a standalone conversion is not wrapped
@@ -414,8 +421,13 @@ whole value validates alone").
     field; on read it holds the assertion failures and the constraint violations recorded by the hooks
     before the error, all without a path, anchored at `$` the same way; the violations the walk after the
     conversion would have found are lost, so a stopped read may miss violations of the constraints the
-    schema does not carry, R26; the exported ones are checked by NTSchema); its cause is mapped by kind, when the report has no error yet, and dropped otherwise (the
-    load fails with the errors already found):
+    schema does not carry, R26; the exported ones are checked by NTSchema); its cause is mapped by kind
+    and **kept** unless it is attributable to a replacement: dropped only when its path (the path of a
+    `SerdeConstraintException` violation, else the mapped path of R4) is at or below a replaced path, or,
+    without a path, when its field or class sits under a replaced value (the rule of the empty paths below).
+    An independent cause (a nested conversion started by a default provider of another field that
+    violates a constraint, an adapter error at a path the report did not refuse) is reported even when the
+    report already holds errors:
     - a `SerdeConstraintException` (a nested entry point called by an adapter or a provider, 004 E4): one
       anomaly per violation, category of its kind (R6);
     - a `SerdeException` of an inconsistent declaration met through an open type (004 section 7, E10): one
@@ -439,11 +451,17 @@ whole value validates alone").
     `validate` as on a load: for each field that carries a non-exported constraint, its value, probed alone
     as in R8 (`SerdeContext.deserialize(Object, Type)`), is checked with `FieldConstraints.violatedBy` of
     night-config (through `DeclaredConstraints`), one anomaly per violated constraint with the category of
-    its kind (R6); a `@SerdeAssert` cannot be checked without an instance (night-config evaluates them only
+    its kind (R6). A field whose read replaces or skips the value of the file (a read-phase `@SerdeDefault`,
+    a conditional read skip, R28) is **not** checked this way: night-config applies its provider or its
+    predicate before the constraints, and C cannot run them outside a conversion, so checking the probed
+    value would report a violation the load does not have (`@SerdeDefault(IS_EMPTY) @SerdeLength(min = 1)`
+    with an empty text). On a load such a field is checked by night-config during the deserialization and
+    reported through the backstop (R4); `validate` names it in its warning below; a `@SerdeAssert` cannot be checked without an instance (night-config evaluates them only
     during a conversion), so on a load the assertions surface through the backstop, first failure only, as
     in the interim below, and `validate` adds one `ntconfig:assertion` **warning** at `$`, "the assertions of
-    <class> are not checked: night-config cannot build it without a no-argument constructor", so that a
-    report cannot look complete when it is not. The constraints exported to the schema are checked by
+    <class>, and the constraints of its fields read with a default or a skip, are not checked: night-config
+    cannot build it without a no-argument constructor", so that a report cannot look complete when it is
+    not. The constraints exported to the schema are checked by
     NTSchema as for any model. Documented, and tested in T048.
   Since 004 a3bc5fc6 the read hook tests the assertions of a field first and checks its constraints only
   when they pass: a field whose assertion fails has no constraint violation in the evaluation. The
@@ -494,7 +512,14 @@ whole value validates alone").
     `ValidationReport` of the file against the current model, with the severities of the mode, with no
     migration, no object of the caller filled, no write and no warning delivered (FR-001); it still
     converts values (the probes of R8, the evaluation of R9), so the adapters and custom checks of the
-    model may run. A missing or unreadable file
+    model may run. When its report holds no error, it also **deserializes the filled tree into a scratch
+    instance** (a fresh one from the public no-argument constructor; never the instance of
+    `validate(Path, T)`), with the backstop of R4, exactly as a load would, so every conversion error of a
+    load is in its report: a `CUSTOM` read-skip predicate that lets a null into a primitive (R28), a custom
+    deserializer that throws. A model without a public no-argument constructor cannot get a scratch
+    instance: `validate(Path, T)` of it adds one `ntconfig:deserialization` **warning** at `$`, "the
+    conversion of <class> is not checked without a no-argument constructor", beside the assertion warning
+    of R9. A missing or unreadable file
     throws `NTConfigException`.
   - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`, `operation()` (`LOAD` for
     a load or `validate`, `SAVE` for a refused object, R23); its message is one header line naming the file,
@@ -1033,7 +1058,11 @@ whole value validates alone").
   - **nullability** (narrower than the rule above, as night-config reads a null): the field is **nullable**
     in the schema whatever B R8 says (a primitive or a non-null default included) only when night-config
     accepts an explicit null there: a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip (its predicate is unknown, so C stays
-    permissive). For a `NULL_OBJECT`, `findDefaultValueSupplier` takes the `IS_NULL` branch only, never
+    permissive). The schema stays permissive for the editor, but the verdict of a load is checked during the
+    validation: a `CUSTOM` predicate may refuse to skip a null, and a null then reaches a field night-config
+    cannot assign (a primitive). The deserialization of a load meets it (its backstop reports it, R4), and
+    `validate` runs the same deserialization on a scratch instance (R11), so a `validate` that succeeds
+    means the load converts the file. For a `NULL_OBJECT`, `findDefaultValueSupplier` takes the `IS_NULL` branch only, never
     `IS_EMPTY`, and the `IS_EMPTY` and `IS_MISSING` skips do not skip a `NULL_OBJECT` (`v != null &&
     Util.isEmpty(v)`, `Objects::isNull`, `AnnotationProcessor`): those fields keep the nullability of B R8,
     and a primitive with `@SerdeSkipDeserializingIf(IS_EMPTY)` stays non-nullable (night-config would hit
