@@ -87,3 +87,9 @@
   root gets the "conversion not checked" warning, and the spec states that no load fills a record root
   today (out of scope); the night-config issue for the JSON and TOML wrap is "to be opened" (plan open
   point 6); the T026 provider case states its preconditions; T024 names its known-gap test. All items pass.
+- Iteration 13 (2027-01-01, Fable re-check of 84d4062): the claim of iteration 12 that `validate` never calls a
+  root type adapter holds for its scratch conversion only; the evaluation of phase 4 would, so a root
+  claimed by a type adapter skips the evaluation, with a warning; building the scratch never throws (a
+  constructor that throws or is not public gives the "conversion not checked" warning); a record root is a
+  `ntconfig:deserialization` error of `validate` (no load can fill it, SC-004 holds); the `validate(Path, T)`
+  Javadoc says it may create instances. All items pass.

@@ -333,9 +333,10 @@ whole value validates alone").
   2^63, already is one; `18446744073709551617`, `10^400`). **JSON and TOML wrap it silently** (their parser
   reads `18446744073709551617` as the `Integer` `1` through `Utils.parseLong`), so such a file loads `1.0`
   with no anomaly: a known gap, a bug of the night-config parsers that C cannot see (an issue to be opened
-  on night-config, once the owner decides; plan open point 6, no task in C). No parser of the three formats produces a `BigDecimal` (a long YAML decimal is a
-  `Double`): a `BigDecimal` at a floating field arises only from a tree changed in memory (a migration
-  step), and is reported the same way. C reports it with the
+  on night-config, once the owner decides; plan open point 6, no task in C). No parser of the three
+  formats produces a `BigDecimal` (a long YAML decimal is a `Double`): a `BigDecimal` at a floating field
+  arises only from a tree changed in memory (a migration step), and is reported the same way. C reports it
+  with the
   probe of the floating fields (the `FLOATING` probe of the data model: `float` and `double` fields), as `ntconfig:precision-loss`, ERROR in every mode, the category the `float` row already uses
   for a number the fork refuses (expected `number a double can read (a signed 64-bit integer or a
   decimal)`, found the value rendered as NTSchema does). No `BigDecimal` of an infinity is ever built (the
@@ -478,6 +479,19 @@ whole value validates alone").
   - a conversion that the code of the developer starts during the evaluation (004 E1): its assertion
     failures are collected and reported with the paths night-config gives them, an empty one anchored at
     the root as above; its constraint violations stop the evaluation (previous bullet).
+  - **a root claimed by a type adapter or a provider**: `evaluateRead(tree, model type)` reads with the
+    deserializer of the context (004 `constraints-api.md`, `SerdeEvaluator`), so the root goes through
+    `findValueDeserializer`, and a type adapter or a general provider accepting the model type would be
+    called, while a load runs `deserializeFields` and never calls it (a throwing one would fail a load that
+    works today). When the root model type is claimed this way, the evaluation is **skipped for the root**
+    (as `evaluates` false): the load and `validate` behave as for a model without evaluator (the backstop,
+    first assertion only), and the report holds one `ntconfig:assertion` **warning** at `$` naming the
+    claiming adapter and saying the assertions and constraints of the root were not evaluated. C detects
+    the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters registered on NTConfig; a
+    general provider registered directly on the deserializer builder of a custom serde context is not
+    visible to NTConfig, so it is a documented limit (the developer who registers one for a model type
+    keeps the evaluation off by not declaring assertions or constraints there, or registers it through
+    NTConfig);
   - **models night-config cannot build**: `evaluateRead` builds a new instance of the model class. When the
     root class is neither a record whose canonical constructor is public nor a class with a declared
     no-argument constructor of any visibility (the rule of night-config, `ConfigToPojoDeserializer`, whose
@@ -565,14 +579,23 @@ whole value validates alone").
     stand-in for it). With the backstop of R4, exactly as a load would, so every conversion error of a load
     is in its report: a `CUSTOM` read-skip predicate that lets a null into a primitive (R28), a custom
     deserializer that throws, the first failed assertion before phase 4. So `validate` never succeeds where
-    the load fails for a reason of the conversion. A model that cannot get a scratch this way (a class
-    whose no-argument constructor `newInstance` cannot call, a class without one, or a **record root**:
-    `deserializeFields` cannot fill a record, whose fields are final, and no load fills a record root
-    today, `load(path, Class)` needing a no-argument constructor; a load path for records is out of scope
-    of C): then, **only when the report holds no error** (the scratch would run only then; a report with
-    errors already fails), `validate` adds one `ntconfig:deserialization` **warning** at `$`, "the
-    conversion of <class> is not checked: NTConfig cannot build a scratch instance of it", beside the
-    assertion warning of R9. A missing or unreadable file
+    the load fails for a reason of the conversion. Building the scratch **never throws**: any failure
+    (`NoSuchMethodException`, `IllegalAccessException`, `InstantiationException`,
+    `InvocationTargetException` of a constructor that throws, a singleton refusing a second instance) is
+    caught (C does not reuse `NTConfig.newInstance`, which throws), and then, **only when the report holds
+    no error** (the scratch would run only then; a report with errors already fails), `validate` adds one
+    `ntconfig:deserialization` **warning** at `$`, "the conversion of <class> is not checked: NTConfig
+    cannot build a scratch instance of it (<the exception>)", beside the assertion warning of R9. A class
+    whose no-argument constructor is not public is such a case (night-config could build it, but
+    `load(path, Class)` cannot, and the scratch follows the load).
+    - **A record root** (not a `Saveable`, with components) is not a warning but an **error**, in both
+      modes: no load can fill it (`load(path, Class)` needs a no-argument constructor; `deserializeFields`
+      cannot set the final fields of a record), so `validate` reports one `ntconfig:deserialization`, ERROR,
+      at `$`, "no load can fill a record root; use a class with a no-argument constructor". Its load
+      already fails today, so nothing that loads today is refused (SC-004 holds); a load path for records
+      is out of scope of C. `validate(path, Rec::class.java)` throws the `NTConfigException` of R27 first
+      (its fill source needs a public no-argument constructor); only `validate(path, recordInstance)` reaches
+      this rule. A missing or unreadable file
     throws `NTConfigException`.
   - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`, `operation()` (`LOAD` for
     a load or `validate`, `SAVE` for a refused object, R23); its message is one header line naming the file,

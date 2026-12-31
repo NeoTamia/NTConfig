@@ -36,10 +36,11 @@ public class NTConfig {
      * instance NTConfig builds as {@code load(Path, Class)} builds its instance (the no-argument
      * constructor through {@code getDeclaredConstructor().newInstance()}, no {@code setAccessible}; never
      * an object of the caller, never a root type adapter), as a load would, so a conversion a load cannot
-     * do (a custom read-skip predicate letting a null into a primitive) is in the report; for a model that
-     * cannot get one (no callable no-argument constructor, a record root, which no load fills today), a
-     * {@code ntconfig:deserialization} warning says the conversion was not checked, only when the report
-     * holds no error (research R11).
+     * do (a custom read-skip predicate letting a null into a primitive) is in the report; building the
+     * scratch never throws: for a model that cannot get one (no no-argument constructor, a constructor
+     * that is not public or that throws), a {@code ntconfig:deserialization} warning says the conversion
+     * was not checked, only when the report holds no error; a record root, which no load can fill, is a
+     * {@code ntconfig:deserialization} error at {@code $} (research R11).
      * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}
      * fills them, and reported as {@code ntconfig:default-filled} warnings (research R27).
      * @throws NTConfigException also when {@code type} has no public no-argument constructor and is not a
@@ -58,7 +59,9 @@ public class NTConfig {
     /**
      * Validates {@code path} against the model of {@code defaults}, as {@link #validate(Path, Class)},
      * with the absent keys filled from {@code defaults}, as {@code load(Path, T)} fills them; for a model
-     * without a public no-argument constructor. {@code defaults} is rendered, never modified.
+     * without a public no-argument constructor. {@code defaults} is rendered, never modified; the
+     * validation may create instances of the model class through its no-argument constructor (the scratch
+     * conversion of research R11).
      */
     public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull T defaults);
 

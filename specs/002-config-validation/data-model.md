@@ -20,7 +20,7 @@ One per (model class, format class) and per `NTConfig` instance, built on first 
 | strict | NTSchema `Validator` | options: defaults plus `decimal-for-integer -> ERROR` (R12) |
 | plan | walk plan | per field: key, declared type, adapter flag, probe kind, read and write assertions, `FieldConstraints` (R7, R8, R9, R23) |
 | signature | the validating signature (R14) | only for a class without a public no-argument constructor: which reference fields have a null default, the written form of each adapted field; part of the cache key |
-| evaluates | `boolean` | true when the plan holds an assertion or a constraint and the serde context has an evaluator (R3, R9); the evaluation of the read and the write check run only then |
+| evaluates | `boolean` | true when the plan holds an assertion or a constraint, the serde context has an evaluator, and no type adapter claims the root model type (R3, R9); the evaluation of the read and the write check run only then |
 
 Immutable. Built only when the model passes the first-use checks (R15), from the default instance of the
 public no-argument constructor, or from the instance of the call when the class has none (R14, keyed by
@@ -143,7 +143,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
          migrating call: merge with defaults, save when changed (existing save path)
 ```
 
-Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also runs `deserializeFields` of the filled tree into a scratch instance NTConfig builds with the constructor rule of `load(path, Class)` (`getDeclaredConstructor().newInstance()`, no `setAccessible`), with the backstop, as a load would (R11), and returns the report. For a model that cannot get one (no callable no-argument constructor, or a record root), a `ntconfig:deserialization` warning at `$` says the conversion was not checked (only when the report holds no error).
+Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also runs `deserializeFields` of the filled tree into a scratch instance NTConfig builds with the constructor rule of `load(path, Class)` (`getDeclaredConstructor().newInstance()`, no `setAccessible`), with the backstop, as a load would (R11), and returns the report. Building it never throws: for a model that cannot get one (no no-argument constructor, one that is not public or that throws), a `ntconfig:deserialization` warning at `$` says the conversion was not checked (only when the report holds no error); a record root is a `ntconfig:deserialization` ERROR at `$` (no load can fill it).
 
 ## Save (phase 4)
 

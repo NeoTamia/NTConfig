@@ -173,8 +173,9 @@ report without redefining it, and isolates the API of night-config 004 in one cl
    night-config issue is to be opened once the owner decides; C pins the behaviour in T024 and has no task
    for the fix.
 7. **Record roots** (R11): no load fills a record root today (`load(path, Class)` needs a no-argument
-   constructor, `deserializeFields` cannot fill final fields); `validate` warns that their conversion is
-   not checked. A load path for records is out of scope of C.
+   constructor, `deserializeFields` cannot set the final fields of a record); `validate` reports such a
+   root as an error (decision of the parent, to confirm with the owner). A load path for records is out of
+   scope of C.
 
 ## Changes to spec B
 

@@ -398,9 +398,15 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `validate(missing.yml, Root)` holds the three `ntconfig:default-filled` warnings of T022;
   `validate(path, NoDefaultCtorModel::class.java)` throws `NTConfigException` naming `validate(Path, T)`,
   and `validate(path, NoDefaultCtorModel(...))` validates, with one `ntconfig:deserialization` warning at
-  `$` saying its conversion is not checked; a public record root gets the same warning (no load fills a
-  record root today); a root type adapter and a general `ValueDeserializerProvider` registered for the
-  model type are never called by `validate` (the scratch runs `deserializeFields`, as a load, R11); the scratch conversion of `validate` (R11) reports what only a
+  `$` saying its conversion is not checked; a model whose no-argument constructor throws (a singleton
+  refusing a second instance) and one whose no-argument constructor is private give the same warning,
+  never an exception; `validate(path, Rec::class.java)` of a public record root throws the
+  `NTConfigException` of R27 first (fill source), and `validate(path, recordInstance)` reports one
+  `ntconfig:deserialization` ERROR at `$` ("no load can fill a record root"), in both modes; for a test
+  model **without assertions or constraints**, a root type adapter and a general
+  `ValueDeserializerProvider` registered for the model type are never called by the scratch conversion
+  of `validate` (it runs `deserializeFields`, as a load, R11; the evaluation of phase 4 is the case of
+  T048); the scratch conversion of `validate` (R11) reports what only a
   load meets: with the test deserializer of T026 that always throws, `validate` gives the same
   `ntconfig:deserialization` as the load, and on `AssertedModel` with an empty field (phases 2 and 3,
   before the evaluation) it gives the first failed assertion as `ntconfig:assertion` through the backstop,
@@ -409,7 +415,8 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 - [ ] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
   `NTConfig.java` (Javadoc and order of checks of the contract; when the report holds no error,
   `deserializeFields` of the filled tree into a scratch built by `getDeclaredConstructor().newInstance()`
-  without `setAccessible`, with the backstop, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
+  without `setAccessible`, with the backstop; every failure to build the scratch caught into the warning,
+  never thrown, `NTConfig.newInstance` not reused; the record-root error, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
   **Commit (T032, T033)**: `feat(core): validate a file without loading it`.
 - [ ] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
   (R9, plan open point 2).
@@ -649,6 +656,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `$.server-list` (a failure under `serverList[1]`) drops that cause; a nested conversion started by the
   default provider of a root field that violates a constraint gives its cause at `$` (the provider message
   names the field without backticks, R9) and keeps it;
+  a model with one `@SerdeAssert` whose root type is claimed by a type adapter registered on NTConfig
+  loads and validates as today (no evaluation of the root, the adapter not called by C, the first
+  assertion through the backstop), with one `ntconfig:assertion` warning at `$` naming the adapter (R9);
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the
@@ -780,7 +790,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 | SC-003 | T058 |
 | SC-004 | the existing suites at every gate, T022 (files with absent keys now load), T028 (the named exception), T044 (nullability where night-config accepts a null), T046 (fresh defaults only where used) |
 | SC-005 | T015, T016 (cache), T053 |
-| Edge cases | missing or empty file T022, T032, T050; non-finite numbers T024; unreadable text type T024; inherited fields T005; kept declared-rule values T048; absent key filled T022 (fill source T022, T030; version key T022, T030, T048; keys never written T022; lazy source T022); model night-config cannot build T048; read that replaces a null T044; typo link T013, T022; single-precision T024; override merge T030; adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
+| Edge cases | record root T032; root claimed by an adapter T048; missing or empty file T022, T032, T050; non-finite numbers T024; unreadable text type T024; inherited fields T005; kept declared-rule values T048; absent key filled T022 (fill source T022, T030; version key T022, T030, T048; keys never written T022; lazy source T022); model night-config cannot build T048; read that replaces a null T044; typo link T013, T022; single-precision T024; override merge T030; adapted constraint T044, T048; records T048; several conditions T042, T048; not located T042; absent key T005, T028; explicit null T028; precision T024; maps T005; `$schema` T037 (B allows it); adapter T026; assertions with constraints T048; save of an invalid object T050; migration T030; YAML 1.2 booleans T013; enumeration case T018, T035; BigInteger text T024; disagreeing night-config T026 |
 
 ## Dependencies & Execution Order
 
