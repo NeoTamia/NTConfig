@@ -29,7 +29,12 @@ final class SchemaFieldContributors {
         @NotNull NumericBounds contribute(@NotNull Field field, @NotNull Type type, @NotNull NumericBounds current);
     }
 
-    private static final BigDecimal FLOAT_MAX = new BigDecimal(Float.MAX_VALUE);
+    /**
+     * The largest float as its decimal text ({@code 3.4028235E+38}), the form {@link SchemaJsonValues} and
+     * NTSchema give a {@code Float}: the exact binary expansion is smaller, which would put
+     * {@code Float.MAX_VALUE} itself out of range.
+     */
+    private static final BigDecimal FLOAT_MAX = new BigDecimal(Float.toString(Float.MAX_VALUE));
 
     private static final Map<Class<?>, NumericBounds> CAPACITIES = Map.ofEntries(
             capacity(byte.class, Byte.MIN_VALUE, Byte.MAX_VALUE),

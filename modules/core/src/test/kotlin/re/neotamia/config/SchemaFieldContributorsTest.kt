@@ -2,6 +2,7 @@ package re.neotamia.config
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import re.neotamia.schema.Schemas
 import java.lang.reflect.Field
 import java.lang.reflect.Type
 import java.math.BigDecimal
@@ -57,13 +58,42 @@ class SchemaFieldContributorsTest {
     }
 
     @Test
-    fun `a float is bounded by its largest finite value`() {
-        val max = BigDecimal(Float.MAX_VALUE.toDouble())
+    fun `a float is bounded by its largest finite value, as its decimal text`() {
+        // Float.toString, as SchemaJsonValues and NTSchema convert a Float: the exact binary expansion
+        // is smaller than 3.4028235E+38, which would put Float.MAX_VALUE itself out of range.
+        val max = BigDecimal(Float.MAX_VALUE.toString())
         for (name in listOf("aFloat", "floatWrapper")) {
             val bounds = capacity(name)
             assertEquals(max.negate(), bounds.minimum().get())
             assertEquals(max, bounds.maximum().get())
         }
+    }
+
+    @Test
+    fun `the largest float defaults lie inside the float bounds`() {
+        val bounds = capacity("aFloat")
+        for (value in listOf(Float.MAX_VALUE, -Float.MAX_VALUE)) {
+            val json = SchemaJsonValues.toJson(value) as BigDecimal
+            assertTrue(json >= bounds.minimum().get() && json <= bounds.maximum().get(), "$value -> $json")
+        }
+    }
+
+    @Test
+    fun `rounding inwards for an integer can empty the bounds, refused with the owner`() {
+        val error =
+            assertThrows<IllegalStateException> {
+                NumericBounds.of(BigDecimal("0.2"), BigDecimal("0.8")).applyTo(Schemas.integer(), "the field x")
+            }
+        assertTrue(error.message!!.contains("the field x"), error.message)
+    }
+
+    @Test
+    fun `bounds compare by numeric value`() {
+        assertEquals(NumericBounds.of(BigDecimal("1.0"), BigDecimal("2")), NumericBounds.of(BigDecimal("1"), BigDecimal("2.00")))
+        assertEquals(
+            NumericBounds.of(BigDecimal("1.0"), null).hashCode(),
+            NumericBounds.of(BigDecimal("1"), null).hashCode(),
+        )
     }
 
     @Test

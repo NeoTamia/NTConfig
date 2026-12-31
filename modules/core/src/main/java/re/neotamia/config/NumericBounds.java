@@ -6,6 +6,7 @@ import re.neotamia.schema.IntegerSchema;
 import re.neotamia.schema.NumberSchema;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,10 +85,15 @@ final class NumericBounds {
      * Writes the bounded sides to an integer builder, rounded inwards to integers.
      *
      * @param builder the builder of the key
+     * @param owner   the key or field these bounds describe, named in the error
      */
-    void applyTo(@NotNull IntegerSchema.Builder builder) {
-        if (minimum != null) builder.minimum(minimum.setScale(0, RoundingMode.CEILING).toBigIntegerExact());
-        if (maximum != null) builder.maximum(maximum.setScale(0, RoundingMode.FLOOR).toBigIntegerExact());
+    void applyTo(@NotNull IntegerSchema.Builder builder, @NotNull String owner) {
+        final BigInteger min = minimum == null ? null : minimum.setScale(0, RoundingMode.CEILING).toBigIntegerExact();
+        final BigInteger max = maximum == null ? null : maximum.setScale(0, RoundingMode.FLOOR).toBigIntegerExact();
+        if (min != null && max != null && min.compareTo(max) > 0)
+            throw new IllegalStateException("The numeric bounds of " + owner + " hold no integer: " + this);
+        if (min != null) builder.minimum(min);
+        if (max != null) builder.maximum(max);
     }
 
     /**
@@ -102,12 +108,17 @@ final class NumericBounds {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof NumericBounds bounds && Objects.equals(minimum, bounds.minimum) && Objects.equals(maximum, bounds.maximum);
+        return other instanceof NumericBounds bounds && sameValue(minimum, bounds.minimum) && sameValue(maximum, bounds.maximum);
+    }
+
+    private static boolean sameValue(@Nullable BigDecimal left, @Nullable BigDecimal right) {
+        return left == null ? right == null : right != null && left.compareTo(right) == 0;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(minimum, maximum);
+        // By numeric value, as equals: 1.0 and 1 are the same bound.
+        return Objects.hash(minimum == null ? null : minimum.stripTrailingZeros(), maximum == null ? null : maximum.stripTrailingZeros());
     }
 
     @Override
