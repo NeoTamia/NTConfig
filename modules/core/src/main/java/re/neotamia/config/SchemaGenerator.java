@@ -95,12 +95,39 @@ final class SchemaGenerator {
     }
 
     private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence) {
-        final SchemaBuilder<?, ?> shape = SchemaTypeShapes.shapeOf(occurrence.field().getGenericType());
+        final SchemaBuilder<?, ?> shape = shapeOf(occurrence.field(), occurrence.field().getGenericType());
         if (occurrence.written()) {
             final Object json = SchemaJsonValues.toJson(occurrence.renderedValue());
             if (json != SchemaJsonValues.NO_VALUE) shape.defaultValue(json);
         }
         return shape;
+    }
+
+    /**
+     * The shape of a declared type: an adapter wins (research R10), then the scalar rows with the bounds of
+     * the field contributors, written once (R7); {@code any()} for a type no row maps.
+     */
+    private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Field field, @NotNull Type type) {
+        if (isAdapted(type)) return Schemas.any();
+        if (!(type instanceof Class<?> raw)) return Schemas.any();
+        final SchemaTypeShapes.Leaf leaf = SchemaTypeShapes.leafOf(raw);
+        if (leaf == null) return Schemas.any();
+        if (leaf.integer() != null || leaf.number() != null) {
+            final NumericBounds bounds = SchemaFieldContributors.bounds(field, raw);
+            final String owner = SchemaFieldContributors.describe(field);
+            if (leaf.integer() != null) bounds.applyTo(leaf.integer(), owner);
+            if (leaf.number() != null) bounds.applyTo(leaf.number());
+        }
+        return leaf.builder();
+    }
+
+    private boolean isAdapted(@NotNull Type type) {
+        try {
+            return adapted.test(type);
+        } catch (RuntimeException e) {
+            // An adapter that cannot answer is taken as handling the type, as the unknown-key detection does.
+            return true;
+        }
     }
 
     /**

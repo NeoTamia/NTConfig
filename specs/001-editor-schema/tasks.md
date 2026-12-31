@@ -268,12 +268,12 @@ the key-superset test passes for every test model.
   java-api). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationSkeletonTest'` and the
   whole `:modules:core:test` suite. **Commit (T024, T025)**: `feat(core): generate the skeleton of the schema of a model`.
-- [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationScalarsTest.kt`
+- [x] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationScalarsTest.kt`
   (FR-002, FR-005, FR-011; type mapping rows `boolean` to enum): each scalar gets its shape and the bounds
   of its type (through the contributors of T015); a `char` is a one-character text (`string().minLength(1).maxLength(1)`); an enumeration lists
   its constant names; the version field has its type and no `const` nor `enum`. **Expected red**: every
   scalar is `any()` (the fallback of T025).
-- [ ] T027 [US1] Add the scalar rows to `SchemaTypeShapes.java`, and apply the final `NumericBounds` of the
+- [x] T027 [US1] Add the scalar rows to `SchemaTypeShapes.java`, and apply the final `NumericBounds` of the
   contributors once per numeric key in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationScalarsTest'`.
   **Commit (T026, T027)**: `feat(core): describe the scalar keys with the bounds of their type`.
