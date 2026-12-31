@@ -1,3 +1,5 @@
+import org.gradle.api.publish.maven.tasks.AbstractPublishToMaven
+
 plugins {
     id("ntconfig-kotlin-provided")
 }
@@ -58,6 +60,20 @@ gradle.projectsEvaluated {
     // "task not found": report the real cause while the modules are still known.
     val requested = startParameter.taskNames.filter { isPublishRequest(it.substringAfterLast(':')) }
     if (requested.isNotEmpty()) throw GradleException(nothingPublishedMessage(requested.joinToString(", ")))
+}
+
+// `-Pntschema.local` (see `settings.gradle.kts`) compiles against a local NTSchema checkout, while the
+// POM still names the pinned release: nothing built that way may be published.
+gradle.taskGraph.whenReady {
+    val ntschemaLocal = providers.gradleProperty("ntschema.local").orNull ?: return@whenReady
+    val publishing = allTasks.filterIsInstance<AbstractPublishToMaven>()
+    if (publishing.isNotEmpty()) {
+        throw GradleException(
+            "Publishing is refused while `ntschema.local` is set ($ntschemaLocal): the classes are " +
+                "compiled against a local NTSchema checkout, but the POM names the pinned release. " +
+                "Run without `-Pntschema.local` to publish (${publishing.joinToString(", ") { it.path }})."
+        )
+    }
 }
 
 // `buildSrc` is a build of its own: it is compiled before this build is configured, so nothing here
