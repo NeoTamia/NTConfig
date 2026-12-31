@@ -11,7 +11,8 @@ nothing of them is redefined. Decisions: [research.md](../research.md).
 ## Types
 
 The signatures use simple names. `NTConfig` is the class of the package `re.neotamia.config`; the new
-public types live in the package `re.neotamia.config.schema`; `SchemaDocument`, `Dialect` and the shapes
+public types live in the package `re.neotamia.config.schema`, and the new annotation in
+`re.neotamia.config.annotation`, beside `@ConfigHeader` and `@ConfigVersion`; `SchemaDocument`, `Dialect` and the shapes
 come from NTSchema; `ConfigFormat` comes from night-config; `MigrationVersion` and `NTConfigException`
 are NTConfig's own.
 
@@ -48,6 +49,19 @@ public class NTConfig {
     public <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference);
 
     public @NotNull Optional<SchemaReference> getSchemaReference(@NotNull Class<?> type);
+
+    // Address formats (FR-012, research R25)
+
+    /**
+     * Sets how the address types are described by the schemas this instance generates: {@code STRICT}
+     * (the default) gives a {@code URL} the {@code uri} format, {@code LENIENT} a plain text. A field
+     * annotated with {@code @ConfigAddressFormat} keeps its own choice. Read when a schema is generated:
+     * set it before {@code generateSchema}, and before the loads spec C validates.
+     */
+    public void setAddressFormat(@NotNull AddressFormat format);
+
+    /** The address format of this instance; {@code AddressFormat.STRICT} unless set. */
+    public @NotNull AddressFormat getAddressFormat();
 
     // Format registration (R14)
 
@@ -165,8 +179,40 @@ public sealed interface SchemaReferenceStyle {
 public record SchemaWarning(@NotNull JsonPath path, @NotNull String javaType, @NotNull Reason reason,
                             @NotNull String message) {
     public enum Reason {
-        UNRESOLVED_TYPE, ABSTRACT_TYPE, NON_TEXT_MAP_KEY, ADAPTER_FORM_UNKNOWN, INFERRED_FROM_SAVEABLE
+        UNRESOLVED_TYPE, ABSTRACT_TYPE, NON_TEXT_MAP_KEY, ADAPTER_FORM_UNKNOWN, INFERRED_FROM_SAVEABLE,
+        /** {@code @ConfigAddressFormat} on a field that holds no address, or on an adapted field: no effect. */
+        ADDRESS_FORMAT_NOT_APPLICABLE,
+        /** The strict format refuses the default of the field, which is described leniently instead. */
+        ADDRESS_DEFAULT_REFUSED
     }
+}
+
+/** How the address types are described (research R25). */
+public enum AddressFormat {
+    /** A {@code URL} is {@code string().format(URI)}; the default of an {@code NTConfig} instance. */
+    STRICT,
+    /** Every address type is a plain {@code string()}. */
+    LENIENT
+}
+```
+
+## Package `re.neotamia.config.annotation` (addition)
+
+```java
+/**
+ * Chooses, for one field, how its addresses are described by the generated schema, whatever the address
+ * format of the {@code NTConfig} instance (the annotation wins, in both directions). It reaches every
+ * address of the declared type of the field: the items of a list, a set, an iterable or an array, the
+ * values of a map, nested containers included, but not the fields of a model class. On a field that holds
+ * no address, or on a field converted by a type adapter, it has no effect and the generation gives an
+ * {@code ADDRESS_FORMAT_NOT_APPLICABLE} warning. On a {@code URI} field it is accepted and has no effect
+ * yet: a {@code URI} has no address format until NTSchema offers {@code uri-reference}.
+ */
+@Documented
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.FIELD)
+public @interface ConfigAddressFormat {
+    AddressFormat value();
 }
 ```
 
@@ -194,7 +240,10 @@ makes an exhaustive `switch` expression over the three existing kinds stop compi
 T063 is `feat(core)!:` with a `BREAKING CHANGE:` footer naming the new kind and the migration (add a
 `case SCHEMA_REFERENCE_NOT_WRITTEN` or a `default`), and the Javadoc of `Kind` asks for a `default` branch
 from then on. A new value of `SchemaWarning.Reason` is a new enum too: its Javadoc asks for a `default`
-branch from the start, since the enum is new in this spec.
+branch from the start, since the enum is new in this spec. The address-format option
+(`setAddressFormat`, `getAddressFormat`), the enum `AddressFormat` and the annotation `@ConfigAddressFormat`
+are additions, not a break: no existing signature changes, and a caller that never uses them gets the
+default (`STRICT`).
 
 ## Usage (non-normative)
 

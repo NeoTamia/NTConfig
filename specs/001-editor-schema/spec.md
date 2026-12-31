@@ -39,6 +39,8 @@ A developer gets, from their configuration model, a schema describing every key,
 6. **Given** a multi-line comment, **When** the administrator hovers over the key, **Then** the text is displayed with its line breaks.
 7. **Given** a key absent from the file, **When** the administrator opens the file, **Then** the editor does not report it as missing (it will be filled with the default value on load).
 8. **Given** a field converted by a type adapter (e.g. an identifier written as text), **When** the schema is generated, **Then** the field is described in the form written in the file, or permissively if that form cannot be determined, never in its Java form.
+10. **Given** a web address field with the default (strict) setting, **When** the administrator enters `https://example.com/a b`, **Then** the editor underlines the value as an invalid address.
+11. **Given** the address formats made lenient for the instance, or for that field only, **When** the administrator enters the same value, **Then** the editor accepts it; **Given** the instance lenient but that field made strict, **Then** the editor underlines it.
 
 ---
 
@@ -87,6 +89,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **Schema reference already present** (old version, edited by hand): replaced, never duplicated; the declared header is not altered.
 - **Version field absent from the file** while the model declares one: handled as the default version, as today; the reference names the current version of the model, whatever the file holds.
 - **Fields skipped at serialization**: a field serde ignores both ways (`transient`, `@SerdeSkip` with the `ALWAYS` condition) is absent from the schema; a field skipped on a condition (`@SerdeSkip` with `IS_NULL`, `IS_EMPTY` or `CUSTOM`, `@SerdeSkipSerializingIf`) can be written by another instance and is read on load, so it stays described, with the default the default instance writes, or none when that instance skips it.
+- **Default address refused by the strict format** (a default web address holding a space): the field is described leniently and the developer is warned at generation time, with the path; the generated schema never refuses the model's own defaults.
 - **The schema of an earlier version has not been published**: the reference is written anyway; the editor reports a schema not found, with no impact on the runtime.
 
 ## Requirements *(mandatory)*
@@ -96,7 +99,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 **Generation**
 
 - **FR-001**: NTConfig MUST produce, from a configuration model and its default instance, an NTSchema schema model describing each key with its name as written in the file, its type, its default value and its description taken from the comments.
-- **FR-002**: Generation MUST cover: texts, integers, decimals, arbitrary-precision numbers, booleans, enumerations, dates and instants (NTSchema standard formats), date-times and times without a time-zone offset (NTSchema "local date-time" and "local time" formats), paths and addresses (described as texts; a format is added only when every value the runtime accepts and writes conforms to it, which is not the case for addresses, that may be relative or hold characters a URI format refuses), nested sections (classes and records), lists, sets, arrays, dictionaries with textual keys, and types converted by an adapter.
+- **FR-002**: Generation MUST cover: texts, integers, decimals, arbitrary-precision numbers, booleans, enumerations, dates and instants (NTSchema standard formats), date-times and times without a time-zone offset (NTSchema "local date-time" and "local time" formats), paths (described as texts, with no format) and addresses (web addresses described as absolute URIs by default, see FR-012; generic URIs, which may be relative, described as texts until NTSchema offers a URI-reference format), nested sections (classes and records), lists, sets, arrays, dictionaries with textual keys, and types converted by an adapter.
 - **FR-003**: Sections matching model objects MUST be closed (unknown keys reported by the editor).
 - **FR-004**: The absence of a value MUST be accepted only for the fields that accept it; a field MUST NOT be marked required.
 - **FR-005**: The version field MUST NOT be constrained to a fixed value.
@@ -106,6 +109,7 @@ The same benefits are available, as far as possible, for JSON and TOML configura
 - **FR-009**: Generation MUST terminate on recursive types and warn the developer, with the path, about each field described permissively.
 - **FR-010**: The developer MUST be able to choose the dialect (draft-07 by default, 2020-12) among those of NTSchema.
 - **FR-011**: Each numeric field MUST be bounded by the capacity of its Java type (8, 16, 32 or 64-bit integer; single-precision decimal), intersected with the declared bounds (spec `002-config-validation`).
+- **FR-012**: A web address field MUST be described strictly by default (an absolute URI, so a malformed address such as one holding an unencoded space is underlined by the editor and refused at load by spec `002-config-validation`). The developer MUST be able to make the address formats lenient (described as plain texts) for the whole NTConfig instance, and to override that choice on a single field in both directions, the field's choice winning; the field's choice also covers the addresses held by a list, a set, an array or the values of a dictionary of that field. A default value that the strict format would refuse MUST NOT make the schema refuse the model's own default: the field is then described leniently and the developer is warned, with the path.
 
 **Schema reference and versions**
 

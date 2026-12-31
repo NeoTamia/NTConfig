@@ -1,7 +1,7 @@
 # Research: Configuration schema for the editor, per version
 
 Decisions taken while planning [spec.md](spec.md). Each entry gives the decision, why, and the
-alternatives rejected. R1, R17 and R19 are decisions of the user; the others are settled here.
+alternatives rejected. R1, R17, R19 and R25 are decisions of the user; the others are settled here.
 
 Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-editor-schema` and
 `002-config-validation`, NTSchema (`specs/001-schema-model-validation`,
@@ -156,12 +156,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   (NTSchema 001-R7). `OffsetDateTime`, `OffsetTime`, `ZonedDateTime` and the other temporals are plain
   texts with no format: their `toString()` omits zero seconds (refused by RFC 3339) or adds a zone id.
 - **Paths and addresses**: `Path` and `File` are texts with no format (no JSON Schema format matches a
-  file path); `URI` and `URL` are plain texts too: a `java.net.URI` may be relative, a `java.net.URL` accepts
-  characters RFC 3986 refuses (`new URL("https://example.com/a b")` keeps the space), and the fork writes
-  both with `toString()`, while NTSchema's `URI` format requires an absolute RFC 3986 URI and 0.1.0 has no
-  `uri-reference` format. A format would refuse values the runtime loads (spec C validates every load
-  against this schema). This replaces the earlier choice of `format: uri` for `URL`, which assumed a
-  `URL` is always a valid absolute URI; `UUID` uses the `UUID` format.
+  file path). `URL` is `string().format(URI)` by default, and a plain text when the address formats are
+  lenient (R25, decision of the user). `URI` is a plain text in this release: a `java.net.URI` may be
+  relative, NTSchema's `URI` format requires an absolute RFC 3986 URI, and NTSchema 0.1.0 has no
+  `uri-reference` format (deferred, R25). `UUID` uses the `UUID` format.
 - **`char`**: a one-character text. The fork turns a `char` into an integer only when the format of the
   destination does not support it (`ObjectSerializerBuilder`), and NTConfig always renders into
   `CommentedConfig.inMemory()`, whose format supports `Character`: the rendered value stays a
@@ -238,6 +236,9 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   a file (`file` is mandatory). A test can assert that `warnings()` is empty.
 - **Alternatives considered**: a new `NTConfigWarning.Kind` (no file to give); throwing (a permissive
   field is legitimate, the spec asks for a warning).
+- **Address formats** (R25) add two reasons: `ADDRESS_FORMAT_NOT_APPLICABLE` (the field annotation is on a
+  field that holds no address) and `ADDRESS_DEFAULT_REFUSED` (a default the strict format refuses, so the
+  field is described leniently).
 
 ## R12. The sealed `Schema` hierarchy: a contained change
 
@@ -485,9 +486,68 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   type capacity, nullability rule R8, root `$schema` allowed in JSON and TOML); the contributor seam (R7)
   for the declared constraints; the walker (R12). The generation is deterministic, but it is not a function
   of (model, defaults, format) alone: it also reads the state of the `NTConfig` instance (the naming
-  strategy of the format, the registered type adapters, the reference style of the format). A cache of C
+  strategy of the format, the registered type adapters, the reference style of the format, the address
+  format of the instance, R25). A cache of C
   for its 50 ms budget (C SC-005) must key on that state too, or be dropped when it changes.
 - **Contradiction**: C FR-013 reports "number expected, text found" (`ntconfig:text-as-number`) for a text
   converted to an arbitrary-precision number, but NTConfig itself writes `BigInteger` and `BigDecimal` as
   text (R6), so every saved file would warn. C must settle it (accept the written form, or change what is
   written); B accepts both forms. Recorded as an open point of [plan.md](plan.md).
+
+## R25. Address formats: strict by default, an instance option and a field annotation (decision of the user)
+
+- **Decision** (user, 2027-01-01): a `URL` is described strictly by default, `string().format(URI)`: an
+  invalid address (an unencoded space, `https://example.com/a b`, which `java.net.URL` accepts and writes
+  as is) is underlined by the editor and refused at load by spec C, which validates loads against this
+  schema. The developer chooses leniency at two levels:
+  - **Instance**: `NTConfig.setAddressFormat(AddressFormat)` and `getAddressFormat()`, with the enum
+    `AddressFormat { STRICT, LENIENT }` in `re.neotamia.config.schema`; `STRICT` by default. `LENIENT`
+    turns the address formats off: plain `string()`.
+  - **Field**: `@ConfigAddressFormat(AddressFormat)` in `re.neotamia.config.annotation`, beside
+    `@ConfigHeader` and `@ConfigVersion`; `@Retention(RUNTIME)`, `@Target(FIELD)` (a Kotlin property and
+    a record component carry it to their field), `@Documented`. It overrides the instance option in both
+    directions (`STRICT` on one field of a lenient instance, `LENIENT` on one field of a strict instance):
+    the annotation wins.
+- **Rules**:
+  - **Address types**: `URL` (format `uri`), and `URI`, which has no address format in this release. An
+    annotation on a `URI` field is accepted without a warning and has no effect until the deferred item
+    below; its Javadoc says so.
+  - **Elements**: the annotation of a field reaches every address position of its declared type: the
+    items of a list, a set, an iterable or an array, the values of a map, and nested containers
+    (`List<List<URL>>`, `Map<String, List<URL>>`). It does not reach into a model class: a field of a nested
+    section follows its own annotation, else the instance option.
+  - **Not applicable**: an annotation on a field whose declared type holds no address at any position (a
+    `String`, a number, a model class), or on a field converted by a type adapter (the adapter decides
+    the written form, R10), has no effect and produces a `SchemaWarning` with the new reason
+    `ADDRESS_FORMAT_NOT_APPLICABLE`, at the path of the field. A warning and not an error: the misplaced
+    annotation changes nothing in the schema, so failing the generation would be out of proportion; the
+    warning still says so (constitution II), and a test can assert there is none (R11).
+  - **Refused default**: for a field described strictly, the generator checks the address its default
+    instance writes (each element for a collection) against the strict shape with NTSchema's `Validator`
+    (the validate API, not an inspection of the shape, R12). If one is refused, the field is described
+    leniently (plain `string()` for that field and all its elements) and a `SchemaWarning` with the new
+    reason `ADDRESS_DEFAULT_REFUSED` names the path and the value. This holds for an explicit `STRICT`
+    annotation too. So the generated schema never refuses the model's own defaults, and says when it had
+    to relax one; otherwise an NTConfig file saved from the defaults would be underlined by the editor
+    and refused at load by spec C.
+  - **State**: the instance option is part of the state the generation reads (R24); it is read when the
+    schema is generated, so it is set before `generateSchema` and before the first load that spec C
+    validates.
+- **Rationale**: a strict default catches typos the runtime would otherwise keep (an address the plugin
+  later fails to open), which is what the editor schema is for; plugins that store addresses Java accepts
+  but RFC 3986 refuses keep a way out, globally or per field, without losing the rest of the schema.
+- **Alternatives considered**: lenient by default (the previous choice of this research: hides malformed
+  addresses, rejected by the user); a `boolean` setter `setStrictAddressFormats(boolean)` (the enum reads
+  better in the annotation, `@ConfigAddressFormat(LENIENT)`, and the two levels share one type); a marker
+  annotation `@LenientAddress` (cannot make one field strict on a lenient instance); reusing `Strictness`
+  (that enum is the strict mode of a load, spec C, a different concern); a `TYPE_USE` annotation on the
+  element (`List<@ConfigAddressFormat(LENIENT) URL>`: finer, but harder to read and to find by reflection,
+  and the field-level rule covers the need); failing the generation on a refused default (would make a
+  model unusable for a default its developer may want); keeping the strict format with a warning on a
+  refused default (the default file would then fail its own load in spec C).
+- **Deferred, not a task of this release**: a `URI` field becomes `string().format(URI_REFERENCE)`
+  (`uri-reference`, which accepts relative references) once NTSchema ships that format (NTSchema spec 002,
+  phase 3b, `StringFormat.URI_REFERENCE`, not released yet), and from then on follows the same option and
+  annotation and the refused-default rule. That change is a bump of NTSchema plus one row of the type
+  mapping and its tests.
+

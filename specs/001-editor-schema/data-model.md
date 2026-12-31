@@ -28,6 +28,7 @@ One per key the generation describes, built during the descent.
 | comment | the rendered comment, else `@SerdeComment` / `@SerdeConfig(comments)` |
 | nullable | rule R8 |
 | adapter | `NTConfig.hasTypeAdapter(declared type)` |
+| address format | `@ConfigAddressFormat` of the field when present, else `NTConfig.getAddressFormat()` (R25); applies to every address position of the declared type, elements of collections and map values included, never inside a model class |
 
 ### GeneratedSchema (public)
 
@@ -56,8 +57,20 @@ maximum) is an error naming the field. Applied to `IntegerSchema.Builder` (value
 |---|---|---|
 | path | NTSchema `Path` | JSONPath of the key described permissively (`$.resource`, `$.servers` for a list) |
 | javaType | `String` | the declared type as `Type.getTypeName()` |
-| reason | `SchemaWarning.Reason` | `UNRESOLVED_TYPE`, `ABSTRACT_TYPE`, `NON_TEXT_MAP_KEY`, `ADAPTER_FORM_UNKNOWN`, `INFERRED_FROM_SAVEABLE` |
+| reason | `SchemaWarning.Reason` | `UNRESOLVED_TYPE`, `ABSTRACT_TYPE`, `NON_TEXT_MAP_KEY`, `ADAPTER_FORM_UNKNOWN`, `INFERRED_FROM_SAVEABLE`, `ADDRESS_FORMAT_NOT_APPLICABLE`, `ADDRESS_DEFAULT_REFUSED` (R25) |
 | message | `String` | one English sentence with the path and the type; not contractual |
+
+### AddressFormat (public)
+
+| Value | Meaning |
+|---|---|
+| `STRICT` | an address type gets its format (`URL`: `uri`); the default of `NTConfig.getAddressFormat()` |
+| `LENIENT` | an address type is a plain `string()` |
+
+Set on the instance (`NTConfig.setAddressFormat`), overridden per field by `@ConfigAddressFormat`, which
+wins (R25). A field described strictly whose default the format refuses is described leniently, with an
+`ADDRESS_DEFAULT_REFUSED` warning; the annotation on a field without an address position, or on an adapted
+field, has no effect and gives an `ADDRESS_FORMAT_NOT_APPLICABLE` warning.
 
 ### SchemaReference (public)
 
@@ -104,8 +117,8 @@ section).
 | `Instant` | `string().format(DATE_TIME)` | |
 | other `Temporal` | `string()` | R6 |
 | `UUID` | `string().format(UUID)` | |
-| `URL` | `string()` | `java.net.URL` accepts and writes characters RFC 3986 refuses (an unencoded space: `https://example.com/a b`), which `format: uri` would underline |
-| `URI` | `string()` | may be relative (`relative/path`), which `format: uri` (absolute, scheme mandatory) refuses; NTSchema 0.1.0 has no `uri-reference` |
+| `URL` | `STRICT` (default): `string().format(URI)`; `LENIENT`: `string()` | the address format of the occurrence (R25); a default the strict format refuses (`https://example.com/a b`, which `java.net.URL` accepts) makes the field lenient, with an `ADDRESS_DEFAULT_REFUSED` warning |
+| `URI` | `string()`, whatever the address format | may be relative (`relative/path`), which `format: uri` (absolute, scheme mandatory) refuses; NTSchema 0.1.0 has no `uri-reference`. Deferred (R25): `string().format(URI_REFERENCE)` under `STRICT` once NTSchema ships it |
 | `Path`, `File` | `string()` | |
 | `Set<E>` | `set(<E>)` | |
 | `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |

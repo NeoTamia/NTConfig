@@ -114,7 +114,9 @@ modules/core/src/main/java/re/neotamia/config/
     ├── SchemaReference.java
     ├── SchemaReferenceStyle.java
     ├── SchemaWarning.java
+    ├── AddressFormat.java                    # STRICT (default) or LENIENT (R25)
     └── package-info.java
+modules/core/src/main/java/re/neotamia/config/annotation/ConfigAddressFormat.java   # field override (R25)
 modules/core/src/test/kotlin/re/neotamia/config/          # unit tests of the package-private classes
 modules/core/src/test/kotlin/re/neotamia/config/schema/   # generation, reference, editor-proxy, golden tests
 modules/core/src/test/resources/schema/                   # golden files
@@ -193,6 +195,10 @@ NTSchema model and writer without redefining them.
 8. **Defaults of recursive sections** (R5): resolved. Every section the default instance writes is
    inlined with its per-key defaults; definitions only describe the levels it does not write, so FR-007
    holds without a limitation.
+9. **`uri-reference` for `URI`, deferred** (R25): a `URI` field stays a plain text in this release; it
+   becomes `string().format(URI_REFERENCE)` under the strict address format once NTSchema ships that format
+   (NTSchema spec 002, phase 3b), with an NTSchema bump, one row of the type mapping and its tests. Not a
+   task of this plan.
 
 ## Complexity Tracking
 
