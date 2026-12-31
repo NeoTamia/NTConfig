@@ -277,7 +277,7 @@ the key-superset test passes for every test model.
   contributors once per numeric key in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationScalarsTest'`.
   **Commit (T026, T027)**: `feat(core): describe the scalar keys with the bounds of their type`.
-- [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationMetadataTest.kt`
+- [x] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationMetadataTest.kt`
   (FR-004, FR-006, FR-007; data-model.md `Field occurrence.comment`, `Field occurrence.nullable`, rule 3):
   the comments of `@SerdeComment` and `@SerdeConfig(comments)` give both descriptions, line breaks kept; a
   field with a null default or a runtime `@Nullable` is nullable, a primitive never; the `transient` and
@@ -287,7 +287,7 @@ the key-superset test passes for every test model.
   whose default is `Double.NaN` (and one whose default is a section holding `Double.POSITIVE_INFINITY`) has
   no `default` keyword, not `"default": null` (data-model "Metadata of an occurrence", `default`).
   **Expected red**: no description, nothing nullable, the conditionally skipped fields absent.
-- [ ] T029 [US1] Apply comments (T011), nullability (T013), the skip rules (rule 3) and the omission of a
+- [x] T029 [US1] Apply comments (T011), nullability (T013), the skip rules (rule 3) and the omission of a
   default for which `SchemaJsonValues.toJson` returns `NO_VALUE` in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationMetadataTest'`.
   **Commit (T028, T029)**: `feat(core): describe comments, missing values and skipped keys`.

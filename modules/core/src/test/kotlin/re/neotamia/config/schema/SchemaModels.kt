@@ -455,6 +455,9 @@ class SkipModel {
     @SerdeSkipSerializingIf(SkipSerIf.IS_EMPTY)
     var writtenTags: List<String> = listOf("t")
 
+    @SerdeSkipSerializingIf(SkipSerIf.IS_EMPTY)
+    var emptyText: String = ""
+
     @SerdeSkip(SerdeSkip.SkipIf.IS_NULL)
     var nickname: String? = null
 }
