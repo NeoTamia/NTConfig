@@ -83,6 +83,7 @@ the public report types, the warning change, the messages, the cache of the vali
   passes): `Server(host: String = "localhost", port: Int = 25565)`, `Root(servers: List<Server>,
   difficulty: Difficulty enum EASY/NORMAL/HARD, port: Int, ratio: Int,
   big: BigInteger, precise: Double, small: Float, day: LocalDate, path: Path, uri: URI,
+  url: URL = URL("https://example.com"),
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
@@ -300,7 +301,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `no-alternative-matches`; `day: "2026-13-01"` gives `invalid-format`; `path: "a\u0000b"`
   (a NUL the platform refuses, `InvalidPathException` from `Paths.get`) gives `invalid-format` expected
   `Path text`, never a bare exception; a `URI` field holding `"a b"` gives `invalid-format` expected
-  `URI text` (B writes `URI` as a plain string); `precise: .nan` and `.inf` (YAML) load with no anomaly,
+  `URI text` (B writes `URI` as a plain string); `url: "https://example.com/a b"` gives `invalid-format` from
+  the type schema (B's `uri` format) and no probe anomaly; `url: "foo:bar"` (an absolute URI with a
+  protocol `java.net.URL` does not know) gives `invalid-format` expected `URL text` from the probe; `precise: .nan` and `.inf` (YAML) load with no anomaly,
   while `.nan` for `port` (an `int`) is `wrong-type`; for `TemporalModel` (`moment: OffsetDateTime`, defined in this test,
   not in `Root`), a YAML text `moment: "2026-12-30T10:00:00Z"` gives one `ntconfig:deserialization` naming
   the missing type adapter (the fork reads no `OffsetDateTime` from a text, R8), and a TOML native

@@ -35,7 +35,7 @@ research R8b and R19), before its final review: small adjustments remain possibl
 - **Constraints declared by night-config.** The constraints (numeric bounds, text pattern, text length,
   collection size) are declared with new declarative annotations of the serde layer of night-config (spec
   004 of the night-config repository), checked by night-config itself, and readable by another library.
-  NTConfig declares no annotation of its own: it reads those declarations, exports them into the schema of
+  NTConfig declares no constraint annotation of its own: it reads those declarations, exports them into the schema of
   spec B through its contributor seam (B R7), and reports their violations in the complete report.
 - **Validate before deserializing** (the "double check"): see R4.
 - **Arbitrary-precision numbers**: a numeric text is a normal form of `BigInteger` and `BigDecimal` (the fork
@@ -319,9 +319,12 @@ whole value validates alone").
   - a `float`/`Float` field: the fork refuses a lossy conversion (`RiskyNumberDeserializer`, "the
     conversion would be lossy"); reported as `ntconfig:precision-loss` with severity ERROR in every mode,
     since the load cannot proceed;
-  - a type the fork reads from text that the schema of B does not decide (`Path`, `File`, `URI` and `URL`,
-    which B writes as plain `string()`s since its review: a `URL` keeps unencoded spaces, so `format: uri`
-    did not fit it; the other text deserializers of
+  - a type the fork reads from text that the schema of B does not decide (`Path`, `File` and `URI`, which
+    B writes as plain `string()`s, and `URL`: B describes it with the `uri` format, which matches the read
+    of the fork, `new URI(value).toURL()`, so a malformed address such as an unencoded space is an
+    `invalid-format` of the type schema and the probe does not run on it (a conversion error, above); the
+    probe still catches an absolute URI that `java.net.URL` refuses, such as an unknown protocol
+    `foo:bar`; the other text deserializers of
     `ObjectDeserializerBuilder` are the four temporals with a format, `UUID`, `BigInteger` and
     `BigDecimal`, which the schema decides): `invalid-format`, expected `<simple type name> text` (FR-014);
   - a **text for a declared type the fork cannot read from text** (no text deserializer and no type
@@ -613,7 +616,8 @@ whole value validates alone").
   declaration, and a default value **that NTConfig builds itself** which violates a night-config
   constraint (004 is new, so no model with such a constraint loaded before, and no file can make such a
   default valid). Everything else about a default value (a failed `@SerdeAssert`, which exists today; a
-  shape the strict schema refuses, such as a `null` list item; any value of an instance the caller passes)
+  shape the strict schema refuses, such as a `null` list item or a default `URL` B's `uri` format refuses,
+  which B reports with an `ADDRESS_DEFAULT_REFUSED` warning; any value of an instance the caller passes)
   **never refuses the model**: a load whose file gives every key never uses the default, and it loads
   today (SC-004). Such a value is checked only where a load uses it, together with the file (R27).
 - **Decision**: filling the cache entry of a model runs, before any file is read, in this order (B's

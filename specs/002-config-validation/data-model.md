@@ -45,7 +45,7 @@ Only present values are visited.
 |---|---|---|
 | `ADAPTER` | `NTConfig.hasTypeAdapter(type)` | `ntconfig:adapter`, ERROR |
 | `FLOAT` | `float`, `Float` | `ntconfig:precision-loss`, ERROR in every mode |
-| `TEXT_TYPE` | `Path`, `File`, `URI`, `URL` (plain `string()`s in B's schema) | `invalid-format`, ERROR |
+| `TEXT_TYPE` | `Path`, `File`, `URI`, `URL` (plain `string()`s in B's schema, except `URL`, which B describes with the `uri` format: the type schema decides the malformed ones and the probe still catches an absolute URI `java.net.URL` refuses, such as an unknown protocol) | `invalid-format`, ERROR |
 | `UNREADABLE_TEXT` | a text for a type the fork cannot read from text and with no adapter (`OffsetDateTime`, `ZonedDateTime`, another `Temporal`, a type of the developer) | `ntconfig:deserialization`, ERROR: a model error, the message tells to register a type adapter (R8) |
 
 A probe converts the value alone through `SerdeContext.deserialize(Object, Type)` of the format, catches

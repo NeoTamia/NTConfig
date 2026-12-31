@@ -56,3 +56,8 @@
   first one in the same run), so "Success criteria are technology-agnostic" holds; FR-005 keeps the
   exceptions of FR-031; edge cases for a model night-config cannot build, a typo of a key and a refused
   filled value. All items pass.
+- Iteration 8 (2027-01-01, spec 001 makes `URL` strict, B R25): a malformed `URL` at load is an
+  `invalid-format` of the type schema (B's `uri` format, which matches the read of the fork,
+  `new URI(value).toURL()`), the `TEXT_TYPE` probe keeps the absolute URIs `java.net.URL` refuses (an
+  unknown protocol); a default `URL` B's format refuses never refuses the model (R15), B warns with
+  `ADDRESS_DEFAULT_REFUSED`, so B's reasons are six. All items pass.

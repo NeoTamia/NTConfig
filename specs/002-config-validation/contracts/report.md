@@ -17,6 +17,7 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | value outside the enumeration (US1-4) | `not-in-enum` | ERROR | ERROR | `one of: "EASY", "NORMAL", "HARD"` | `"easy"` |
 | malformed date, time, instant, UUID (FR-014) | `invalid-format` | ERROR | ERROR | `date (RFC 3339 full-date)` | `"2026-13-01"` |
 | malformed text for `Path`, `File`, `URI`, `URL` (FR-014, probe) | `invalid-format` | ERROR | ERROR | `Path text` | `"a\u0000b"` (a NUL the platform refuses) |
+| malformed address at a `URL` field (FR-014, B's `uri` format in the type schema) | `invalid-format` | ERROR | ERROR | `uri` (the NTSchema format) | `"https://example.com/a b"` |
 | text for a declared type the fork cannot read from text, with no adapter (`OffsetDateTime`): a model error (R8) | `ntconfig:deserialization` | ERROR | ERROR | `a value night-config can read as OffsetDateTime` | `"2026-12-30T10:00:00Z"` |
 | `NaN` or infinity at a `double`/`Double`, infinity at a `float`/`Float` (R5) | none: loads as today | | | | |
 | `NaN` at a `float`/`Float`, a non-finite number at any other field (R5) | `wrong-type` | ERROR | ERROR | `number` | `NaN` |

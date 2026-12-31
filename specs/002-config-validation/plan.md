@@ -198,7 +198,7 @@ says something else than B:
    accepts an explicit null there (only those: an `IS_EMPTY` default or skip does not touch a null, R28);
    when both apply, nullable wins.
 4. **`NOT_EMPTY` exported** (R25): a minimum length, item count or entry count of 1, which B never writes.
-5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26, R28): a new reason beside B's five, for adapted
+5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26, R28): a new reason beside B's six, for adapted
    fields, the text form of `BigInteger`/`BigDecimal`, read-phase defaults and conditional read skips, and
    `NOT_EMPTY` on a model section.
 6. **Adapted fields** (R26): B R10 describes them by their written form with no bound; C keeps that and
