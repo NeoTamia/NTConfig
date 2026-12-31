@@ -336,8 +336,8 @@ whole value validates alone").
   on night-config, once the owner decides; plan open point 6, no task in C). No parser of the three
   formats produces a `BigDecimal` (a long YAML decimal is a `Double`): a `BigDecimal` at a floating field
   arises only from a tree changed in memory (a migration step), and is reported the same way. C reports it
-  with the
-  probe of the floating fields (the `FLOATING` probe of the data model: `float` and `double` fields), as `ntconfig:precision-loss`, ERROR in every mode, the category the `float` row already uses
+  with the probe of the floating fields (the `FLOATING` probe of the data model: `float` and `double`
+  fields), as `ntconfig:precision-loss`, ERROR in every mode, the category the `float` row already uses
   for a number the fork refuses (expected `number a double can read (a signed 64-bit integer or a
   decimal)`, found the value rendered as NTSchema does). No `BigDecimal` of an infinity is ever built (the
   conversion is not attempted), so the non-finite-before-`BigDecimal` order is not needed there; it stays
@@ -485,9 +485,12 @@ whole value validates alone").
     called, while a load runs `deserializeFields` and never calls it (a throwing one would fail a load that
     works today). When the root model type is claimed this way, the evaluation is **skipped for the root**
     (as `evaluates` false): the load and `validate` behave as for a model without evaluator (the backstop,
-    first assertion only), and the report holds one `ntconfig:assertion` **warning** at `$` naming the
-    claiming adapter and saying the assertions and constraints of the root were not evaluated. C detects
-    the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters registered on NTConfig; a
+    first assertion only), and, only when the plan holds an assertion or a constraint (as the "cannot
+    build" warning of R11), the report of the load and of `validate` holds one `ntconfig:assertion`
+    **warning** at `$` naming the claiming adapter and saying the assertions and constraints of the root
+    were not evaluated. C detects the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters
+    registered on NTConfig, and names the adapter through a package-private lookup of `NTConfig` that returns
+    the first registered adapter whose `canHandle` accepts the type (`typeAdapters` is private); a
     general provider registered directly on the deserializer builder of a custom serde context is not
     visible to NTConfig, so it is a documented limit (the developer who registers one for a model type
     keeps the evaluation off by not declaring assertions or constraints there, or registers it through
@@ -593,9 +596,12 @@ whole value validates alone").
       cannot set the final fields of a record), so `validate` reports one `ntconfig:deserialization`, ERROR,
       at `$`, "no load can fill a record root; use a class with a no-argument constructor". Its load
       already fails today, so nothing that loads today is refused (SC-004 holds); a load path for records
-      is out of scope of C. `validate(path, Rec::class.java)` throws the `NTConfigException` of R27 first
-      (its fill source needs a public no-argument constructor); only `validate(path, recordInstance)` reaches
-      this rule. A missing or unreadable file
+      is out of scope of C. The error is always added, whatever else the report holds. `validate(path,
+      Rec::class.java)` throws the `NTConfigException` of R27 first when the record has no public
+      no-argument constructor (its fill source needs one); `validate(path, recordInstance)`, or a record that
+      declares a public no-argument constructor, reaches this rule. A record whose components are all
+      skipped on read loads today as a no-op: it is not a record "with components" for this rule (no
+      component is read), so it gets no error. A missing or unreadable file
     throws `NTConfigException`.
   - `NTConfigValidationException extends NTConfigException`: `file()`, `report()`, `operation()` (`LOAD` for
     a load or `validate`, `SAVE` for a refused object, R23); its message is one header line naming the file,

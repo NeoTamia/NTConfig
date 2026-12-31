@@ -93,3 +93,9 @@
   constructor that throws or is not public gives the "conversion not checked" warning); a record root is a
   `ntconfig:deserialization` error of `validate` (no load can fill it, SC-004 holds); the `validate(Path, T)`
   Javadoc says it may create instances. All items pass.
+- Iteration 14 (2027-01-01, nits of the Fable re-check of 289fe67): the warning of a root claimed by a
+  type adapter only when the plan holds an assertion or a constraint, in a load and in `validate`, and the
+  lookup that names the adapter (R9, report.md, T049); the record-root error always added, reached also by a
+  record with a public no-argument constructor, and not raised for a record whose components are all
+  skipped on read; a record section in T048; the `validate` Javadoc mentions the skipped root evaluation;
+  the two `@throws` blocks merged. All items pass.

@@ -40,15 +40,17 @@ public class NTConfig {
      * scratch never throws: for a model that cannot get one (no no-argument constructor, a constructor
      * that is not public or that throws), a {@code ntconfig:deserialization} warning says the conversion
      * was not checked, only when the report holds no error; a record root, which no load can fill, is a
-     * {@code ntconfig:deserialization} error at {@code $} (research R11).
+     * {@code ntconfig:deserialization} error at {@code $} (research R11). When a type adapter registered
+     * on this instance claims the model type, the evaluation of night-config is skipped for the root and,
+     * if the model declares assertions or constraints, a {@code ntconfig:assertion} warning at {@code $}
+     * says so (research R9).
      * The absent keys are filled in memory from the defaults of {@code type}, as {@code load(Path, Class)}
      * fills them, and reported as {@code ntconfig:default-filled} warnings (research R27).
-     * @throws NTConfigException also when {@code type} has no public no-argument constructor and is not a
-     *                           {@code Saveable} root (use {@link #validate(Path, Object)} then)
-     *
-     * @throws NTConfigException when the file does not exist or cannot be parsed, or when the model fails
+     * @throws NTConfigException when the file does not exist or cannot be parsed, when the model fails
      *                           its first-use checks (an inconsistent constraint, a default that
-     *                           violates it)
+     *                           violates it), or when {@code type} has no public no-argument constructor
+     *                           and is not a {@code Saveable} root (use {@link #validate(Path, Object)}
+     *                           then)
      */
     public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull Class<T> type);
 

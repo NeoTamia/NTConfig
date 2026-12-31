@@ -618,7 +618,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   adapter and item 4 failing its check, gives `invalid-size` at `$.servers`, `ntconfig:adapter` at
   `$.servers[2]...` and `ntconfig:assertion` at `$.servers[4]...` in one load (R8, R9); the lazy fill
   source of phase 4: a live instance with a `@SerdeMax(10)` field at 99 loads a file that gives every key,
-  and a file without that key reports `out-of-range` at it with the hint `(from the given instance)`; a record model with an
+  and a file without that key reports `out-of-range` at it with the hint `(from the given instance)`; a record section with a
   component with an assertion reports none (004 E9); a failed assertion in a nested section that carries only
   assertions is at its real path (`$.section.field`) and comes before the failure of the field that holds the
   section (post-order on read), and the assertion failures come before the constraint violations of the
@@ -676,7 +676,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   full report holds an error; the probes of R8 in `ValueChecks.java` switch to the same test for "no
   conversion error at or above the path"), only when the model `evaluates`, with the drop rules of R9 (replaced paths,
   the same rule at the same path, a held alternative, the schema category of an exported assertion, the
-  classes under a replaced value for an empty path). **Done
+  classes under a replaced value for an empty path); when a type adapter registered on NTConfig claims the
+  root model type, skip the evaluation for the root and add the `ntconfig:assertion` warning at `$` naming the
+  adapter, only when the plan holds an assertion or a constraint (R9), through a package-private lookup of
+  `NTConfig.java` that returns the claiming adapter. **Done
   when**: `./gradlew :modules:core:test --tests 'AssertionReportTest' --tests 'AdapterAndBackstopTest'` and
   `./gradlew test`. **Commit (T048, T049)**: `feat(core): report every failed assertion and constraint of a
   read`.
