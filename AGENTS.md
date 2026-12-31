@@ -35,6 +35,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 1. A module is published only if it applies `ntconfig-publish` in its `plugins {}` block. There is no `extra["publish"]` flag anymore.
 2. If a `publish` or `publishToMavenLocal` run reaches no such module, the root guard fails the build instead of succeeding with nothing published. The guard registers no task of its own, so it never appears in `./gradlew tasks` and cannot collide with `maven-publish`. `build` never triggers it.
 3. A published module must not expose the Kotlin runtime: `checkNoKotlinRuntime` fails `check` as soon as an `org.jetbrains.kotlin` artifact is published, or a `kotlin-stdlib*` is reached transitively through a published variant. The root build script registers a `checkNoKotlinRuntime` aggregator over every module, and every `publish*` task depends on it: no module publishes while another one leaks.
+4. Nothing built against a local NTSchema checkout is published: while `-Pntschema.local` is set (non-blank), a `gradle.taskGraph.whenReady` guard of the root build script fails the build as soon as the task graph holds an `AbstractPublishToMaven` task, with a message naming the property. NTSchema (`re.neotamia.schema`) is resolved only from `neotamiaReleases` (`exclusiveContent` in `ntconfig-java`), so `mavenLocal()` never shadows the pinned release.
 
 ## Development Rules
 1. **Code Style**: 

@@ -50,9 +50,10 @@ contract goes through a modification of one of these specs.
 ### Contract changes announced to NTConfig
 
 The constitution of NTSchema allows a break of the contract in 0.x if it is marked `!` and announced
-here. None of them needs a change of NTConfig code today: NTConfig depends on NTSchema 0.1.0 since phase 1 of B (B and
-C are not implemented). B and C read the report through the structured API (`anomalies()`,
-`alternatives()`, `selection()`, `keyword()`), never the text of `format()`.
+here. None of them needs a change of NTConfig code today: NTConfig depends on NTSchema 0.1.0 since phase 1
+of B, and none of the announced changes is in that release (B and C are not implemented). B and C read the
+report through the structured API (`anomalies()`, `alternatives()`, `selection()`, `keyword()`), never the
+text of `format()`.
 
 - **G phase 1** (NTSchema #19, additive): category `missing-key` (required keys and dependencies), sizes
   of objects (`min/maxProperties`); `SchemaWriter` may throw `DialectException` (unchecked) for a construct
