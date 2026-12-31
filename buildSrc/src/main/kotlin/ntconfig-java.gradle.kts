@@ -35,9 +35,19 @@ repositories {
         name = "jitpack"
         url = uri("https://jitpack.io")
     }
-    maven {
-        name = "neotamiaReleases"
-        url = uri("https://repo.neotamia.re/releases")
+    val neotamiaReleases =
+        maven {
+            name = "neotamiaReleases"
+            url = uri("https://repo.neotamia.re/releases")
+        }
+    // NTSchema is resolved from its release repository only: `mavenLocal()` must never shadow the
+    // pinned release with a jar a local NTSchema build published under the same version. A local
+    // checkout goes through `-Pntschema.local` (see `settings.gradle.kts`), which refuses publication.
+    exclusiveContent {
+        forRepositories(neotamiaReleases)
+        filter {
+            includeGroup("re.neotamia.schema")
+        }
     }
     maven {
         name = "neotamiaSnapshots"

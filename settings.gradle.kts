@@ -31,7 +31,8 @@ file("modules").listFiles()?.forEach { file ->
 // release of the catalog. CI never sets it, and the root build script refuses every publication
 // while it is set: the POM would name the pinned release while the classes were compiled against
 // the checkout.
-providers.gradleProperty("ntschema.local").orNull?.let { ntschemaLocal ->
+// A blank value (`-Pntschema.local=`) counts as unset.
+providers.gradleProperty("ntschema.local").orNull?.takeIf { it.isNotBlank() }?.let { ntschemaLocal ->
     includeBuild(ntschemaLocal) {
         dependencySubstitution {
             substitute(module("re.neotamia.schema:ntschema-core")).using(project(":modules:core"))

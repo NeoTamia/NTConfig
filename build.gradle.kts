@@ -65,7 +65,8 @@ gradle.projectsEvaluated {
 // `-Pntschema.local` (see `settings.gradle.kts`) compiles against a local NTSchema checkout, while the
 // POM still names the pinned release: nothing built that way may be published.
 gradle.taskGraph.whenReady {
-    val ntschemaLocal = providers.gradleProperty("ntschema.local").orNull ?: return@whenReady
+    // Blank counts as unset, as in `settings.gradle.kts`.
+    val ntschemaLocal = providers.gradleProperty("ntschema.local").orNull?.takeIf { it.isNotBlank() } ?: return@whenReady
     val publishing = allTasks.filterIsInstance<AbstractPublishToMaven>()
     if (publishing.isNotEmpty()) {
         throw GradleException(
