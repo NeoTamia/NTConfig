@@ -294,9 +294,12 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 - [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
   (FR-010, FR-011, FR-014, R8, R20, data-model.md `Probe kind`, contract report rows): `ratio: 2.0` gives
   `decimal-for-integer` WARNING and loads `2`; `precise: 9007199254740993` gives
-  `ntconfig:precision-loss` WARNING and loads; `precise: 1` followed by 400 zeros (an integer beyond a
-  `double`) gives one `ntconfig:precision-loss` WARNING whose message says "converted to Infinity", never a
-  `NumberFormatException`, and loads; `small: 16777217` gives `ntconfig:precision-loss` ERROR;
+  `ntconfig:precision-loss` WARNING and loads; `precise: 18446744073709551617` and `precise: 1` followed
+  by 400 zeros (integers beyond 64 bits, read as `BigInteger`) each give one `ntconfig:precision-loss`
+  ERROR in both modes at `$.precise`, `found` the value as NTSchema renders it (`<integer of 1329 bits>`
+  for the second), never a `NumberFormatException` nor a raw exception (the fork has no conversion for
+  them, R8; the test asserts category, severity, path and `found`, not the message); `small: 16777217`
+  gives `ntconfig:precision-loss` ERROR;
   `precise: .nan`, `precise: .inf` and `small: .inf` load with no anomaly, `small: .nan` gives `wrong-type`
   (the fork refuses a `NaN` for a `float`, R5), never `ntconfig:precision-loss`;
   `big: "123456789012345678901234567890"` and `big: 12` give no anomaly; `big: "abc"` gives
@@ -313,7 +316,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `ntconfig:precision-loss` anomaly, and `path`/`small`/`moment` fail through night-config or escape as raw
   exceptions.
 - [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/ValueChecks.java` (precision loss and
-  the `FLOAT`, `TEXT_TYPE` and `UNREADABLE_TEXT` probes through `SerdeContext.deserialize(Object, Type)`,
+  the `FLOATING`, `TEXT_TYPE` and `UNREADABLE_TEXT` probes through `SerdeContext.deserialize(Object, Type)`,
   catching every exception of the conversion, only on values with no conversion error at or above their
   path, R8) and run it from `ConfigValidation`. **Done when**:
   `./gradlew :modules:core:test --tests 'ImplicitConversionTest'`. **Commit (T024, T025)**:
@@ -326,13 +329,16 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   the first field (interim state, R9; T048 changes it); a test deserializer registered for a type that
   always throws gives `ntconfig:deserialization` at the mapped key path (a model with a kebab-case
   strategy gives `$.server-list` for a failure in the field chain `serverList.port` of the second item, the
-  index lost, R4), and `$` for a chain that cannot be mapped; no test sees a bare `SerdeException` or a plain
+  index lost, R4), and `$` for a chain that cannot be mapped; a test deserializer that throws a raw
+  `IllegalStateException` (not a `SerdeException`) gives one `ntconfig:deserialization` at `$` (no field
+  chain, R4); no test sees a bare `SerdeException`, a raw runtime exception or a plain
   `NTConfigException`. **Expected red**: the adapter error is a plain `NTConfigException` of the first
   field.
 - [ ] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
   `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (the Java field chain of the
-  exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), wrapping
-  `loadFromConfig` and `loadFromMergedConfig` in the validated load paths.
+  exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), catching
+  every exception and rethrowing only a `VirtualMachineError` (R4), wrapping `loadFromConfig` and
+  `loadFromMergedConfig` in the validated load paths.
   **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T026,
   T027)**: `feat(core): report adapter errors and a refused deserialization at their path`.
 - [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
@@ -383,10 +389,12 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `validate(missing.yml, Root)` holds the three `ntconfig:default-filled` warnings of T022;
   `validate(path, NoDefaultCtorModel::class.java)` throws `NTConfigException` naming `validate(Path, T)`,
   and `validate(path, NoDefaultCtorModel(...))` validates, with one `ntconfig:deserialization` warning at
-  `$` saying its conversion is not checked; a model with a primitive `int` field under a `CUSTOM` read-skip
-  predicate that returns false for null, and a file holding `count: null`, gives no error in the schema
-  (nullable, R28) but `validate` reports the `ntconfig:deserialization` of the scratch conversion, as the
-  load does (R11). **Expected red**: does not compile (`validate` absent).
+  `$` saying its conversion is not checked; the scratch conversion of `validate` (R11) reports what only a
+  load meets: with the test deserializer of T026 that always throws, `validate` gives the same
+  `ntconfig:deserialization` as the load, and on `AssertedModel` with an empty field (phases 2 and 3,
+  before the evaluation) it gives the first failed assertion as `ntconfig:assertion` through the backstop,
+  as the load does (the null-into-primitive case needs the `NULLABLE` override of phase 4 and is in T048).
+  **Expected red**: does not compile (`validate` absent).
 - [ ] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
   `NTConfig.java` (Javadoc and order of checks of the contract; the scratch deserialization with the
   backstop when the report holds no error, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
@@ -617,6 +625,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   nested conversion started by the default provider of one field that violates a constraint, in a load
   where another field has a wrong type (so the evaluation has a replaced value), is still reported (an
   independent cause, kept, R9); one with a private no-argument constructor is evaluated (night-config's rule);
+  a model with a primitive `int` field under a `CUSTOM` read-skip predicate that returns false for null
+  (nullable in the schema from T045, R28) and a file holding `count: null` gives, in the load and in
+  `validate` (its scratch conversion, R11), one `ntconfig:deserialization` at `$` for the raw
+  `NullPointerException` of night-config (004 E10), never a bare exception;
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the

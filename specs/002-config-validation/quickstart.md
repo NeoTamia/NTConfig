@@ -61,8 +61,9 @@ number of files fixed on the first attempt: SC-003 is met at 9 out of 10 or more
 ## 4. Strict mode
 
 Automated: `StrictValidationTest`. By hand: calling `setStrictMode(true)` on the `NTConfig` instance of the
-demo (`ntConfig.setStrictMode(true)` in `src/main/kotlin/Main.kt`, an instance method) makes `lenient.yml`
-fail with two `ERROR` lines; `ntConfig.load(path, Class, Strictness.LENIENT)` loads it again.
+demo (`ntconfig.setStrictMode(true)` in `src/main/kotlin/Main.kt`, where the instance is the variable
+`ntconfig`; an instance method) makes `lenient.yml` fail with two `ERROR` lines;
+`ntconfig.load(path, Class, Strictness.LENIENT)` loads it again.
 
 ## 5. Constraints (phase 4)
 

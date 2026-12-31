@@ -67,3 +67,10 @@
   `BigDecimal` (R8); an independent cause of a stopped evaluation is kept (R9); the no-constructor fallback
   skips fields read with a default or a skip (R9); `validate` deserializes into a scratch instance so a
   custom skip predicate cannot make it succeed where the load fails (R11, R28). All items pass.
+- Iteration 10 (2027-01-01, Fable on 780ef6c): the backstop catches every exception (a raw
+  `NullPointerException` of a null into a primitive included), a `BigInteger` or `BigDecimal` at a
+  floating field is a precision-loss error in every mode (the fork has no conversion for it), the
+  null-into-primitive case moves to phase 4, the cause of a stopped evaluation is kept unless attributable
+  to a replacement (truncated paths and nested conversions stated), the no-constructor fallback and its
+  warning are scoped, the scratch of `validate` is built by night-config; FR-001 and two edge cases
+  updated. All items pass.

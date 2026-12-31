@@ -133,7 +133,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 ### Edge Cases
 
 - **Key absent from the file**: filled with the default value of the model and reported as a warning, in normal and in strict mode; the load does not modify the file. A load with migration takes the values of the template it is given; a load into an existing object keeps the value that object holds. A key whose default cannot be built (inside a list item whose class has no default instance) is an error at its path. The version key, when absent, takes the template of a load with migration, and on a plain load the default version the model declares for an absent version (never the current version, so a later migration still runs).
-- **A model that night-config cannot build** (no constructor without arguments): its constraints are still checked one field at a time; its assertions are reported on load at the first failure only, and a validation without loading says that they were not checked.
+- **A model that night-config cannot build** (no constructor without arguments): its constraints are still checked one field at a time, except on a field whose read replaces or skips the value of the file, which the load checks itself; its assertions are reported on load at the first failure only; a validation without loading says which assertions and constraints were not checked, and that the conversion of the file was not checked.
 - **A load of a file that does not exist** (a plain load, not a load with migration, which creates the file from its template as today): fails with an error naming the path, and creates no file. A validation without loading of a missing file fails the same way and creates nothing.
 - **An existing empty file**: loads with every default value and one warning per filled key.
 - **Keys NTConfig never writes** (skipped on save by a condition, or always skipped on save but read): absent from the file, they are not reported and night-config gives them their usual value.
@@ -147,6 +147,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **An assertion failure night-config cannot locate** (an object built by a custom deserializer, or an assertion of a load whose checks stopped on another error): reported at the root, with a message naming the field and its class.
 - **A check of night-config that fires although the report had no error** (the two checks disagree): reported as an error at the path of the field, with the message of night-config, never as a bare exception.
 - **64-bit integer too large for a double-precision decimal**: "loss of precision" anomaly, warning in normal mode and error in strict mode, like the other implicit conversions.
+- **Integer beyond 64 bits (or a big decimal) for a decimal field**: "loss of precision" error in every mode, since the fork has no conversion for it.
 - **Number a single-precision field cannot hold exactly** (`16777217` for a `float`): "loss of precision" error in every mode, since the fork refuses the conversion.
 - **Load with migration that replaces the file by the defaults** (merge strategy "override"): the content of the file is not loaded, so it is not validated; the file is replaced after a backup, as today.
 - **Model dictionaries** (free keys): their keys are never "unknown".
@@ -165,7 +166,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 
 **Validation**
 
-- **FR-001**: NTConfig MUST allow validating a file against a configuration model without loading the configuration, and return a report in the NTSchema format.
+- **FR-001**: NTConfig MUST allow validating a file against a configuration model without loading the configuration into any object of the caller, and return a report in the NTSchema format; the conversion of the file runs on a throwaway instance, so the report holds every error a load would meet.
 - **FR-002**: Validation MUST be active on every load; it replaces the failure at the first error with a complete report. The read tree (after migration, if any) is validated before it is deserialized, and a tree whose report holds an error is not deserialized.
 - **FR-003**: The report MUST contain every detected anomaly (type, missing value, type capacity, format, enumeration, constraints, assertions, unknown keys, implicit conversions, adapter errors), each with full path, category, severity, expected, found and message.
 - **FR-004**: Loading a file whose report contains at least one error MUST fail with an error carrying the complete report. An exception of the deserialization that the report did not foresee (a check of night-config that disagrees with the report) MUST be reported as an anomaly at the path of the field.

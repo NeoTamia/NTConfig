@@ -44,7 +44,7 @@ Only present values are visited.
 | Kind | Fields | Failure gives |
 |---|---|---|
 | `ADAPTER` | `NTConfig.hasTypeAdapter(type)` | `ntconfig:adapter`, ERROR |
-| `FLOAT` | `float`, `Float` | `ntconfig:precision-loss`, ERROR in every mode |
+| `FLOATING` | `float`, `Float`, `double`, `Double` (a lossy `float`, a `BigInteger` or `BigDecimal` read value the fork cannot read into either) | `ntconfig:precision-loss`, ERROR in every mode |
 | `TEXT_TYPE` | `Path`, `File`, `URI`, `URL` (plain `string()`s in B's schema, except `URL`, which B describes with the `uri` format: the type schema decides the malformed ones and the probe still catches an absolute URI `java.net.URL` refuses, such as an unknown protocol) | `invalid-format`, ERROR |
 | `UNREADABLE_TEXT` | a text for a type the fork cannot read from text and with no adapter (`OffsetDateTime`, `ZonedDateTime`, another `Temporal`, a type of the developer) | `ntconfig:deserialization`, ERROR: a model error, the message tells to register a type adapter (R8) |
 
@@ -62,7 +62,7 @@ A probe converts the value alone through `SerdeContext.deserialize(Object, Type)
 | `DESERIALIZATION` | `ntconfig:deserialization` | ERROR | ERROR |
 | `DEFAULT_FILLED` | `ntconfig:default-filled` | WARNING | WARNING |
 
-A `FLOAT` probe failure is built with severity ERROR explicitly (`Anomaly.Builder.severity`); the
+A `FLOATING` probe failure is built with severity ERROR explicitly (`Anomaly.Builder.severity`); the
 `ntconfig:assertion` of a `validate` whose assertions cannot be evaluated (R9, a model night-config
 cannot build) is built with severity WARNING.
 
@@ -113,7 +113,7 @@ field (R15). A field with a type adapter gets none of them (R26).
 | with `Pattern` | `pattern-mismatch` | `match for <source>` | idem |
 | with `AllowedValues` | `not-in-enum` | `one of: "a", "b"` | idem |
 | `AssertionFailure` (one per failed condition) | `ntconfig:assertion` | `@SerdeAssert(<condition>)`, `@SerdeAssert(CUSTOM <check name>)` for a custom check | idem, `null` for `NOT_NULL` |
-| another `SerdeException` (backstop), or the cause of a `SerdeEvaluationException` when the report has no error yet (a `SerdeConstraintException` cause: the rows above, per violation) | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
+| any other exception of the backstop (a `SerdeException`, or a raw `RuntimeException` at `$`), or the cause of a `SerdeEvaluationException`, kept unless attributable to a replacement (R9; a `SerdeConstraintException` cause: the rows above, per violation) | `ntconfig:deserialization` | `value night-config accepts` | the read value at the path, or `<unknown>` |
 | `SerdeEvaluationException.getPartialEvaluation()` | each failure as the rows above | as above | as above |
 
 The path is the `List<Object>` of night-config (keys and indices) as a `JsonPath` (`Path.of(segments)`);
@@ -144,7 +144,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
          migrating call: merge with defaults, save when changed (existing save path)
 ```
 
-Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also deserializes the filled tree into a scratch instance (public no-argument constructor) with the backstop, as a load would (R11), and returns the report. Without such a constructor, a `ntconfig:deserialization` warning at `$` says the conversion was not checked.
+Every `validate` overload (`Path` with a `Class` or an instance, with or without `Strictness`) runs the same steps up to `report`, without migration; when the report holds no error it also converts the filled tree into a scratch instance night-config builds (a declared no-argument constructor or a record) with the backstop, as a load would (R11), and returns the report. For a class night-config cannot build, a `ntconfig:deserialization` warning at `$` says the conversion was not checked (only when the report holds no error).
 
 ## Save (phase 4)
 
