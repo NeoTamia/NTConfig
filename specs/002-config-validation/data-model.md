@@ -49,8 +49,7 @@ Only present values are visited.
 | `UNREADABLE_TEXT` | a text for a type the fork cannot read from text and with no adapter (`OffsetDateTime`, `ZonedDateTime`, another `Temporal`, a type of the developer) | `ntconfig:deserialization`, ERROR: a model error, the message tells to register a type adapter (R8) |
 
 A probe converts the value alone through `SerdeContext.deserialize(Object, Type)` of the format, catches
-**every exception** of that conversion (a standalone conversion throws raw exceptions, R8; only a
-`VirtualMachineError` is rethrown), and never assigns the result to the instance.
+**every exception** of that conversion (`catch (Exception)`: a standalone conversion throws raw exceptions, R8; an `Error` propagates), and never assigns the result to the instance.
 
 ### NTConfigCategories (public)
 
@@ -138,7 +137,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
   report = merge(base, extra, eval) -> strict: PRECISION_LOSS -> ERROR -> ReportMessages
   report.isSuccess()?
     no:  throw NTConfigValidationException(file, report, LOAD) instance untouched, nothing written
-    yes: deserialize the filled tree                          SerdeException -> backstop anomalies -> throw
+    yes: deserialize the filled tree                          any Exception -> backstop anomalies -> throw
                                                               (a constraint error restores a given instance, R24)
          report.warnings() not empty -> warn(VALIDATION, file, report) once
          migrating call: merge with defaults, save when changed (existing save path)

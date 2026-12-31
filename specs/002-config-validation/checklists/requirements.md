@@ -74,3 +74,10 @@
   to a replacement (truncated paths and nested conversions stated), the no-constructor fallback and its
   warning are scoped, the scratch of `validate` is built by night-config; FR-001 and two edge cases
   updated. All items pass.
+- Iteration 11 (2027-01-01, Fable re-check of 04c46b2 against the night-config 3.12.0 jars): the backstop is
+  a `catch (Exception)` around `deserializeFields` only; a raw exception reaches `$` for a root field, the
+  section path otherwise, with a hint; the integer-beyond-64-bits rule is YAML only, the JSON and TOML wrap
+  recorded as a known gap, a big decimal arises only in memory; a buildable model is a declared no-argument
+  constructor or a record with a public canonical constructor, and the scratch takes the load's
+  `deserializeFields` path; the default-provider cause falls back to `$`; FR-004 and an edge case aligned.
+  All items pass.

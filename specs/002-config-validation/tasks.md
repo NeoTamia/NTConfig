@@ -294,11 +294,13 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 - [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
   (FR-010, FR-011, FR-014, R8, R20, data-model.md `Probe kind`, contract report rows): `ratio: 2.0` gives
   `decimal-for-integer` WARNING and loads `2`; `precise: 9007199254740993` gives
-  `ntconfig:precision-loss` WARNING and loads; `precise: 18446744073709551617` and `precise: 1` followed
-  by 400 zeros (integers beyond 64 bits, read as `BigInteger`) each give one `ntconfig:precision-loss`
-  ERROR in both modes at `$.precise`, `found` the value as NTSchema renders it (`<integer of 1329 bits>`
-  for the second), never a `NumberFormatException` nor a raw exception (the fork has no conversion for
-  them, R8; the test asserts category, severity, path and `found`, not the message); `small: 16777217`
+  `ntconfig:precision-loss` WARNING and loads; in YAML, `precise: 9223372036854775808` (2^63),
+  `precise: 18446744073709551617` and `precise: 1` followed by 400 zeros (integers beyond a signed 64-bit
+  integer, read as `BigInteger`) each give one `ntconfig:precision-loss` ERROR in both modes at
+  `$.precise`, `found` the value as NTSchema renders it (`<integer of 1329 bits>` for the last), never a `NumberFormatException` nor a raw exception (the fork has no conversion for
+  them, R8; the test asserts category, severity, path and `found`, not the message); in JSON and TOML,
+  `precise: 18446744073709551617` loads `1.0` with no anomaly (the known parser gap of R8, pinned so a fix
+  of night-config shows); `small: 16777217`
   gives `ntconfig:precision-loss` ERROR;
   `precise: .nan`, `precise: .inf` and `small: .inf` load with no anomaly, `small: .nan` gives `wrong-type`
   (the fork refuses a `NaN` for a `float`, R5), never `ntconfig:precision-loss`;
@@ -329,15 +331,18 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   the first field (interim state, R9; T048 changes it); a test deserializer registered for a type that
   always throws gives `ntconfig:deserialization` at the mapped key path (a model with a kebab-case
   strategy gives `$.server-list` for a failure in the field chain `serverList.port` of the second item, the
-  index lost, R4), and `$` for a chain that cannot be mapped; a test deserializer that throws a raw
-  `IllegalStateException` (not a `SerdeException`) gives one `ntconfig:deserialization` at `$` (no field
-  chain, R4); no test sees a bare `SerdeException`, a raw runtime exception or a plain
+  index lost, R4), and `$` for a chain that cannot be mapped; a `ValueDeserializerProvider` whose
+  `provide` throws a raw `IllegalStateException` (it runs outside the `try` of the field loop) gives, for a
+  root field, one `ntconfig:deserialization` at `$` with the hint of R4, and, for a field of a nested
+  section, one at the mapped path of that section (`$.section`, the outer loop wraps it); a
+  `ValueDeserializer` whose `deserialize` throws is wrapped by the field loop and gives its anomaly at the
+  mapped key path (`$.<key>`, R4); no test sees a bare `SerdeException`, a raw runtime exception or a plain
   `NTConfigException`. **Expected red**: the adapter error is a plain `NTConfigException` of the first
   field.
 - [ ] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
   `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (the Java field chain of the
-  exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), catching
-  every exception and rethrowing only a `VirtualMachineError` (R4), wrapping `loadFromConfig` and
+  exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), with a
+  `catch (Exception)` (an `Error` propagates, R4), wrapping the `deserializeFields` call of `loadFromConfig` and
   `loadFromMergedConfig` in the validated load paths.
   **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T026,
   T027)**: `feat(core): report adapter errors and a refused deserialization at their path`.
@@ -621,14 +626,21 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   through the backstop, and `validate` holds one `ntconfig:assertion` warning at `$` saying its assertions
   are not checked; a field of it with `@SerdeDefault(IS_EMPTY) @SerdeLength(min = 1)` and an empty text in
   the file gives no `invalid-length` from the field-by-field check (night-config replaces the empty value
-  first, R9), the load succeeding with the default, and the `validate` warning names that field kind; a
+  first, R9), the load succeeding with the default, and the `validate` warning names that field kind
+  (that model cannot be built by night-config, so `validate` also gives the "conversion not checked"
+  warning of R11 when its report holds no error); a
   nested conversion started by the default provider of one field that violates a constraint, in a load
   where another field has a wrong type (so the evaluation has a replaced value), is still reported (an
   independent cause, kept, R9); one with a private no-argument constructor is evaluated (night-config's rule);
   a model with a primitive `int` field under a `CUSTOM` read-skip predicate that returns false for null
   (nullable in the schema from T045, R28) and a file holding `count: null` gives, in the load and in
   `validate` (its scratch conversion, R11), one `ntconfig:deserialization` at `$` for the raw
-  `NullPointerException` of night-config (004 E10), never a bare exception;
+  `NullPointerException` of night-config (004 E10; `count` is a root field: in a nested section the outer
+  loop wraps it at `$.section`), with the hint of R4, never a bare exception; the truncated-path rule of
+  R9: a list `serverList` whose item 1 has a wrong type (replaced) and a backstop cause whose path stops at
+  `$.server-list` (a failure under `serverList[1]`) drops that cause; a nested conversion started by the
+  default provider of a root field that violates a constraint gives its cause at `$` (the provider message
+  names the field without backticks, R9) and keeps it;
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the

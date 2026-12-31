@@ -33,7 +33,8 @@ public class NTConfig {
      * probes, and from phase 4 the evaluation of the read by night-config, research R8 and R9): the type
      * adapters, custom deserializers, default providers and custom checks of the model may run. When the
      * report holds no error, the filled tree is also converted into a scratch instance that night-config
-     * builds (a declared no-argument constructor of any visibility, or a record; never an object of the
+     * builds (a declared no-argument constructor of any visibility, or a record with a public canonical
+     * constructor; through {@code deserializeFields} as a load, never a root type adapter; never an object of the
      * caller), as a load would, so a conversion a load cannot do (a custom read-skip predicate letting a
      * null into a primitive) is in the report; for a class night-config cannot build, a
      * {@code ntconfig:deserialization} warning says the conversion was not checked, only when the report
@@ -100,7 +101,8 @@ not a `Saveable` or `SaveableCommented` root:
   `NTConfigWarning` of kind `VALIDATION` holding them, with the file.
 - Any exception of the deserialization of a tree the report accepted (a `SerdeException`, or a raw
   `RuntimeException` of night-config such as the `NullPointerException` of a null that reaches a primitive;
-  only a `VirtualMachineError` is rethrown) throws
+  caught with `catch (Exception)`, an `Error` propagates; a raw exception escapes only for a root field and is
+  reported at `$`) throws
   `NTConfigValidationException` whose report holds the anomalies of that exception (one per violation of a
   `SerdeConstraintException` of night-config, with the category of its kind; else one `ntconfig:assertion`
   or `ntconfig:deserialization`, research R4). After a constraint error night-config restores an instance
