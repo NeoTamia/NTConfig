@@ -10,6 +10,8 @@ nightConfig = "3.12.0"
 
 annotations = "26.0.2"
 
+ntschema = "0.1.0"
+
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlinStdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
@@ -22,6 +24,8 @@ nightConfigToml = { module = "re.neotamia.night-config:toml", version.ref = "nig
 nightConfigYaml = { module = "re.neotamia.night-config:yaml", version.ref = "nightConfig" }
 nightConfigJson = { module = "re.neotamia.night-config:json", version.ref = "nightConfig" }
 nightConfigHocon = { module = "re.neotamia.night-config:hocon", version.ref = "nightConfig" }
+#
+ntschemaCore = { module = "re.neotamia.schema:ntschema-core", version.ref = "ntschema" }
 
 # Libraries can be bundled together for easier import
 [bundles]
