@@ -1,14 +1,11 @@
 package re.neotamia.config
 
 import org.junit.jupiter.api.Test
+import re.neotamia.config.TestAnnotations.Nullable
 import re.neotamia.config.typeuse.TypeUseNullableModel
 import re.neotamia.nightconfig.core.NullObject
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-
-@Target(AnnotationTarget.FIELD)
-@Retention(AnnotationRetention.RUNTIME)
-annotation class Nullable
 
 class NullabilityModel {
     @field:Nullable

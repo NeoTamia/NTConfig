@@ -199,8 +199,11 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 - **Rationale**: FR-004 and US1 scenario 5. The `@Nullable` of `org.jetbrains.annotations` (used by the
   Java sources of NTConfig, and emitted by the Kotlin compiler) has class retention and is invisible at
   runtime; reading the Kotlin metadata would need `kotlinx-metadata-jvm`, a runtime dependency
-  (constitution III and IV). The documentation tells Kotlin and Java developers to use JSpecify
-  `@Nullable` (runtime retention) or a null default.
+  (constitution III and IV). The documentation tells Java developers to use JSpecify `@Nullable`
+  (runtime retention) or a null default. Kotlin does not emit type-use annotations on fields unless
+  `-Xemit-jvm-type-annotations` is set, so JSpecify's type-use `@Nullable` is not seen on a Kotlin
+  model: a Kotlin field needs a null default, a runtime annotation targeting the field
+  (`@field:Nullable`), or that compiler flag.
 - **Alternatives considered**: every reference field nullable (an empty `port:` on an `Integer` would not
   be underlined); a dedicated NTConfig annotation (duplicates the standard ones).
 

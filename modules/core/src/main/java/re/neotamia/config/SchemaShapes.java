@@ -29,6 +29,10 @@ import java.util.Set;
  * The one walker over finished NTSchema shapes (research R12). It holds the only exhaustive
  * {@code switch} over {@link Schema} of NTConfig, with no {@code default} branch: when NTSchema adds a
  * shape, the compiler names this file and no other. Every other class only builds shapes.
+ * <p>
+ * Deliberately not walked: {@code dependentSchemas} of an object (a key they describe exists only when
+ * another key is present), the condition {@code if} (it selects, it does not describe), and {@code not}
+ * (it describes what is refused).
  */
 final class SchemaShapes {
     private SchemaShapes() {}
