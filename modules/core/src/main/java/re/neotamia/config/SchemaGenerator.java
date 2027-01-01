@@ -80,7 +80,7 @@ final class SchemaGenerator {
     /** The keys of each model class (by resolved type name) where a written value holds a null. */
     private final Map<String, Set<String>> writtenNulls = new LinkedHashMap<>();
     /** The keys of each model class whose written list or map holds a null item or value. */
-    private final Map<String, Set<String>> writtenNullItems = new LinkedHashMap<>();
+    private final Map<String, Map<String, List<Object>>> writtenNullItems = new LinkedHashMap<>();
     /** The resolved type names whose sections were described, to know when a later null changes one. */
     private final Set<String> describedTypes = new LinkedHashSet<>();
     /** Whether a null was recorded for a type already described in the current pass. */
@@ -134,13 +134,13 @@ final class SchemaGenerator {
             // the second pass checks each default once, against finished shapes (research R5, R25).
             // A null found in a fresh render after its class was described changes a shape: describe again.
             SchemaDocument shapes;
-            int attempts = 0;
-            do {
-                resetPass();
-                checkedShapes.clear();
-                checkedPaths.clear();
-                shapes = describeDocument(type, rendered, defaults);
-            } while (nullsChanged && ++attempts < 8);
+            shapes = describeShapes(type, rendered, defaults);
+            // The descent never depends on the written nulls and the fresh renders are memoised: one more
+            // pass sees every null.
+            if (nullsChanged) shapes = describeShapes(type, rendered, defaults);
+            if (nullsChanged)
+                throw new NTConfigException("The written nulls of " + type.getName() + " changed twice: this is a bug of NTConfig, please"
+                        + " report it with the model.");
             defaultsValidator = Validator.of(checkDocument(shapes));
             resetPass();
             final SchemaDocument built = describeDocument(type, rendered, defaults);
@@ -150,6 +150,14 @@ final class SchemaGenerator {
             throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
                     + " report it with the model.", e);
         }
+    }
+
+    /** A first pass: every shape, no default. */
+    private @NotNull SchemaDocument describeShapes(@NotNull Class<?> type, @NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
+        resetPass();
+        checkedShapes.clear();
+        checkedPaths.clear();
+        return describeDocument(type, rendered, defaults);
     }
 
     /** Forgets what one pass built, keeping the fresh instances and the written nulls. */
@@ -256,7 +264,7 @@ final class SchemaGenerator {
                 final Object value = section.getRaw(keyPath);
                 if (value == null || value instanceof NullObject) recordNull(writtenNulls, type, keyPath.getFirst());
                 else {
-                    if (holdsNullEntry(value)) recordNull(writtenNullItems, type, keyPath.getFirst());
+                    if (holdsNullEntry(value)) recordNullEntries(type, keyPath.getFirst(), value);
                     observeNulls(SchemaTypes.resolve(field.getGenericType(), bindings), value);
                 }
             }
@@ -334,13 +342,13 @@ final class SchemaGenerator {
         final String name = typeName(type, bindings);
         describedTypes.add(name);
         final Set<String> nulls = writtenNulls.getOrDefault(name, Set.of());
-        final Set<String> nullItems = writtenNullItems.getOrDefault(name, Set.of());
+        final Map<String, List<Object>> nullItems = writtenNullItems.getOrDefault(name, Map.of());
         final ObjectSchema.Builder section = Schemas.object().closed();
         for (final Occurrence occurrence : ordered.values()) {
             // A value written elsewhere (an item, a level of a recursive class) is null there (R8).
             final boolean nullable = nulls.contains(occurrence.key()) && !occurrence.field().getType().isPrimitive()
                     && !declaresNonNull(occurrence.field());
-            section.property(occurrence.key(), describe(occurrence, nullable, nullItems.contains(occurrence.key())));
+            section.property(occurrence.key(), describe(occurrence, nullable, nullItems.getOrDefault(occurrence.key(), List.of())));
         }
         return section;
     }
@@ -350,13 +358,28 @@ final class SchemaGenerator {
         if (nulls.computeIfAbsent(name, ignored -> new LinkedHashSet<>()).add(key) && describedTypes.contains(name)) nullsChanged = true;
     }
 
-    /** Whether a written list holds a null item, or a written map (a section) a null value. */
+    /** Keeps a written value of a key that holds a null at some depth, for the items and values of that key. */
+    private void recordNullEntries(@NotNull Type type, @NotNull String key, @NotNull Object value) {
+        final String name = type.getTypeName();
+        final List<Object> values = writtenNullItems.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).computeIfAbsent(key,
+                ignored -> new ArrayList<>());
+        if (values.contains(value)) return;
+        values.add(value);
+        if (describedTypes.contains(name)) nullsChanged = true;
+    }
+
+    /**
+     * Whether a written list or map (a section) holds a null item or value, at any depth of lists and
+     * maps.
+     */
     private static boolean holdsNullEntry(@Nullable Object value) {
         if (value instanceof List<?> items) {
-            for (final Object item : items) if (item == null || item instanceof NullObject) return true;
+            for (final Object item : items) if (item == null || item instanceof NullObject || holdsNullEntry(item)) return true;
         } else if (value instanceof UnmodifiableConfig entries) {
-            for (final UnmodifiableConfig.Entry entry : entries.entrySet())
-                if (entry.getRawValue() == null || entry.getRawValue() instanceof NullObject) return true;
+            for (final UnmodifiableConfig.Entry entry : entries.entrySet()) {
+                final Object item = entry.getRawValue();
+                if (item == null || item instanceof NullObject || holdsNullEntry(item)) return true;
+            }
         }
         return false;
     }
@@ -372,9 +395,10 @@ final class SchemaGenerator {
 
     /**
      * @param writtenNull      a written value of this key elsewhere is null, and the field may hold one
-     * @param writtenNullItems a written value of this key elsewhere holds a null item or map value
+     * @param writtenNullItems the values of this key written elsewhere that hold a null item or map value,
+     *                         at any depth: the items and values of this key see them too
      */
-    private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence, boolean writtenNull, boolean writtenNullItems) {
+    private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence, boolean writtenNull, @NotNull List<Object> writtenNullItems) {
         final int index = occurrenceIndex++;
         final int refusedBefore = refusals;
         final SchemaBuilder<?, ?> shape = shapeOf(occurrence.field(), occurrence.type(), occurrence.field().getAnnotatedType(),
@@ -836,20 +860,19 @@ final class SchemaGenerator {
      *
      * @param rendered    the written values, {@code null} or {@link NullObject} for a null
      * @param java        the Java objects, without the unknown ones
-     * @param nullEntries a written value elsewhere holds a null item or value, seen by {@link #items()} and
-     *                    {@link #values()}
      */
-    private record Samples(@NotNull List<Object> rendered, @NotNull List<Object> java, boolean nullEntries) {
+    private record Samples(@NotNull List<Object> rendered, @NotNull List<Object> java) {
         /**
-         * @param writtenNullItems a written value of this key elsewhere holds a null item: the items and
-         *                         values of this key see a null too
+         * @param writtenElsewhere values of this key written elsewhere (an item, a level of a recursive
+         *                         class) that hold a null: their items and values are samples too
          */
-        static @NotNull Samples of(@NotNull Occurrence occurrence, boolean writtenNullItems) {
+        static @NotNull Samples of(@NotNull Occurrence occurrence, @NotNull List<Object> writtenElsewhere) {
             final List<Object> rendered = new ArrayList<>();
             if (occurrence.written()) rendered.add(occurrence.renderedValue());
+            rendered.addAll(writtenElsewhere);
             final List<Object> java = new ArrayList<>();
             if (occurrence.fieldValue() != NO_INSTANCE_VALUE) java.add(occurrence.fieldValue());
-            return new Samples(rendered, java, writtenNullItems);
+            return new Samples(rendered, java);
         }
 
         /** The items of the written lists and of the Java collections and arrays. */
@@ -862,8 +885,7 @@ final class SchemaGenerator {
                 else if (value != null && value.getClass().isArray())
                     for (int index = 0; index < Array.getLength(value); index++) javaItems.add(Array.get(value, index));
             }
-            if (nullEntries) items.add(null);
-            return new Samples(items, javaItems, false);
+            return new Samples(items, javaItems);
         }
 
         /** The values of the written sections (a map is written as a section) and of the Java maps. */
@@ -873,8 +895,7 @@ final class SchemaGenerator {
                 if (value instanceof UnmodifiableConfig section) for (final UnmodifiableConfig.Entry entry : section.entrySet()) values.add(entry.getRawValue());
             final List<Object> javaValues = new ArrayList<>();
             for (final Object value : java) if (value instanceof Map<?, ?> map) javaValues.addAll(map.values());
-            if (nullEntries) values.add(null);
-            return new Samples(values, javaValues, false);
+            return new Samples(values, javaValues);
         }
 
         /** The first written value that is not null. */

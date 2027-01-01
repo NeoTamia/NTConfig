@@ -15,6 +15,7 @@ import re.neotamia.schema.ObjectSchema
 import re.neotamia.schema.Schema
 import re.neotamia.schema.StringSchema
 import re.neotamia.schema.validate.Path
+import re.neotamia.schema.validate.Validator
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -186,5 +187,14 @@ class SchemaGenerationDefaultsTest {
         }
         val children = assertIs<ArraySchema>(properties(generate(TaggedParent::class.java))["children"])
         assertEquals(listOf(mapOf("tags" to listOf(null))), children.metadata().defaultValue())
+    }
+
+    @Test
+    fun `written nulls are recorded at every container depth`() {
+        val schema = generate(GridMenu::class.java)
+        assertTrue(schema.warnings().isEmpty(), schema.warnings().toString())
+        assertTrue(properties(schema)["sub"]!!.metadata().hasDefault())
+        val rendered = mapOf("grid" to emptyList<Any>(), "named" to emptyMap<String, Any>(), "sub" to properties(schema)["sub"]!!.metadata().defaultValue())
+        assertEquals(emptyList(), Validator.of(schema.document()).validate(rendered).anomalies())
     }
 }

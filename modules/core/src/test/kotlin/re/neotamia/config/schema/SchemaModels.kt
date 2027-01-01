@@ -568,7 +568,7 @@ fun allRootModels(): List<Any> =
         UnmappedModel(), ExampleModel(), RefusedDefaultsModel(), NullItemsModel(), UniqueItemsModel(), RuntimeSubtypeModel(),
         AdaptedItemsModel(), GenericMapHolder<String>(), BadFreshModel(), NonNullItemsModel(), RawContainersModel(), Menu(),
         MenuHolder(), TimedMenu(), ServersModel(), RegistryModel(), SkipFlipHolder(), SkipFlopHolder(), NullFlipHolder(),
-        SubtypeFlipHolder(), MenusHolder(), OptionalMenuHolder(), TaggedParent(),
+        SubtypeFlipHolder(), MenusHolder(), OptionalMenuHolder(), TaggedParent(), GridMenu(),
     )
 
 /** A recursive model whose written children differ from a fresh instance (a null icon, no sub-menus). */
@@ -677,4 +677,15 @@ class TaggedChild {
 
 class TaggedParent {
     var children: List<TaggedChild> = listOf(TaggedChild().also { it.tags = listOf(null) })
+}
+
+/** A recursive model whose written child holds nulls two container levels deep. */
+class GridMenu(
+    leaf: Boolean,
+) {
+    constructor() : this(false)
+
+    var grid: List<List<String?>> = if (leaf) listOf(listOf("a", null)) else emptyList()
+    var named: Map<String, List<String?>> = if (leaf) mapOf("k" to listOf(null)) else emptyMap()
+    var sub: List<GridMenu> = if (leaf) emptyList() else listOf(GridMenu(true))
 }
