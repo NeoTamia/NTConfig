@@ -628,7 +628,7 @@ it reports nothing and backs nothing up.
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.
   **Commit (T067, T068)**: `feat(core): infer the schema of Saveable models`.
-- [ ] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field and the comments of
+- [x] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field and the comments of
   `nested` and `multiline` of `ExampleModel` (T023) to `Config`, `setSchemaReference` for `Config` (location
   `schemas`, base `config`) and `ServerConfig` (base `server`), and write both schemas to `schemas/` with
   `writeTo`, each generated for the format of its file (R18): `Config` for YAML (`config.yml`),
