@@ -101,6 +101,17 @@ final class SchemaTypes {
     }
 
     /**
+     * A parameterized type of {@code raw} with the given arguments.
+     *
+     * @param raw       the generic class
+     * @param arguments its type arguments, one per type parameter
+     * @return the parameterized type
+     */
+    static @NotNull ParameterizedType parameterized(@NotNull Class<?> raw, @NotNull Type[] arguments) {
+        return new Parameterized(raw, arguments.clone(), raw.getDeclaringClass());
+    }
+
+    /**
      * The type argument a resolved type gives to a type parameter of one of its supertypes:
      * {@code typeArgument(List<String>, Iterable.class, 0)} is {@code String}.
      *

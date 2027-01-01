@@ -129,4 +129,40 @@ class SchemaGenerationDefaultsTest {
         val error = assertThrows<NTConfigException> { generate(SaveableRoot::class.java) }
         assertTrue(error.message!!.contains("not supported by the schema generation yet"), error.message)
     }
+
+    @Test
+    fun `a recursive model whose written children differ from a fresh instance generates`() {
+        for (type in listOf(Menu::class.java, MenuHolder::class.java)) {
+            val schema = generate(type)
+            assertTrue(schema.warnings().isEmpty(), "$type: ${schema.warnings()}")
+        }
+        val sub = assertIs<MapSchema>(properties(generate(Menu::class.java))["sub"])
+        assertEquals(mapOf("first" to mapOf("title" to "menu", "icon" to null, "sub" to emptyMap<String, Any>())), sub.metadata().defaultValue())
+    }
+
+    @Test
+    fun `a default refused inside a recursive definition is left out, with a warning`() {
+        val schema = generate(TimedMenu::class.java)
+        assertFalse(properties(schema)["sub"]!!.metadata().hasDefault())
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warningsAt(schema, "sub").single().reason())
+        assertTrue(warningsAt(schema, "sub").single().message().contains("may be refused at load"), schema.warnings().toString())
+    }
+
+    @Test
+    fun `a written null in a field of an item section makes that key nullable`() {
+        val schema = generate(ServersModel::class.java)
+        val servers = assertIs<ArraySchema>(properties(schema)["servers"])
+        val item = assertIs<ObjectSchema>(servers.items())
+        assertTrue(item.properties()["alias"]!!.nullable())
+        assertEquals(listOf(mapOf("alias" to null)), servers.metadata().defaultValue())
+        assertTrue(schema.warnings().isEmpty(), schema.warnings().toString())
+    }
+
+    @Test
+    fun `a NonNull on a type argument that is not the element does not refuse a null item`() {
+        val schema = generate(RegistryModel::class.java)
+        val names = assertIs<ArraySchema>(properties(schema)["names"])
+        assertTrue(assertIs<StringSchema>(names.items()).nullable())
+        assertEquals(listOf("a", null), names.metadata().defaultValue())
+    }
 }

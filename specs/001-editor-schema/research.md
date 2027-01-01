@@ -204,6 +204,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   `-Xemit-jvm-type-annotations` is set, so JSpecify's type-use `@Nullable` is not seen on a Kotlin
   model: a Kotlin field needs a null default, a runtime annotation targeting the field
   (`@field:Nullable`), or that compiler flag.
+- **Written nulls** (review of phase 3, decision of the user): a key of a section, inlined, an item or a
+  definition, also accepts a missing value when any written default value of that class holds a null there
+  (`servers = listOf(Server(alias = null))` while a fresh `Server` writes `alias = "main"`), unless its
+  field is declared non-null: the load accepts what the save writes, and spec C reports the same.
 - **Alternatives considered**: every reference field nullable (an empty `port:` on an `Integer` would not
   be underlined); a dedicated NTConfig annotation (duplicates the standard ones).
 
@@ -248,7 +252,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   null item or value of another element type makes the element shape nullable instead), and for a fresh
   instance that cannot be rendered (its keys get no default, R4); `RUNTIME_SUBTYPE` when the default
   instance holds a subclass instance in a key of a concrete model class (described as `any()`, its keys
-  unknown to the declared class); `UNMAPPED_TYPE` for a type no row maps; the items and values of a raw
+  unknown to the declared class); `UNMAPPED_TYPE` for a type no row maps; the defaults are checked in a
+  second pass, against the shapes and the finished definitions of a first pass (defaults do not change
+  shapes), once per key, so a default that reaches a definition still being built is not accepted by
+  mistake; the items and values of a raw
   container, and an unresolved map key, are `UNRESOLVED_TYPE`. The elements of an adapted type take the
   written form of the first written item or value (R10).
 

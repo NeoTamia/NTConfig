@@ -61,7 +61,7 @@ class ExampleModelSchemaGoldenTest {
 
     @TestFactory
     fun `every test model is written in both dialects`(): List<DynamicTest> =
-        allRootModels(        ).map { model ->
+        allRootModels().map { model ->
             DynamicTest.dynamicTest(model.javaClass.simpleName) {
                 @Suppress("UNCHECKED_CAST")
                 val schema = ntConfig().generateSchema(model.javaClass as Class<Any>, model, yaml)

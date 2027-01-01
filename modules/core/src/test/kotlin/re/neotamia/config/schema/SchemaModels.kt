@@ -566,5 +566,40 @@ fun allRootModels(): List<Any> =
         RefusedAddressListModel(), PermissiveModel(), GenericRoot<String>(), SelfNode(), MutualA(), GenericNodesModel(),
         GrowingModel(), SameNameModel(), AdaptedModel(), RenamedModel(), SkipModel(), MetadataModel(), NonFiniteModel(),
         UnmappedModel(), ExampleModel(), RefusedDefaultsModel(), NullItemsModel(), UniqueItemsModel(), RuntimeSubtypeModel(),
-        AdaptedItemsModel(), GenericMapHolder<String>(), BadFreshModel(), NonNullItemsModel(), RawContainersModel(),
+        AdaptedItemsModel(), GenericMapHolder<String>(), BadFreshModel(), NonNullItemsModel(), RawContainersModel(), Menu(),
+        MenuHolder(), TimedMenu(), ServersModel(), RegistryModel(),
     )
+
+/** A recursive model whose written children differ from a fresh instance (a null icon, no sub-menus). */
+class Menu(
+    leaf: Boolean,
+) {
+    constructor() : this(false)
+
+    var title: String = "menu"
+    var icon: String? = if (leaf) null else "home"
+    var sub: Map<String, Menu> = if (leaf) emptyMap() else mapOf("first" to Menu(true))
+}
+
+class MenuHolder {
+    var menu: Menu = Menu()
+}
+
+/** A recursive model whose written child holds a default its shape refuses. */
+class TimedMenu(
+    leaf: Boolean,
+) {
+    constructor() : this(false)
+
+    var at: Instant = if (leaf) Instant.MAX else Instant.EPOCH
+    var sub: List<TimedMenu> = if (leaf) emptyList() else listOf(TimedMenu(true))
+}
+
+/** An item section whose written field is null, while a fresh instance writes a text there. */
+class ServerItem {
+    var alias: String? = "main"
+}
+
+class ServersModel {
+    var servers: List<ServerItem> = listOf(ServerItem().also { it.alias = null })
+}

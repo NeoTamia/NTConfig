@@ -382,7 +382,10 @@ the key-superset test passes for every test model.
   `SchemaGenerationDefaultsTest`, a default its own shape refuses is left out with `DEFAULT_REFUSED`, null
   items make the element nullable unless declared non-null, a subclass instance is `any()` with
   `RUNTIME_SUBTYPE`, a fresh instance that cannot be rendered gives no defaults, a `Saveable` root is
-  refused with an explicit message until T068.
+  refused with an explicit message until T068. Second review: the defaults are checked in a second pass
+  (recursive `Menu`, `MenuHolder`, `TimedMenu` with `Instant.MAX` in a written child), a written null in a
+  field of an item section makes that key nullable (`ServersModel`), and the element annotation of a
+  container is resolved through its supertype (`RegistryModel`).
   **Expected red**: the fallback of T025 gives `any()` with no warning.
 - [x] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
