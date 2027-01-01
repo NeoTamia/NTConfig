@@ -177,4 +177,24 @@ class LoadsTodayTest {
         assertEquals(9, loaded.defaulted)
         assertTrue(anomalies().isEmpty(), anomalies().toString())
     }
+
+    class Labelled {
+        @SerdeAssert(SerdeAssert.AssertThat.NOT_EMPTY)
+        var label: String = "x"
+    }
+
+    class LabelledHolder {
+        var sub: Labelled = Labelled()
+    }
+
+    @Test
+    fun aNestedFailedAssertionIsAnAssertionAtItsPath() {
+        val file = writeFile(tempDir, "labelled.yml", "sub:\n  label: \"\"\n")
+
+        val exception = assertFailsWith<NTConfigValidationException> { ntConfig().load(file, LabelledHolder::class.java) }
+
+        val error = exception.report().errors().single()
+        assertEquals(NTConfigCategories.ASSERTION, error.category())
+        assertEquals("$.sub.label", error.path().toString())
+    }
 }

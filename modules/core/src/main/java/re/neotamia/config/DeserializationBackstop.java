@@ -47,7 +47,7 @@ final class DeserializationBackstop {
      */
     static @NotNull Anomaly anomalyOf(@NotNull Exception error, @NotNull Class<?> model, @NotNull ValidationModels.Plan plan,
                                       @NotNull UnmodifiableConfig tree) {
-        final Category category = error instanceof SerdeAssertException ? NTConfigCategories.ASSERTION : NTConfigCategories.DESERIALIZATION;
+        final Category category = failedAssertion(error) ? NTConfigCategories.ASSERTION : NTConfigCategories.DESERIALIZATION;
         final boolean raw = !(error instanceof SerdeException);
         final Path path = raw ? Path.root() : pathOf(error, model, plan);
         final Object value = valueAt(tree, path);
@@ -56,6 +56,18 @@ final class DeserializationBackstop {
         if (value == NO_VALUE) builder.found("<unknown>");
         else builder.foundValue(ReadTreeValues.toJson(value));
         return builder.message(message).build();
+    }
+
+    /**
+     * Whether a failed assertion is behind an exception: the field loop of an outer section wraps the
+     * {@code SerdeAssertException} of a nested one into a plain {@code SerdeException}.
+     */
+    private static boolean failedAssertion(@NotNull Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof SerdeAssertException) return true;
+            if (current.getCause() == current) return false;
+        }
+        return false;
     }
 
     /** The key path of the Java field chain of an exception, or the root when it cannot be mapped. */
