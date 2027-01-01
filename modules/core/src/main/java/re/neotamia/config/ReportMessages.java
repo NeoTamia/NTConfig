@@ -147,26 +147,38 @@ final class ReportMessages {
     }
 
     /**
-     * The Levenshtein distance of two keys, in code units as NTSchema counts them; any distance beyond
-     * {@link #MAX_DISTANCE} reads as {@code MAX_DISTANCE + 1}, so two long keys of different lengths cost
-     * nothing.
+     * The Levenshtein distance of two keys, in code units as NTSchema counts them, bounded by
+     * {@link #MAX_DISTANCE}: any distance beyond it reads as {@code MAX_DISTANCE + 1}. As in NTSchema 0.1.0
+     * ({@code internal/Suggestions}), only the band of the cells at most {@code MAX_DISTANCE} away from the
+     * diagonal is computed, and the computation stops as soon as a row cannot come back under the bound, so two
+     * long keys cost a few cells per character.
      */
     private static int distance(@NotNull String left, @NotNull String right) {
-        if (Math.abs(left.length() - right.length()) > MAX_DISTANCE) return MAX_DISTANCE + 1;
-        int[] previous = new int[right.length() + 1];
-        int[] current = new int[right.length() + 1];
-        for (int column = 0; column <= right.length(); column++) previous[column] = column;
-        for (int row = 1; row <= left.length(); row++) {
-            current[0] = row;
-            for (int column = 1; column <= right.length(); column++) {
-                final int cost = left.charAt(row - 1) == right.charAt(column - 1) ? 0 : 1;
-                current[column] = Math.min(Math.min(current[column - 1] + 1, previous[column] + 1), previous[column - 1] + cost);
+        final int leftLength = left.length();
+        final int rightLength = right.length();
+        final int beyond = MAX_DISTANCE + 1;
+        if (Math.abs(leftLength - rightLength) > MAX_DISTANCE) return beyond;
+        int[] previous = new int[rightLength + 1];
+        int[] current = new int[rightLength + 1];
+        java.util.Arrays.fill(previous, beyond);
+        java.util.Arrays.fill(current, beyond);
+        for (int column = 0; column <= Math.min(rightLength, MAX_DISTANCE); column++) previous[column] = column;
+        for (int row = 1; row <= leftLength; row++) {
+            final int low = Math.max(1, row - MAX_DISTANCE);
+            final int high = Math.min(rightLength, row + MAX_DISTANCE);
+            current[low - 1] = low == 1 ? row : beyond;
+            int smallest = current[low - 1];
+            for (int column = low; column <= high; column++) {
+                final int substitution = previous[column - 1] + (left.charAt(row - 1) == right.charAt(column - 1) ? 0 : 1);
+                current[column] = Math.min(substitution, Math.min(previous[column] + 1, current[column - 1] + 1));
+                smallest = Math.min(smallest, current[column]);
             }
+            if (smallest > MAX_DISTANCE) return beyond;
             final int[] swap = previous;
             previous = current;
             current = swap;
         }
-        return previous[right.length()];
+        return previous[rightLength];
     }
 
     /** A message with one more clause: {@code Expected integer, found null; <clause>.} */

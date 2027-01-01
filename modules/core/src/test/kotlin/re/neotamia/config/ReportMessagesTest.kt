@@ -5,6 +5,8 @@ import re.neotamia.schema.validate.Category
 import re.neotamia.schema.validate.Path
 import re.neotamia.schema.validate.Severity
 import re.neotamia.schema.validate.ValidationReport
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -181,6 +183,20 @@ class ReportMessagesTest {
         assertEquals(cycle.found(), after.found())
         assertEquals(cycle.cycleTarget(), after.cycleTarget())
         assertTrue(after.message().contains("(from the defaults of Root)"), after.message())
+    }
+
+    @Test
+    fun twoLongKeysAreComparedWithinTheBoundOnly() {
+        val long = "k".repeat(200_000)
+        val typo = unknown(root.key(long + "x"))
+        val filled = filled(root.key(long + "y"), "1")
+
+        val after: List<Anomaly> =
+            assertTimeoutPreemptively<List<Anomaly>>(Duration.ofSeconds(2)) {
+                rewrite(typo, filled, fills = listOf(fill(root.key(long + "y"), "1")), keys = mapOf(root to listOf(long + "y")))
+            }
+
+        assertTrue(after[0].message().endsWith("took its default value 1."), after[0].message().takeLast(80))
     }
 
     @Test
