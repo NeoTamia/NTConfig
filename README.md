@@ -26,6 +26,10 @@ version (see the [releases](https://github.com/NeoTamia/NTConfig/releases)).
 The NightConfig fork NTConfig depends on (`re.neotamia.night-config`) is published to Maven Central
 and to the NeoTamia `releases` repository.
 
+`ntconfig-core` also depends on NTSchema core (`re.neotamia.schema:ntschema-core`, the schema model of the
+editor schema), published to the NeoTamia `releases` repository only: keep that repository in the build
+of a project that uses NTConfig. It is a plain JAR with no dependency of its own.
+
 ```kotlin
 repositories {
     mavenCentral()

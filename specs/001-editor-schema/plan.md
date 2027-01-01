@@ -198,6 +198,12 @@ NTSchema model and writer without redefining them.
    with no option, as `URL` has none: the fork reads a `URI` with `URI.create`, which also refuses an
    unencoded space. An NTSchema bump, one row of the type mapping and its tests. Not a task of this plan.
 
+10. **Follow-ups of the YAML header, outside spec B** (reviews of phase 4): a header of two paragraphs (two
+    comment blocks separated by a blank line) reads its second paragraph as the comment of the first key,
+    and a header whose blank line before the first key was removed by hand is written twice on the next
+    save (stable after). Both exist without a reference (the comment copy of `UserComments`); the reference
+    splice keeps them as they are. To fix in the comment handling, with its own tests.
+
 ## Complexity Tracking
 
 No constitution violation. Two exceptions to the letter of principle V are accepted, because neither adds

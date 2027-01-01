@@ -126,9 +126,8 @@ class SchemaGenerationDefaultsTest {
     }
 
     @Test
-    fun `a Saveable root is refused with an explicit message until its inference exists`() {
-        val error = assertThrows<NTConfigException> { generate(SaveableRoot::class.java) }
-        assertTrue(error.message!!.contains("not supported by the schema generation yet"), error.message)
+    fun `a Saveable root is inferred, with a warning`() {
+        assertEquals(SchemaWarning.Reason.INFERRED_FROM_SAVEABLE, generate(SaveableRoot::class.java).warnings().single().reason())
     }
 
     @Test

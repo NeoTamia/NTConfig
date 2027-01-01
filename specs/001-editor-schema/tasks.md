@@ -617,18 +617,18 @@ it reports nothing and backs nothing up.
 
 ## Phase 7 (PR `feature/001-editor-schema-7`): Polish & cross-cutting concerns
 
-- [ ] T067 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaInferenceTest.kt` (R21;
+- [x] T067 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaInferenceTest.kt` (R21;
   data-model.md `SchemaWarning.reason`): the schema of a `SaveableCommented` root is inferred from its
   rendered default (texts, integers without bounds, numbers, booleans, closed sections, list items merged
   over every item, R21), with one `INFERRED_FROM_SAVEABLE` warning at `$`, and passes the key-superset
   invariant; a list `[{"a": 1}, {"b": 2}]` gets one closed item section with `a` and `b`; a list mixing a
   text and a number gets `any()` items; an empty list gets `any()` items.
   **Expected red**: `generateSchema` on a `Saveable` throws `NTConfigException` ("a Saveable root is not supported by the schema generation yet", the interim refusal of phase 3).
-- [ ] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
+- [x] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.
   **Commit (T067, T068)**: `feat(core): infer the schema of Saveable models`.
-- [ ] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field and the comments of
+- [x] T069 [P] Update the demo `src/main/kotlin/Main.kt`: add the `motd` field and the comments of
   `nested` and `multiline` of `ExampleModel` (T023) to `Config`, `setSchemaReference` for `Config` (location
   `schemas`, base `config`) and `ServerConfig` (base `server`), and write both schemas to `schemas/` with
   `writeTo`, each generated for the format of its file (R18): `Config` for YAML (`config.yml`),
@@ -638,7 +638,7 @@ it reports nothing and backs nothing up.
   section 2, `grep -c '"\$schema"' build/demo/server.json` prints `1` (the demo's `migrateAndLoad` saves
   the file it migrates from version 1: `NTConfig.migrateAndLoad` calls `save` when the migration changed
   it), and `ls build/demo/schemas/` lists the two files it states. **Commit**: `docs(demo): write the editor schema and its reference`.
-- [ ] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
+- [x] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
   reference, write the schema at each release and publish it, versions and earlier files (FR-025), YAML,
   JSON, TOML, which fields accept an empty value (R8: JSpecify `@Nullable` or a null default, Kotlin
   nullable types), adapters and warnings, addresses (`URL` always with the `uri` format, as the load accepts, elements
@@ -649,14 +649,14 @@ it reports nothing and backs nothing up.
   for SC-005. Add the NTSchema artifact and its repository to `README.md` "Installation". **Done when**:
   `grep -n "Editor schema" docs/configuration.md` and `grep -n "NTSchema" README.md`. **Commit**:
   `docs: document the editor schema`.
-- [ ] T071 [P] Update `docs/roadmap.md`: row B "delivered" with its PRs, and under "Contract changes
+- [x] T071 [P] Update `docs/roadmap.md`: row B "delivered" with its PRs, and under "Contract changes
   announced to NTConfig" nothing to add; add to the open points of C the two items of plan.md (open points
   3 and 4) if C is not planned yet. **Done when**: `grep -n "001-editor-schema" docs/roadmap.md` shows the
   updated row. **Commit**: `docs(roadmap): mark spec B as delivered`.
-- [ ] T072 Run [quickstart.md](quickstart.md) sections 1 to 5, the manual VS Code check (SC-001) included,
+- [x] T072 Run [quickstart.md](quickstart.md) sections 1 to 5, the manual VS Code check (SC-001) included,
   and record the outcome of each step in the PR description of phase 7. **Done when**: every step gives the
   expected result, or a failure is reported with its step.
-- [ ] T073 Gate of phase 7.
+- [x] T073 Gate of phase 7.
 
 ---
 

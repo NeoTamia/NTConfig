@@ -9,6 +9,7 @@ import re.neotamia.config.migration.step.ConfigMigrationStep
 import re.neotamia.config.migration.step.IConfigMigrationStep
 import re.neotamia.config.migration.version.MigrationVersion
 import re.neotamia.config.saveable.SaveableCommented
+import re.neotamia.config.schema.SchemaReference
 import re.neotamia.config.toml.registerToml
 import re.neotamia.config.yaml.registerYaml
 import re.neotamia.nightconfig.core.CommentedConfig
@@ -19,6 +20,10 @@ import re.neotamia.nightconfig.core.serde.SerializerContext
 import re.neotamia.nightconfig.core.serde.TypeAdapter
 import re.neotamia.nightconfig.core.serde.annotations.SerdeComment
 import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig
+import re.neotamia.nightconfig.core.serde.annotations.SerdeSkipSerializingIf
+import re.neotamia.nightconfig.core.serde.annotations.SerdeSkipSerializingIf.SkipSerIf
+import re.neotamia.nightconfig.json.JsonFormat
+import re.neotamia.nightconfig.yaml.YamlFormat
 import java.lang.reflect.Type
 import java.nio.file.Files
 import java.nio.file.Path
@@ -51,7 +56,10 @@ data class Config(
     val double: Double = 0.123456789,
     val items: List<String> = listOf("item1", "item2", "item3"),
     val settings: Map<String, String> = mapOf("key1" to "value1", "key2" to "value2"),
+    @SerdeComment("A nested section")
     val nested: NestedConfig = NestedConfig(),
+    @SerdeComment("A text on several lines")
+    @SerdeComment("Its line breaks are kept")
     val multiline: String =
         """
         This is a multiline
@@ -62,7 +70,9 @@ data class Config(
     val resource: ResourceLocation = ResourceLocation("example:resource_path"),
     val uneVariableOuLeNomPeutEtreTresLong: Boolean = true,
     val toto: Int = 42,
-    val titi: Int = 24
+    val titi: Int = 24,
+    @SerdeSkipSerializingIf(SkipSerIf.IS_NULL)
+    val motd: String? = null
 )
 
 data class NestedConfig(
@@ -138,6 +148,16 @@ fun main() {
     ntconfig.registerTypeAdapter(ResourceLocationTypeAdapter())
 
     // add registerConfig to keep it in memory or use singleton?
+
+    // Editor schema (spec 001): each file references the schema of the current version of its model,
+    // published under schemas/, and each schema is generated for the format of its files.
+    val configReference = SchemaReference.of("schemas", "config")
+    val serverReference = SchemaReference.of("schemas", "server")
+    ntconfig.setSchemaReference(re.neotamia.config.main.Config::class.java, configReference)
+    ntconfig.setSchemaReference(ServerConfig::class.java, serverReference)
+    val schemas = Path.of("schemas")
+    ntconfig.generateSchema(re.neotamia.config.main.Config::class.java, YamlFormat.defaultInstance()).writeTo(schemas, configReference)
+    ntconfig.generateSchema(ServerConfig::class.java, JsonFormat.fancyInstance()).writeTo(schemas, serverReference)
 
     val conf = Config()
     ntconfig.save("config.yml", conf)

@@ -77,6 +77,20 @@ gradle.taskGraph.whenReady {
     }
 }
 
+// Runs the demo (`src/main/kotlin/Main.kt`) in build/demo, where it writes its configuration files and
+// the editor schemas they reference (spec 001, quickstart section 2).
+val demoDirectory = layout.buildDirectory.dir("demo")
+tasks.register<JavaExec>("runDemo") {
+    group = "application"
+    description = "Runs the demo in build/demo."
+    mainClass.set("re.neotamia.config.main.MainKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    workingDir = demoDirectory.get().asFile
+    doFirst {
+        workingDir.mkdirs()
+    }
+}
+
 // `buildSrc` is a build of its own: it is compiled before this build is configured, so nothing here
 // can depend on its tasks directly, and `gradle.includedBuild("buildSrc")` throws "not found".
 // Driving it with `GradleBuild` keeps its formatting check opt-in: a badly formatted `buildSrc` no

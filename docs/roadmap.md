@@ -12,7 +12,7 @@ it links the specs, sets the order and the shared scope.
 | A | [`001-schema-model-validation`](../../NTSchema/specs/001-schema-model-validation/spec.md) | NTSchema | Schema model, draft-07 / 2020-12 writing, generic validator, **report format**, Kotlin API | none |
 | G | [`002-json-schema-coverage`](../../NTSchema/specs/002-json-schema-coverage/spec.md) | NTSchema | Full JSON Schema coverage: required keys, dependencies, logic (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`), constants, the remaining keywords, every format, the full pattern syntax, dynamic references and unevaluated keywords, the report of the alternatives; in phases | A |
 | H | [`003-schema-reading-registry`](../../NTSchema/specs/003-schema-reading-registry/spec.md) | NTSchema | Reading a JSON Schema, registry of documents (supplied, cache, HTTPS), versions and diff, time budget of the patterns | G |
-| B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schema for the editor (YAML first), schema reference on save, schemas per version | A, fix |
+| B | [`001-editor-schema`](../specs/001-editor-schema/spec.md) | NTConfig | Schema for the editor (YAML first), schema reference on save, schemas per version; implemented, in review (PRs #64, #65 and the stacked PRs of phases 3 to 7) | A, fix |
 | C | [`002-config-validation`](../specs/002-config-validation/spec.md) | NTConfig | Report with path and reason, constraints read from night-config (004) and exported to the schema, strict mode, warning receiver | A, B, fix; I for its constraint phase |
 | D | [`001-serde-seam-upstream-sync`](../../night-config/specs/001-serde-seam-upstream-sync/spec.md) | night-config | Extension point of the conversion engine, YAML safety, records / TOML 1.1 ported from upstream, sync registry; **delivered** (in `dev`) | none |
 | F | [`003-serde-engines`](../../night-config/specs/003-serde-engines/spec.md) | night-config | Gson then Jackson engines in separate modules, metadata layer and naming bridge common to all the engines, access to the keys written and read by an engine | D (US1) |
@@ -20,6 +20,18 @@ it links the specs, sets the order and the shared scope.
 | E | [`003-serialization-engines`](../specs/003-serialization-engines/spec.md) | NTConfig | Integration of the Gson then Jackson engines: engine choice, NTConfig naming strategy applied to the engine, schema, report, unknown keys and migrations with the keys of the engine | F (US1 to US3 for Gson, US4 for Jackson), ideally B and C |
 
 The relative links assume the three repositories side by side in the same parent folder.
+
+### Open points for C, from B
+
+C is not planned yet; the plan of B leaves it two points to settle (plan of B, open points 3 and 4):
+
+- **Arbitrary-precision numbers** (research R24 of B): C FR-013 reports a text converted to a number as a
+  warning, while NTConfig writes `BigInteger` and `BigDecimal` as text, so every saved file would warn. C
+  must accept the written form, or change what is written; the schema of B accepts both, for the fields
+  and for the values a `Saveable` writes (inferred the same way).
+- **Explicit null on a non-nullable wrapper** (research R8 of B): the schema refuses it, and C reports
+  `missing-value` for it; files that loaded before with such a null would then fail, which C SC-004 (every
+  file that loaded still loads) must account for.
 
 ## Branches
 

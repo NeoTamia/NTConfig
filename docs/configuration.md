@@ -495,3 +495,104 @@ model cannot be saved with a reference in JSON or TOML (the save fails, nothing 
   not written yet: the TOML writer of the night-config fork always writes `# ` before a header line, and
   its reader turns a hand-written `#:schema` into `# :schema` on the next save. Once the fork writes a
   header line verbatim (a spec of the night-config repository), the TOML module writes the directive too.
+
+## Editor schema
+
+NTConfig generates, from a model, a JSON Schema that editors use to complete the keys of a configuration
+file, show their comments, and underline a typo, a value of the wrong type or out of range, or a value
+outside an enumeration. Each saved file can reference the schema of the current version of its model.
+
+### Enabling the reference
+
+```java
+final NTConfig ntConfig = new NTConfig();
+YamlModule.register(ntConfig);
+
+final SchemaReference reference = SchemaReference.of("https://example.org/schemas", "myplugin");
+ntConfig.setSchemaReference(MyConfig.class, reference);
+ntConfig.save(Path.of("config.yml"), new MyConfig());
+```
+
+The location is an absolute URI or a relative path (`schemas`, `../schemas`, resolved by the editor against
+the configuration file); the base name starts the names of the schema files. A model without a public
+no-argument constructor gives its default instance: `setSchemaReference(MyConfig.class, defaults,
+reference)`. `setSchemaReference(MyConfig.class, null)` disables the reference.
+
+### Writing and publishing the schema at each release
+
+```java
+final GeneratedSchema schema = ntConfig.generateSchema(MyConfig.class, YamlFormat.defaultInstance());
+schema.writeTo(Path.of("build/schemas"), reference);   // myplugin-v3.schema.json, draft-07
+```
+
+Publish the written files at the location of the reference. A schema is generated for one format: publish,
+under a base name, the schema generated for the format of the files that reference it. `toJson(Dialect)`
+and `writeTo(directory, reference, Dialect.DRAFT_2020_12)` write JSON Schema 2020-12 instead of draft-07.
+
+### Versions and earlier files
+
+The schema file name carries the version of the model (`@ConfigVersion`): `myplugin-v3.schema.json`, or
+`myplugin.schema.json` for a model without a version. A saved file names the schema of the current version
+of the model that writes it, after a migration as without one. A file an earlier release wrote and that was
+never rewritten keeps naming the schema of its version: keep publishing the earlier schema files, NTConfig
+never rebuilds them. An earlier schema that is not published makes the editor report it missing; it has no
+effect at runtime.
+
+### YAML, JSON and TOML
+
+- YAML: the reference is the first line, `# yaml-language-server: $schema=<reference>`, above the header
+  the model declares (`@ConfigHeader`) or the one the file holds. It is replaced on each save, never
+  duplicated; without a reference, a hand-written one is kept.
+- JSON: the reference is the first root key, `"$schema"`. It is reserved: never passed to the model, never
+  reported as unknown. A model that declares a root key `$schema` owns it, and cannot be saved with a
+  reference in JSON or TOML.
+- TOML: the same root key, quoted (`"$schema" = "..."`), see [TOML and the schema reference](#toml-and-the-schema-reference).
+
+### Which keys accept an empty value
+
+A key accepts an empty value (`port:` in YAML) when its field is not primitive and either its default is
+`null` or it carries a runtime `@Nullable` (JSpecify, Jakarta, `javax.annotation`). Kotlin nullable types
+are invisible at runtime: in Kotlin, give a null default, or annotate the field (`@field:Nullable`) with a
+runtime annotation; JSpecify's type-use `@Nullable` is only seen with `-Xemit-jvm-type-annotations`.
+
+### Adapters and warnings
+
+A type converted by a type adapter is described by the form its default is written in (a text, an integer,
+a list...). Keys the generation cannot describe precisely (an interface, `Object`, an unresolved type
+variable, an adapter with no written default, a type no row maps) are described as any value, and
+`GeneratedSchema.warnings()` names each one with its path; `writeTo` logs them. A default the schema itself
+refuses is left out, with a `DEFAULT_REFUSED` warning.
+
+### Addresses
+
+A `URL` field, the items of a collection of `URL` and the values of a map of `URL` included, is described
+with the `uri` format, which the load also enforces (`new URI(value).toURL()`): `https://example.com/a b`
+is underlined, `https://example.com/a%20b` is not. A default `URL` the format refuses is left out, with a
+warning, since a file saved from it would not load. A `URI` field is a plain text until NTSchema ships the
+`uri-reference` format (it may be relative).
+
+### Saveable models
+
+A `Saveable` (or `SaveableCommented`) model writes its keys itself, so it has no fields to describe: its
+schema is inferred from the tree its default instance writes. Texts, integers (with no bound), numbers,
+booleans and arbitrary-precision numbers get their kind, sections are closed, and the items of a list are
+the merge of all its items (two kinds at one place give any value). A key the default instance does not
+write is refused by the schema, and `warnings()` holds one `INFERRED_FROM_SAVEABLE` warning at the root.
+
+### Traps
+
+- YAML 1.2 booleans: only `true` and `false` are booleans; `yes`, `on` are texts, underlined on a boolean
+  key.
+- `25565.0` on an integer key is underlined by the editor, and accepted at runtime.
+- One reference per model class: a model whose files use two formats needs two base names, hence two
+  `NTConfig` instances.
+
+### Recipe
+
+1. Register the formats, and set the reference of each model: `setSchemaReference(MyConfig.class, reference)`.
+2. At each release, generate the schema of each model for the format of its files and `writeTo` the
+   directory you publish.
+3. Publish the files at the location of the reference, keeping the earlier ones.
+4. Save the configuration files as usual: each one references the schema of the current version.
+5. Open a file in an editor with a JSON Schema service (VS Code with the YAML extension, Even Better TOML):
+   completion, hover and diagnostics follow the model.
