@@ -22,6 +22,8 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -229,9 +231,12 @@ final class SchemaGenerator {
      */
     private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Field field, @NotNull Type type, @Nullable Object renderedValue,
                                                  @Nullable Object fieldValue, @NotNull Path path) {
-        if (isAdapted(type)) return Schemas.any();
+        if (isAdapted(type)) return adaptedShape(type, renderedValue, path);
         final Class<?> raw = SchemaTypes.rawClass(type);
-        if (raw == null) return Schemas.any();
+        if (raw == null) {
+            warn(path, type, SchemaWarning.Reason.UNRESOLVED_TYPE, "its type is not resolved, so it is described as any value");
+            return Schemas.any();
+        }
         final SchemaTypeShapes.Leaf leaf = SchemaTypeShapes.leafOf(raw);
         if (leaf != null) return bounded(leaf, field, raw);
         if (Map.class.isAssignableFrom(raw)) return mapShape(field, type, path);
@@ -241,6 +246,30 @@ final class SchemaGenerator {
             return Set.class.isAssignableFrom(raw) ? Schemas.set(items) : Schemas.list(items);
         }
         if (ConfigKeys.isModelType(raw)) return modelSection(raw, type, renderedValue, fieldValue, path);
+        if (raw == Object.class || raw.isInterface() || Modifier.isAbstract(raw.getModifiers())) {
+            warn(path, type, SchemaWarning.Reason.ABSTRACT_TYPE, "its concrete class is not known, so it is described as any value");
+            return Schemas.any();
+        }
+        return Schemas.any();
+    }
+
+    /**
+     * A type an adapter writes is described by the written form of its rendered default (research R10): a
+     * text, an integer, a number, a boolean, a list of any value, or an open object, never with the bounds
+     * of the Java type; with no rendered value, or another form, {@code any()} with an
+     * {@code ADAPTER_FORM_UNKNOWN} warning.
+     */
+    private @NotNull SchemaBuilder<?, ?> adaptedShape(@NotNull Type type, @Nullable Object renderedValue, @NotNull Path path) {
+        if (renderedValue instanceof String || renderedValue instanceof Character) return Schemas.string();
+        if (renderedValue instanceof Byte || renderedValue instanceof Short || renderedValue instanceof Integer || renderedValue instanceof Long
+                || renderedValue instanceof BigInteger)
+            return Schemas.integer();
+        if (renderedValue instanceof Float || renderedValue instanceof Double || renderedValue instanceof BigDecimal) return Schemas.number();
+        if (renderedValue instanceof Boolean) return Schemas.bool();
+        if (renderedValue instanceof List<?>) return Schemas.list(Schemas.any());
+        if (renderedValue instanceof UnmodifiableConfig) return Schemas.object().open();
+        warn(path, type, SchemaWarning.Reason.ADAPTER_FORM_UNKNOWN, "an adapter writes it and the default instance writes no value to"
+                + " read its form from, so it is described as any value");
         return Schemas.any();
     }
 

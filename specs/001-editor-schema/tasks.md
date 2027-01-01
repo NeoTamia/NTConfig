@@ -370,14 +370,14 @@ the key-superset test passes for every test model.
   `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationRecursionTest'`.
   **Commit (T036, T037)**: `feat(core): terminate on recursive models`.
-- [ ] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationPermissiveTest.kt`
+- [x] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationPermissiveTest.kt`
   (FR-009, R10, R11; data-model.md `SchemaWarning.path`, `SchemaWarning.javaType`, `SchemaWarning.reason`):
   `Object`, an interface, an abstract class, an unresolved type variable and a wildcard give `any()` and
   one warning each with the path and the type; an adapter field is described by the form of its rendered
   default (text for `ResourceLocation`, integer, boolean, list, open object), never with type bounds; an
   adapter field with a null default is `any()` with `ADAPTER_FORM_UNKNOWN`; a precise model has no warning.
   **Expected red**: the fallback of T025 gives `any()` with no warning.
-- [ ] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
+- [x] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationPermissiveTest'`.
   **Commit (T038, T039)**: `feat(core): describe adapters and unknown types permissively, with warnings`.
