@@ -467,8 +467,9 @@ version = 3
 count = 10
 ```
 
-For a model that does not declare the key, the key is reserved: a load does not pass it to the model nor
-reports it as unknown, and a save never reports nor backs it up. Without a reference, a `$schema` written
+For a model that does not declare the key, the key is reserved: a load maps it to no field and never
+reports it as unknown (a `Saveable` still sees it in the tree its `load` receives, as every key), and a
+save never reports nor backs it up. Without a reference, a `$schema` written
 by hand is kept, and a comment written on the key stays with it. A `Saveable` whose default instance does
 not write the key does not own it: a `$schema` its current save writes is replaced by the reference, else
 by the value of the file, else by the value the caller's `FileConfig` holds in memory, and is dropped when
