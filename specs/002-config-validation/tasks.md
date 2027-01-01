@@ -435,7 +435,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   without `setAccessible`, with the backstop; every failure to build the scratch caught into the warning,
   never thrown, `NTConfig.newInstance` not reused; the record-root error, R11). **Done when**: `./gradlew :modules:core:test --tests 'ValidateApiTest'`.
   **Commit (T032, T033)**: `feat(core): validate a file without loading it`.
-- [ ] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
+- [x] T034 Gate of phase 2 (see Conventions). In the PR description, state the interim assertion behaviour
   (R9, plan open point 2).
 
 ---
