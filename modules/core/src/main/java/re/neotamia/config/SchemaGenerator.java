@@ -141,6 +141,22 @@ final class SchemaGenerator {
      * @return the generated schema
      */
     @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults, @NotNull UnmodifiableConfig rendered) {
+        final SchemaDocument document = document(type, defaults, rendered);
+        // The version of the default instance names the schema file of this release (research R19).
+        return GeneratedSchema.of(document, NTConfig.schemaVersion(defaults), warnings);
+    }
+
+    /**
+     * Generates the schema document of {@code type} from its default instance, already rendered, without
+     * reading its version: the validation of spec 002 needs no version, which only names the schema files and
+     * the references, so a model whose version names no schema ({@code "1.0"}) still validates.
+     *
+     * @param type     the model class
+     * @param defaults the default instance
+     * @param rendered the tree a save renders for {@code defaults}
+     * @return the schema document
+     */
+    @NotNull SchemaDocument document(@NotNull Class<?> type, @NotNull Object defaults, @NotNull UnmodifiableConfig rendered) {
         if (defaults instanceof Saveable || defaults instanceof SaveableCommented) return inferSaveable(rendered, defaults);
         observeNulls(type, rendered);
         try {
@@ -159,8 +175,7 @@ final class SchemaGenerator {
             resetPass();
             final SchemaDocument built = describeDocument(type, rendered, defaults);
             checkDescribes(built, rendered);
-            // The version of the default instance names the schema file of this release (research R19).
-            return GeneratedSchema.of(built, NTConfig.schemaVersion(defaults), warnings);
+            return built;
         } catch (InvalidSchemaException e) {
             throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
                     + " report it with the model.", e);
@@ -190,7 +205,7 @@ final class SchemaGenerator {
      * A {@code Saveable} root has no fields to read: its schema is inferred from the tree its default
      * instance renders, with one {@code INFERRED_FROM_SAVEABLE} warning at the root (research R21).
      */
-    private @NotNull GeneratedSchema inferSaveable(@NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
+    private @NotNull SchemaDocument inferSaveable(@NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
         final ObjectSchema.Builder root = SchemaInference.infer(rendered);
         if (rootKey != null) root.allowExtra(rootKey);
         warnings.add(new SchemaWarning(Path.root(), defaults.getClass().getName(), SchemaWarning.Reason.INFERRED_FROM_SAVEABLE, "The root ("
@@ -198,7 +213,7 @@ final class SchemaGenerator {
                 + " instance writes, so a key that instance does not write is refused."));
         final SchemaDocument document = SchemaDocument.builder().root(root).build();
         checkDescribes(document, rendered);
-        return GeneratedSchema.of(document, NTConfig.schemaVersion(defaults), warnings);
+        return document;
     }
 
     private @NotNull SchemaDocument describeDocument(@NotNull Class<?> type, @NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {

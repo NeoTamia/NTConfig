@@ -102,4 +102,23 @@ class LoadsTodayTest {
             assertEquals(3, (loaded.free as Config).getInt("c"), extension)
         }
     }
+
+    class TextVersion {
+        @ConfigVersion
+        var version: String = "1.0"
+
+        var name: String = "text"
+    }
+
+    @Test
+    fun aModelWhoseVersionNamesNoSchemaLoadsAndSaves() {
+        val file = writeFile(tempDir, "text-version.yml", "version: \"1.0\"\nname: given\n")
+        val ntConfig = ntConfig()
+
+        val loaded = ntConfig.load(file, TextVersion::class.java)
+        ntConfig.save(file, loaded).close()
+
+        assertEquals("given", loaded.name)
+        assertTrue(Files.readString(file).contains("name: given"))
+    }
 }

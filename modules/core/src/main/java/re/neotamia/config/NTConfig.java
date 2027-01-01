@@ -481,7 +481,9 @@ public class NTConfig {
      * The schema of the validation of {@code type} (research R15 of spec 002): the schema of
      * {@link #generateSchema(Class, Object, ConfigFormat)}, except that a default instance whose render fails
      * (a write assertion, a value night-config refuses) never refuses the model: the generation then runs as
-     * for an occurrence with no rendered value, with no {@code default} metadata.
+     * for an occurrence with no rendered value, with no {@code default} metadata. The version of the model is
+     * not read: it only names the schema files, so a version that names no schema ({@code "1.0"}) is never
+     * refused here, only by {@link #generateSchema(Class, Object, ConfigFormat)} and the schema references.
      *
      * <p>
      * Never called for a {@code Saveable} or {@code SaveableCommented} root, which is not validated: the
@@ -502,8 +504,9 @@ public class NTConfig {
             rendered = CommentedConfig.inMemory();
         }
         final String reservedKey = reservedRootKey(format, defaults, conversion, rendered, defaults);
+        // Without a version: it names the schema files, never what the validation checks.
         return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
-                .generate(type, defaults, rendered).document();
+                .document(type, defaults, rendered);
     }
 
     /**
