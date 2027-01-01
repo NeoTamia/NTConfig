@@ -8,14 +8,18 @@ import re.neotamia.schema.write.Dialect;
 import re.neotamia.schema.write.SchemaWriter;
 
 import java.io.IOException;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * A schema generated from a configuration model. Immutable; writing it is pure apart from the file
@@ -117,8 +121,10 @@ public final class GeneratedSchema {
      * Writes the schema to {@code directory}, under {@code reference.fileName(version())}, and returns
      * the file. When the reference is absolute, the written document gets
      * {@code reference.resolve(version())} as its {@code $id}; under a relative reference it has none. Creates
-     * the directory if needed; replaces an existing file atomically (a temporary file in the same
-     * directory, then a rename). Logs the warnings once per call through {@code System.Logger}
+     * the directory if needed. Replaces an existing file through a temporary file in the same directory and
+     * a rename, atomic when the file system supports it; the replaced file keeps its POSIX permissions, a
+     * new one gets the default permissions, and a symbolic link is followed: the file it points to is
+     * replaced, the link is kept. Logs the warnings once per call through {@code System.Logger}
      * {@code "re.neotamia.config.schema"} at {@code WARNING}, one record per warning.
      *
      * @param directory the directory of the schema files
@@ -132,22 +138,40 @@ public final class GeneratedSchema {
         final String json = SchemaWriter.of(dialect).toJson(written);
         Files.createDirectories(directory);
         final Path file = directory.resolve(reference.fileName(version));
-        // Atomically, as a save with REPLACE_ATOMIC: a temporary file beside the target, then a rename, so
-        // that a crash never leaves a truncated schema.
-        final Path temporary = Files.createTempFile(directory, file.getFileName().toString(), ".tmp");
-        try {
-            Files.writeString(temporary, json, StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        writeAtomically(Files.isSymbolicLink(file) ? file.toRealPath() : file, json);
         for (final SchemaWarning warning : warnings)
             LOGGER.log(System.Logger.Level.WARNING, "Schema " + file + ": " + warning.message());
         return file;
+    }
+
+    /**
+     * Replaces {@code target} as a save with {@code REPLACE_ATOMIC} does: a temporary file beside it, created
+     * with the default permissions (the umask applies, as for any new file), then a rename, so that a crash
+     * never leaves a truncated schema. An existing target keeps its POSIX permissions, when the file system
+     * has them. The rename is atomic when the file system supports it, a plain replace otherwise.
+     */
+    private static void writeAtomically(@NotNull Path target, @NotNull String json) throws IOException {
+        final Path temporary = target.resolveSibling(target.getFileName() + "." + UUID.randomUUID() + ".tmp");
+        try {
+            try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE)) {
+                writer.write(json);
+            }
+            if (Files.exists(target) && Files.getFileAttributeView(target, PosixFileAttributeView.class) != null)
+                Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(target));
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException | RuntimeException cleanup) {
+                e.addSuppressed(cleanup);
+            }
+            throw e;
+        }
     }
 
     @Override

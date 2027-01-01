@@ -1,5 +1,6 @@
 package re.neotamia.config.schema
 
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -12,6 +13,7 @@ import re.neotamia.schema.validate.Path
 import re.neotamia.schema.write.Dialect
 import re.neotamia.schema.write.SchemaWriter
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.logging.Handler
 import java.util.logging.Level
 import java.util.logging.LogRecord
@@ -145,5 +147,55 @@ class GeneratedSchemaTest {
     fun `a document that already has an id is refused`() {
         val withId = document.toBuilder().id("https://example.org/x.schema.json").build()
         assertThrows<IllegalArgumentException> { GeneratedSchema.of(withId, null, listOf()) }
+    }
+
+    private fun assumePosix(dir: java.nio.file.Path) {
+        assumeTrue(dir.fileSystem.supportedFileAttributeViews().contains("posix"), "POSIX permissions only")
+    }
+
+    @Test
+    fun `a new schema file gets the default permissions of the directory`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        assumePosix(dir)
+        val plain = Files.createFile(dir.resolve("plain.txt"))
+
+        val written = GeneratedSchema.of(document, null, listOf()).writeTo(dir, SchemaReference.of("schemas", "p"))
+
+        assertEquals(Files.getPosixFilePermissions(plain), Files.getPosixFilePermissions(written))
+    }
+
+    @Test
+    fun `a rewritten schema file keeps its permissions`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        assumePosix(dir)
+        val existing = dir.resolve("p.schema.json")
+        existing.writeText("old")
+        val mode = PosixFilePermissions.fromString("rw-r-----")
+        Files.setPosixFilePermissions(existing, mode)
+
+        GeneratedSchema.of(document, null, listOf()).writeTo(dir, SchemaReference.of("schemas", "p"))
+
+        assertEquals(mode, Files.getPosixFilePermissions(existing))
+    }
+
+    @Test
+    fun `a symbolic link is followed, its target replaced and the link kept`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        assumePosix(dir)
+        val realDir = Files.createDirectory(dir.resolve("real"))
+        val target = realDir.resolve("p.schema.json")
+        target.writeText("old")
+        val schemas = Files.createDirectory(dir.resolve("schemas"))
+        val link = Files.createSymbolicLink(schemas.resolve("p.schema.json"), target)
+        val schema = GeneratedSchema.of(document, null, listOf())
+
+        val written = schema.writeTo(schemas, SchemaReference.of("schemas", "p"))
+
+        assertEquals(link, written)
+        assertTrue(Files.isSymbolicLink(link))
+        assertEquals(schema.toJson(), target.readText())
     }
 }
