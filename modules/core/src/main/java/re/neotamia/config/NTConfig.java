@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -65,7 +66,9 @@ public class NTConfig {
     /** The schema reference of each model class, with its default instance, replaced whole on each change. */
     private volatile @NotNull Map<Class<?>, SchemaReferenceSetting> schemaReferences = Map.of();
     /** Whether a Saveable class owns a root key, decided once from its default instance (research R16). */
-    private final Map<List<Object>, Boolean> saveableRootKeys = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<List<Object>, Boolean> saveableRootKeys = new ConcurrentHashMap<>();
+    /** The Saveable classes with no default instance to decide their root keys from. */
+    private final Set<Class<?>> noDefaultInstance = ConcurrentHashMap.newKeySet();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictMode;
 
@@ -312,12 +315,12 @@ public class NTConfig {
         try {
             final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
             final SchemaReferenceStyle style = getSchemaReferenceStyle(fileConfig.configFormat());
-            final String reservedKey = reservedRootKey(style, config, conversion);
+            final Config rendered = renderModel(config, conversion);
+            final String reservedKey = reservedRootKey(fileConfig.configFormat(), config, conversion, rendered, null);
             if (style instanceof SchemaReferenceStyle.RootKey rootKey && reservedKey == null && referenceSetting != null)
                 throw new NTConfigException("Cannot save " + config.getClass().getName() + " to " + path + " with a schema reference: the model"
                         + " declares the root key \"" + rootKey.key() + "\" that the format uses for the reference, so it owns that key."
                         + " Nothing was written.");
-            final Config rendered = renderModel(config, conversion);
             final UnknownKeys found = findUnknownKeys(fileTree, fileConfig, rendered, config, conversion.namingStrategy(), reservedKey);
             final List<String> unknownKeys = found.all();
             final boolean unreadable = fileTree == null && parseError != null;
@@ -436,7 +439,7 @@ public class NTConfig {
         Objects.requireNonNull(format, "format");
         final Conversion conversion = conversion(format);
         // The root key of a reference is allowed at the root, unless the model declares it (research R16).
-        final String reservedKey = reservedRootKey(getSchemaReferenceStyle(format), defaults, conversion);
+        final String reservedKey = reservedRootKey(format, defaults, conversion, null, defaults);
         return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
                 .generate(type, defaults);
     }
@@ -495,29 +498,44 @@ public class NTConfig {
     /**
      * The root key the save and the load reserve for the schema reference (research R16): the key of the
      * root-key style of the format, unless the model declares it; null for another style.
+     *
+     * @param format   the format of the file
+     * @param model    the model saved, loaded or described
+     * @param rendered the render of {@code model}, when the caller has it
+     * @param defaults the default instance to decide from, or null for the one of the reference setting,
+     *                 else one built through the public no-argument constructor
      */
-    private @Nullable String reservedRootKey(@NotNull SchemaReferenceStyle style, @NotNull Object model, @NotNull Conversion conversion) {
-        if (!(style instanceof SchemaReferenceStyle.RootKey rootKey)) return null;
-        return declaresRootKey(model, conversion, rootKey.key()) ? null : rootKey.key();
+    private @Nullable String reservedRootKey(@NotNull ConfigFormat<?> format, @NotNull Object model, @NotNull Conversion conversion,
+                                             @Nullable Config rendered, @Nullable Object defaults) {
+        if (!(getSchemaReferenceStyle(format) instanceof SchemaReferenceStyle.RootKey rootKey)) return null;
+        return declaresRootKey(format, model, conversion, rootKey.key(), rendered, defaults) ? null : rootKey.key();
     }
 
     /**
      * Whether a model declares a root key: a root field serde does not ignore has that key in the format,
-     * or, for a {@code Saveable}, the save of its default instance writes it (the default instance given to
-     * {@link #setSchemaReference(Class, Object, SchemaReference)}, else one built through the public
-     * no-argument constructor, else the current object), decided once per class and key (research R16).
+     * or, for a {@code Saveable}, the save of its default instance writes it (the default instance given,
+     * else the one given to {@link #setSchemaReference(Class, Object, SchemaReference)}, else one built
+     * through the public no-argument constructor, else the current object). For a {@code Saveable}, the
+     * answer from a default instance is kept per class, format and key, until its reference changes.
      */
-    private boolean declaresRootKey(@NotNull Object model, @NotNull Conversion conversion, @NotNull String key) {
+    private boolean declaresRootKey(@NotNull ConfigFormat<?> format, @NotNull Object model, @NotNull Conversion conversion, @NotNull String key,
+                                    @Nullable Config rendered, @Nullable Object defaults) {
         if (model instanceof Saveable || model instanceof SaveableCommented) {
-            final List<Object> cacheKey = List.of(model.getClass(), key);
+            final List<String> keyPath = Collections.singletonList(key);
+            if (defaults != null) return renderModel(defaults, conversion).contains(keyPath);
+            final Class<?> type = model.getClass();
+            final List<Object> cacheKey = List.of(type, format.getClass(), key);
             final Boolean known = saveableRootKeys.get(cacheKey);
             if (known != null) return known;
-            final SchemaReferenceSetting setting = schemaReferences.get(model.getClass());
-            Object defaults = setting != null ? setting.defaults() : tryNewInstance(model.getClass());
-            final boolean decided = defaults != null;
-            if (defaults == null) defaults = model;
-            final boolean declares = renderModel(defaults, conversion).contains(Collections.singletonList(key));
-            if (decided) saveableRootKeys.put(cacheKey, declares);
+            final SchemaReferenceSetting setting = schemaReferences.get(type);
+            final Object instance = setting != null ? setting.defaults() : noDefaultInstance.contains(type) ? null : tryNewInstance(type);
+            if (instance == null) {
+                // Without a default instance the current save decides, each time, from its own render.
+                noDefaultInstance.add(type);
+                return (rendered != null ? rendered : renderModel(model, conversion)).contains(keyPath);
+            }
+            final boolean declares = renderModel(instance, conversion).contains(keyPath);
+            saveableRootKeys.put(cacheKey, declares);
             return declares;
         }
         for (Class<?> owner = model.getClass(); owner != null && owner != Object.class; owner = owner.getSuperclass()) {
@@ -526,6 +544,12 @@ public class NTConfig {
             }
         }
         return false;
+    }
+
+    /** Forgets what was decided from the default instance of a Saveable, whose reference changes. */
+    private void forgetRootKeyOwnership(@NotNull Class<?> type) {
+        saveableRootKeys.keySet().removeIf(cacheKey -> cacheKey.getFirst() == type);
+        noDefaultInstance.remove(type);
     }
 
     /** The root keys the unknown-key detection never reports: the version keys, and the reserved key. */
@@ -857,7 +881,7 @@ public class NTConfig {
                                                           @NotNull Conversion conversion) {
         if (!detectsOnLoad(model)) return List.of();
         final NamingStrategy strategy = conversion.namingStrategy();
-        final String reservedKey = tree instanceof FileConfig file ? reservedRootKey(getSchemaReferenceStyle(file.configFormat()), model, conversion) : null;
+        final String reservedKey = tree instanceof FileConfig file ? reservedRootKey(file.configFormat(), model, conversion, null, null) : null;
         final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion),
                 ignoredKeys(model, strategy, tree, reservedKey), model, strategy, this::hasTypeAdapter);
         if (unknownKeys.isEmpty()) return unknownKeys;
@@ -1092,12 +1116,14 @@ public class NTConfig {
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
         // The current version of the model, read once: every file a release writes names its schema (R19).
         updated.put(type, new SchemaReferenceSetting(reference, defaults, schemaVersion(defaults)));
+        forgetRootKeyOwnership(type);
         this.schemaReferences = Collections.unmodifiableMap(updated);
     }
 
     private synchronized void removeSchemaReference(@NotNull Class<?> type) {
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
         updated.remove(type);
+        forgetRootKeyOwnership(type);
         this.schemaReferences = Collections.unmodifiableMap(updated);
     }
 

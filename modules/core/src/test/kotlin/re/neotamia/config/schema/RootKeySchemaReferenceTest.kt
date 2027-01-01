@@ -92,14 +92,14 @@ class OwningSaveable : SaveableCommented {
 
 /** The cases of the root-key style, run for JSON and for TOML. */
 abstract class RootKeyCases(
-    private val format: ConfigFormat<*>,
+    protected val format: ConfigFormat<*>,
     private val extension: String,
 ) {
     @TempDir
     lateinit var dir: java.nio.file.Path
 
-    private val reference = SchemaReference.of("https://example.org/schemas", "root")
-    private val v3 = "https://example.org/schemas/root-v3.schema.json"
+    protected val reference = SchemaReference.of("https://example.org/schemas", "root")
+    protected val v3 = "https://example.org/schemas/root-v3.schema.json"
     protected val warnings = mutableListOf<NTConfigWarning>()
 
     protected fun ntConfig(
@@ -118,9 +118,9 @@ abstract class RootKeyCases(
     /** A target the save writes to at once (FileConfig.of writes asynchronously). */
     private fun syncTarget(file: java.nio.file.Path): FileConfig = FileConfig.builder(file, format).sync().build()
 
-    private fun read(file: java.nio.file.Path): Config = FileConfig.of(file, format).use { it.load(); Config.copy(it) }
+    protected fun read(file: java.nio.file.Path): Config = FileConfig.of(file, format).use { it.load(); Config.copy(it) }
 
-    private fun firstKey(file: java.nio.file.Path): String = read(file).entrySet().first().key
+    protected fun firstKey(file: java.nio.file.Path): String = read(file).entrySet().first().key
 
     /** A file with the root key holding [value], written in the syntax of the format. */
     protected fun handWritten(
@@ -167,6 +167,44 @@ abstract class RootKeyCases(
         assertEquals(v3, read(file).get<String>("\$schema"))
         assertEquals(1, Regex("\\\$schema").findAll(file.readText()).count())
         assertTrue(warnings.isEmpty(), warnings.toString())
+    }
+
+    @Test
+    fun `a second save changes nothing`() {
+        val file = file("idempotent")
+        handWritten(file, "https://example.org/schemas/root-v1.schema.json")
+        ntConfig().save(file, ntConfig().load(file, RootKeyModel::class.java)).close()
+        val first = file.readText()
+        ntConfig().save(file, ntConfig().load(file, RootKeyModel::class.java)).close()
+        assertEquals(first, file.readText())
+    }
+
+    @Test
+    fun `loadAndUpdate writes the reference first`() {
+        val file = file("updated")
+        handWritten(file, "old.json")
+        ntConfig().loadAndUpdate(file, RootKeyModel::class.java, RootKeyModel())
+        assertEquals("\$schema", firstKey(file))
+        assertEquals(v3, read(file).get<String>("\$schema"))
+    }
+
+    @Test
+    fun `a model with a fixed key on the reference key cannot be saved with a reference, nothing written`() {
+        val ntConfig = ntConfig(withReference = false).also { it.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
+        val file = file("fixed")
+        assertThrows<NTConfigException> { ntConfig.save(file, DeclaresSchemaKeyModel()) }
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `the ownership of a Saveable follows the defaults given to its reference`() {
+        val ntConfig = ntConfig(withReference = false)
+        val file = file("owning-then-not")
+        ntConfig.save(file, OwningSaveable()).close()
+        val notWriting = OwningSaveable().also { it.schema = null }
+        ntConfig.setSchemaReference(OwningSaveable::class.java, notWriting, reference)
+        ntConfig.save(file, OwningSaveable()).close()
+        assertEquals("https://example.org/schemas/root.schema.json", read(file).get<String>("\$schema"))
     }
 
     @Test
@@ -388,7 +426,20 @@ class RootKeySchemaReferenceTest {
     inner class Json : RootKeyCases(JsonFormat.fancyInstance(), "json")
 
     @Nested
-    inner class Toml : RootKeyCases(TomlFormat.instance(), "toml")
+    inner class Toml : RootKeyCases(TomlFormat.instance(), "toml") {
+        @Test
+        fun `a comment on the key is kept, with or without a reference`() {
+            for (withReference in listOf(false, true)) {
+                val file = file("commented-$withReference")
+                file.writeText("name = \"hand\"\n# about schema\n\"\$schema\" = \"hand.json\"\nversion = 3\n\n[nested]\nflag = false\n")
+                val ntConfig = ntConfig(withReference = withReference)
+                ntConfig.save(file, ntConfig.load(file, RootKeyModel::class.java)).close()
+                val lines = file.readText().lines()
+                val key = lines.indexOfFirst { it.startsWith("\"\$schema\"") }
+                assertEquals("# about schema", lines[key - 1].trim(), file.readText())
+            }
+        }
+    }
 
     @Test
     fun `the YAML schema does not allow the key`() {

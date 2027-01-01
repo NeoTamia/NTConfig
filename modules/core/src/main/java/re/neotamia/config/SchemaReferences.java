@@ -6,6 +6,7 @@ import re.neotamia.config.schema.SchemaReferenceStyle;
 import re.neotamia.nightconfig.core.CommentLayout;
 import re.neotamia.nightconfig.core.CommentedConfig;
 import re.neotamia.nightconfig.core.Config;
+import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 
 import java.util.ArrayList;
@@ -164,6 +165,11 @@ final class SchemaReferences {
             return null;
         }
         putFirst(rendered, key, value);
+        // The comment the user wrote on the key in the file stays with it, whatever value is written.
+        if (rendered instanceof CommentedConfig commented && fileTree instanceof UnmodifiableCommentedConfig commentedFile) {
+            final String comment = commentedFile.getComment(keyPath);
+            if (comment != null && commented.getComment(keyPath) == null) commented.setComment(keyPath, comment);
+        }
         return notWritten;
     }
 
