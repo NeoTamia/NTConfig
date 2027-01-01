@@ -11,6 +11,8 @@ import re.neotamia.config.migration.step.IConfigMigrationStep;
 import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
 import re.neotamia.config.schema.GeneratedSchema;
+import re.neotamia.config.schema.SchemaReference;
+import re.neotamia.config.schema.SchemaReferenceStyle;
 import re.neotamia.config.saveable.Saveable;
 import re.neotamia.config.saveable.SaveableCommented;
 import re.neotamia.nightconfig.core.CommentLayout;
@@ -37,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -55,6 +58,8 @@ public class NTConfig {
     private volatile @NotNull NamingStrategy namingStrategy = NamingStrategy.KEBAB_CASE;
     /** The naming strategies set per format type, in the order they were set. */
     private volatile @NotNull Map<Class<?>, NamingStrategy> formatNamingStrategies = Map.of();
+    private volatile @NotNull Map<Class<?>, SchemaReferenceStyle> formatReferenceStyles = Map.of();
+    private volatile @NotNull Map<Class<?>, SchemaReferenceSetting> schemaReferences = Map.of();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictMode;
 
@@ -835,9 +840,137 @@ public class NTConfig {
      * @throws IllegalArgumentException If no extensions are provided.
      */
     public void registerFormat(@NotNull ConfigFormat<?> form, @NotNull String... extensions) throws IllegalArgumentException {
-        if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
-        formatRegistry.register(form, extensions);
+        registerFormat(form, SchemaReferenceStyle.none(), extensions);
     }
+
+    /**
+     * Registers a configuration format with its file extensions and the way a schema reference is written
+     * in its files (research R14 of spec 001). The style is kept per format class: a format registered
+     * again replaces it.
+     *
+     * @param format     the configuration format to register; must not be null
+     * @param style      how its files carry a schema reference; {@link SchemaReferenceStyle#none()} for none
+     * @param extensions the file extensions associated with the format; at least one must be provided
+     * @throws IllegalArgumentException if no extensions are provided
+     */
+    public synchronized void registerFormat(@NotNull ConfigFormat<?> format, @NotNull SchemaReferenceStyle style, @NotNull String... extensions)
+            throws IllegalArgumentException {
+        Objects.requireNonNull(format, "format");
+        Objects.requireNonNull(style, "style");
+        if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
+        formatRegistry.register(format, extensions);
+        final Map<Class<?>, SchemaReferenceStyle> updated = new LinkedHashMap<>(formatReferenceStyles);
+        updated.put(format.getClass(), style);
+        this.formatReferenceStyles = Collections.unmodifiableMap(updated);
+    }
+
+    /**
+     * Returns how the files of a format carry a schema reference: the style registered for the class of
+     * {@code format}.
+     *
+     * @param format the format
+     * @return the style, {@link SchemaReferenceStyle#none()} when the class of the format was registered
+     *         without one, or not registered
+     */
+    public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format) {
+        Objects.requireNonNull(format, "format");
+        return formatReferenceStyles.getOrDefault(format.getClass(), SchemaReferenceStyle.none());
+    }
+
+    /**
+     * Enables ({@code reference} not null) or disables (null) the schema reference a save writes into the
+     * files of a model (spec 001, FR-021). The version the reference names is the current version of the
+     * model, read once here from a default instance built through the public no-argument constructor of
+     * {@code type} (research R19).
+     *
+     * @param <T>       the model type
+     * @param type      the model class
+     * @param reference where the schemas of the model are published, or null to disable
+     * @throws NTConfigException with a non-null reference, when {@code type} has no public no-argument
+     *                           constructor (use {@link #setSchemaReference(Class, Object, SchemaReference)}),
+     *                           or when a root field of the model has, as its fixed key, the key of a
+     *                           root-key style registered on this instance (the model owns that key)
+     */
+    public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference) {
+        Objects.requireNonNull(type, "type");
+        if (reference == null) {
+            setSchemaReference(type, null, null);
+            return;
+        }
+        final Object defaults = tryNewInstance(type);
+        if (defaults == null)
+            throw new NTConfigException("Cannot build a default instance of " + type.getName() + ": it has no public no-argument constructor. "
+                    + "Use setSchemaReference(Class, Object, SchemaReference) with a default instance.");
+        setSchemaReference(type, type.cast(defaults), reference);
+    }
+
+    /**
+     * Enables ({@code reference} not null) or disables (null) the schema reference of a model, as
+     * {@link #setSchemaReference(Class, SchemaReference)} does, with the default instance given, for a model
+     * without a public no-argument constructor.
+     *
+     * @param <T>       the model type
+     * @param type      the model class
+     * @param defaults  the default instance, whose version the reference names; ignored when
+     *                  {@code reference} is null
+     * @param reference where the schemas of the model are published, or null to disable
+     * @throws NTConfigException with a non-null reference, when a root field of the model has, as its fixed
+     *                           key ({@code @SerdeKey}, {@code @SerdeConfig(key)}), the key of a root-key
+     *                           style registered on this instance, and serde does not ignore it
+     */
+    public synchronized <T> void setSchemaReference(@NotNull Class<T> type, @Nullable T defaults, @Nullable SchemaReference reference) {
+        Objects.requireNonNull(type, "type");
+        final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
+        if (reference == null) {
+            updated.remove(type);
+        } else {
+            Objects.requireNonNull(defaults, "defaults");
+            checkNoDeclaredRootKey(type);
+            updated.put(type, new SchemaReferenceSetting(reference, defaults));
+        }
+        this.schemaReferences = Collections.unmodifiableMap(updated);
+    }
+
+    /**
+     * Returns the schema reference of a model.
+     *
+     * @param type the model class
+     * @return the reference set with {@link #setSchemaReference(Class, SchemaReference)}, empty when none
+     */
+    public @NotNull Optional<SchemaReference> getSchemaReference(@NotNull Class<?> type) {
+        Objects.requireNonNull(type, "type");
+        final SchemaReferenceSetting setting = schemaReferences.get(type);
+        return setting == null ? Optional.empty() : Optional.of(setting.reference());
+    }
+
+    /**
+     * Refuses a model whose root field has, as its fixed key, the key of a root-key style registered on
+     * this instance: the model owns that key, so a reference cannot be written there (research R16).
+     */
+    private void checkNoDeclaredRootKey(@NotNull Class<?> type) {
+        final Set<String> rootKeys = new LinkedHashSet<>();
+        for (final SchemaReferenceStyle style : formatReferenceStyles.values())
+            if (style instanceof SchemaReferenceStyle.RootKey rootKey) rootKeys.add(rootKey.key());
+        if (rootKeys.isEmpty()) return;
+        for (Class<?> owner = type; owner != null && owner != Object.class; owner = owner.getSuperclass()) {
+            for (final java.lang.reflect.Field field : owner.getDeclaredFields()) {
+                if (ConfigKeys.isIgnoredBySerde(field) || !ConfigKeys.hasFixedKey(field)) continue;
+                final String key = ConfigKeys.keyOf(field, NamingStrategy.IDENTITY);
+                if (rootKeys.contains(key))
+                    throw new NTConfigException("The model " + type.getName() + " declares the root key \"" + key + "\" (field "
+                            + field.getName() + "), which a registered format uses for its schema reference: the model owns that key,"
+                            + " so it cannot have a schema reference.");
+            }
+        }
+    }
+
+    /**
+     * The schema reference of a model and the default instance it was set with.
+     *
+     * @param reference where the schemas of the model are published
+     * @param defaults  the default instance
+     */
+    private record SchemaReferenceSetting(@NotNull SchemaReference reference, @NotNull Object defaults) {}
 
     /**
      * Sets the default naming strategy, which turns the field names into configuration keys for the

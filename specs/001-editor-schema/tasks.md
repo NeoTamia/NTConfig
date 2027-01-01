@@ -435,7 +435,7 @@ kept (FR-021, FR-022, FR-027), and the schema behaves as the editor must (US1 sc
 **Independent Test**: save the example model as YAML with a reference, read its first lines, then validate
 fixtures with the NTSchema validator against the generated schema.
 
-- [ ] T045 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReferenceStyleRegistrationTest.kt`
+- [x] T045 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReferenceStyleRegistrationTest.kt`
   (R14, data-model "SchemaReferenceStyle"): `registerFormat(format, style, ext)` records the style for the
   format class (`getSchemaReferenceStyle(format)`), `registerFormat(format, ext)` gives `none()`;
   `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it;
@@ -446,7 +446,7 @@ fixtures with the NTSchema validator against the generated schema.
   (Kotlin) field is not refused (serde ignores it); on an instance whose only root-key style is a test
   format registered as `rootKey("meta")`, a model with a root field `@SerdeKey("\$schema")` is accepted
   and one with `@SerdeKey("meta")` is refused (contract java-api, "Errors"). **Expected red**: does not compile.
-- [ ] T046 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
+- [x] T046 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
   `getSchemaReferenceStyle`, both `setSchemaReference` overloads (they keep the reference and the default
   instance; T054 reads its version; they refuse a root field whose fixed key is the key of a root-key style registered on the instance
   (`RootKey.key()`, never a literal `$schema`) and that `ConfigKeys.isIgnoredBySerde` does not ignore,

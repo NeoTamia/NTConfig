@@ -1,0 +1,109 @@
+package re.neotamia.config.schema
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
+import org.junit.jupiter.api.assertThrows
+import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigException
+import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig
+import re.neotamia.nightconfig.core.serde.annotations.SerdeKey
+import re.neotamia.nightconfig.json.JsonFormat
+import re.neotamia.nightconfig.toml.TomlFormat
+import re.neotamia.nightconfig.yaml.YamlFormat
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** A model that declares the root key `$schema`. */
+class DeclaresSchemaKeyModel {
+    @SerdeKey("\$schema")
+    var schema: String = "mine"
+    var name: String = "n"
+}
+
+/** The same key through `@SerdeConfig(key)`. */
+class DeclaresSchemaConfigKeyModel {
+    @SerdeConfig(key = "\$schema")
+    var schema: String = "mine"
+}
+
+/** The same annotation on a field serde ignores: no key declared. */
+class TransientSchemaKeyModel {
+    @Transient
+    @SerdeKey("\$schema")
+    var schema: String = "ignored"
+    var name: String = "n"
+}
+
+/** A model that declares the root key `meta`. */
+class DeclaresMetaKeyModel {
+    @SerdeKey("meta")
+    var meta: String = "m"
+}
+
+class SchemaReferenceStyleRegistrationTest {
+    private val reference = SchemaReference.of("schemas", "plugin")
+
+    @Test
+    fun `a format registered with a style gives it back, one registered without gives none`() {
+        val ntConfig = NTConfig()
+        val yaml = YamlFormat.defaultInstance()
+        ntConfig.registerFormat(yaml, SchemaReferenceStyle.headerLine("yaml-language-server: \$schema="), "yml")
+        ntConfig.registerFormat(TomlFormat.instance(), "toml")
+        assertEquals(SchemaReferenceStyle.headerLine("yaml-language-server: \$schema="), ntConfig.getSchemaReferenceStyle(yaml))
+        assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(TomlFormat.instance()))
+        assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(JsonFormat.fancyInstance()))
+    }
+
+    @Test
+    fun `the style is kept per format class, and replaced by a new registration`() {
+        val ntConfig = NTConfig()
+        ntConfig.registerFormat(YamlFormat.defaultInstance(), SchemaReferenceStyle.headerLine("p="), "yml")
+        val other = YamlFormat.configuredInstance(YamlFormat.LOAD_SETTINGS, YamlFormat.DUMP_SETTINGS)
+        assertEquals(SchemaReferenceStyle.headerLine("p="), ntConfig.getSchemaReferenceStyle(other))
+        ntConfig.registerFormat(other, "yaml")
+        assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(YamlFormat.defaultInstance()))
+    }
+
+    @Test
+    fun `a reference is set, read back and disabled`() {
+        val ntConfig = NTConfig()
+        assertFalse(ntConfig.getSchemaReference(PlainModel::class.java).isPresent)
+        ntConfig.setSchemaReference(PlainModel::class.java, reference)
+        assertEquals(reference, ntConfig.getSchemaReference(PlainModel::class.java).get())
+        ntConfig.setSchemaReference(PlainModel::class.java, null)
+        assertFalse(ntConfig.getSchemaReference(PlainModel::class.java).isPresent)
+    }
+
+    @Test
+    fun `a class without a no-argument constructor needs the overload with defaults`() {
+        val ntConfig = NTConfig()
+        val error = assertThrows<NTConfigException> { ntConfig.setSchemaReference(Fixed::class.java, reference) }
+        assertTrue(error.message!!.contains("setSchemaReference(Class, Object, SchemaReference)"), error.message)
+        ntConfig.setSchemaReference(Fixed::class.java, Fixed("given"), reference)
+        assertEquals(reference, ntConfig.getSchemaReference(Fixed::class.java).get())
+        // Disabling needs no default instance.
+        ntConfig.setSchemaReference(Fixed::class.java, null)
+        assertFalse(ntConfig.getSchemaReference(Fixed::class.java).isPresent)
+    }
+
+    @Test
+    fun `a model that declares the root key of a registered style cannot have a reference`() {
+        val ntConfig = NTConfig()
+        ntConfig.registerFormat(JsonFormat.fancyInstance(), SchemaReferenceStyle.rootKey("\$schema"), "json")
+        assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
+        assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresSchemaConfigKeyModel::class.java, reference) }
+        assertFalse(ntConfig.getSchemaReference(DeclaresSchemaKeyModel::class.java).isPresent)
+        assertDoesNotThrow { ntConfig.setSchemaReference(TransientSchemaKeyModel::class.java, reference) }
+        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, null) }
+    }
+
+    @Test
+    fun `only the keys of the registered root-key styles collide`() {
+        val ntConfig = NTConfig()
+        ntConfig.registerFormat(JsonFormat.fancyInstance(), SchemaReferenceStyle.rootKey("meta"), "meta")
+        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
+        val error = assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresMetaKeyModel::class.java, reference) }
+        assertTrue(error.message!!.contains("meta"), error.message)
+    }
+}
