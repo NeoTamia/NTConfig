@@ -38,7 +38,7 @@ public record NTConfigWarning(
         boolean removing,
         @NotNull String message,
         @Nullable Throwable cause,
-        ValidationReport report) {
+        @NotNull ValidationReport report) {
     /**
      * Checks the mandatory components and copies the key list, so that later changes of the given
      * list do not leak into the warning. A null {@code report} becomes {@link ValidationReport#empty()},
