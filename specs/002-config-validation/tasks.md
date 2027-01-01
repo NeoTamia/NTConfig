@@ -87,7 +87,7 @@ the public report types, the warning change, the messages, the cache of the vali
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
-  `@SerdeAssert(value = CUSTOM, customCheck = "notBlank")`, a check refusing a blank text, and the defaults
+  `@SerdeAssert(CUSTOM, customCheck = "notBlank")` (Kotlin form), a check refusing a blank text, and the defaults
   `"a"` and `"b"`, valid in both phases; a `CUSTOM` assertion, never exported to the schema, R25, so the
   backstop and the scratch cases of T026 and T032 stay the same once T045 exports `NOT_EMPTY`), `BadDefaultModel`
   (`names: List<String?> = listOf("a", null)`: the item type is nullable in Kotlin so it compiles, and the
@@ -658,7 +658,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `validate` (its scratch conversion, R11), one `ntconfig:deserialization` at `$` for the raw
   `NullPointerException` of night-config (004 E10; `count` is a root field: in a nested section the outer
   loop wraps it at `$.section`), with the hint of R4, never a bare exception; the truncated-path rule of
-  R9: a list `serverList` whose item 1 has a wrong type (replaced) and a backstop cause whose path stops at
+  R9: a one-item list `serverList` whose item 1 has a wrong type (replaced) and a backstop cause whose path stops at
   `$.server-list` (a failure under `serverList[1]`) drops that cause; with item 1 replaced and item 2 kept, a cause truncated at
   `$.server-list` (an independent failure of item 2) is kept, reported at the container; a nested conversion started by the
   default provider of a root field that violates a constraint gives its cause at `$` (the provider message
@@ -685,7 +685,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   conversion error at or above the path"), only when the model `evaluatesRead`, with the drop rules of R9 (replaced paths,
   the same rule at the same path, a held alternative, the schema category of an exported assertion, the
   classes under a replaced value for an empty path); when a type adapter registered on NTConfig claims the
-  root model type, skip the evaluation for the root and add the `ntconfig:assertion` warning at `$` naming the
+  root model type, skip the evaluation of the read for the root and add the `ntconfig:assertion` warning at `$` naming the
   adapter, only when the plan holds an assertion or a constraint (R9), through a package-private lookup of
   `NTConfig.java` that returns the claiming adapter. **Done
   when**: `./gradlew :modules:core:test --tests 'AssertionReportTest' --tests 'AdapterAndBackstopTest'` and
@@ -711,7 +711,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   saves as before. **Expected red**: the save throws the
   `NTConfigException` wrapping the `SerdeConstraintException` of night-config.
 - [ ] T051 [US3] Evaluate the write in the save paths of `NTConfig.java` before rendering, and map a
-  `SerdeConstraintException` or `SerdeAssertException` of the rendering (R4, R23); `NTConfig.java` calls
+  `SerdeConstraintException` or `SerdeAssertException` of the rendering (R4, R23), only when the model
+  `evaluatesWrite` (R9); `NTConfig.java` calls
   `DeclaredConstraints` for both (the evaluation and the mapping of the exception), so it imports nothing of
   the API of 004. **Done when**:
   `./gradlew :modules:core:test --tests 'SaveViolationTest'` and `./gradlew test`. **Commit (T050, T051)**:

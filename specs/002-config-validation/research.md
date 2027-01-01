@@ -403,7 +403,7 @@ whole value validates alone").
     - a value below a replaced one: replaced with it;
     an anomaly of the evaluation at or below a replaced path is **dropped** (that path already holds its
     error, and the replacing value, from the fill source or a fresh instance, is not the value of the
-    file), so a replacement never adds an anomaly, but one: a cause whose path is truncated at a container
+    file), so a replacement never adds an anomaly, with one exception: a cause whose path is truncated at a container
     holding both replaced and kept items is kept (the rule of truncated paths below), so a replacement may
     appear to add that one ambiguous anomaly, at the container. At a kept path, an anomaly of the evaluation is dropped
     **only when the report already holds the same rule there**, found by NTSchema first: an anomaly at the
@@ -499,7 +499,8 @@ whole value validates alone").
     a given configuration, the entry the save of B also uses (`renderModel`); only `serialize(value,
     supplier)` looks up a value serializer for the root, and the contract does not name it. T039 (the check
     of R3 against the release) confirms this reading; if `evaluateWrite` turns out to look up the root, the
-    skip applies to the write too, with the same warning. C detects the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters
+    skip applies to the write too: a save then delivers the same warning through the warning handler, and T050
+    changes its expectation for that case. C detects the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters
     registered on NTConfig, and names the adapter through a package-private lookup of `NTConfig` that returns
     the first registered adapter whose `canHandle` accepts the type (`typeAdapters` is private); a
     general provider registered directly on the deserializer builder of a custom serde context is not
@@ -1155,7 +1156,11 @@ whole value validates alone").
     validation: a `CUSTOM` predicate may refuse to skip a null, and a null then reaches a field night-config
     cannot assign (a primitive). The deserialization of a load meets it (its backstop reports it, R4), and
     `validate` runs the same deserialization on a scratch instance (R11), so a `validate` that succeeds
-    means the load converts the file. For a `NULL_OBJECT`, `findDefaultValueSupplier` takes the `IS_NULL` branch only, never
+    without the "conversion not checked" warning means the load converts the file; when NTConfig cannot
+    build a scratch instance (`validate(Path, T)` of a class without a callable no-argument constructor), the
+    report says so with that warning, and a `validate(path, instance)` cannot check it otherwise: the load
+    of such a model, `load(path, instance)`, converts into the caller's object, which `validate` must not
+    touch. For a `NULL_OBJECT`, `findDefaultValueSupplier` takes the `IS_NULL` branch only, never
     `IS_EMPTY`, and the `IS_EMPTY` and `IS_MISSING` skips do not skip a `NULL_OBJECT` (`v != null &&
     Util.isEmpty(v)`, `Objects::isNull`, `AnnotationProcessor`): those fields keep the nullability of B R8,
     and a primitive with `@SerdeSkipDeserializingIf(IS_EMPTY)` stays non-nullable (night-config would hit
