@@ -354,13 +354,13 @@ final class SchemaGenerator {
     }
 
     private void recordNull(@NotNull Map<String, Set<String>> nulls, @NotNull Type type, @NotNull String key) {
-        final String name = type.getTypeName();
+        final String name = nullsKey(type);
         if (nulls.computeIfAbsent(name, ignored -> new LinkedHashSet<>()).add(key) && describedTypes.contains(name)) nullsChanged = true;
     }
 
     /** Keeps a written value of a key that holds a null at some depth, for the items and values of that key. */
     private void recordNullEntries(@NotNull Type type, @NotNull String key, @NotNull Object value) {
-        final String name = type.getTypeName();
+        final String name = nullsKey(type);
         final List<Object> values = writtenNullItems.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).computeIfAbsent(key,
                 ignored -> new ArrayList<>());
         if (values.contains(value)) return;
@@ -382,6 +382,14 @@ final class SchemaGenerator {
             }
         }
         return false;
+    }
+
+    /**
+     * The name the written nulls of a type are kept under: the one {@code describeSection} reads, so a
+     * raw generic class (a generic root, an unresolved definition) is named with its own type variables.
+     */
+    private static @NotNull String nullsKey(@NotNull Type type) {
+        return type instanceof Class<?> raw ? typeName(raw, SchemaTypes.NONE) : type.getTypeName();
     }
 
     /** The resolved type name of a model class under the type arguments of its occurrence. */
@@ -730,7 +738,7 @@ final class SchemaGenerator {
         if (fresh.failure() != null)
             warn(path, type, SchemaWarning.Reason.DEFAULT_REFUSED, "a fresh instance of " + raw.getName() + " cannot be rendered ("
                     + fresh.failure() + "), so its keys get no default");
-        if (fresh.rendered() != null && fresh.observed().add(type.getTypeName())) observeNulls(type, fresh.rendered());
+        if (fresh.rendered() != null && fresh.observed().add(nullsKey(type))) observeNulls(type, fresh.rendered());
         return describeSection(raw, bindings, fresh.rendered(), fresh.instance(), path);
     }
 

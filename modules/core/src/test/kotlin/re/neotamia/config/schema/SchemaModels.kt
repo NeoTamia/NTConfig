@@ -689,3 +689,10 @@ class GridMenu(
     var named: Map<String, List<String?>> = if (leaf) mapOf("k" to listOf(null)) else emptyMap()
     var sub: List<GridMenu> = if (leaf) emptyList() else listOf(GridMenu(true))
 }
+
+/** A generic recursive class with a key of a fixed type, used as a root. */
+class Tagged<T> {
+    var label: String? = "label"
+    var item: T? = null
+    var next: Tagged<T>? = null
+}

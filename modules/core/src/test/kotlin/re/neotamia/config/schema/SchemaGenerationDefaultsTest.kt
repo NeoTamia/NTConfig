@@ -197,4 +197,17 @@ class SchemaGenerationDefaultsTest {
         val rendered = mapOf("grid" to emptyList<Any>(), "named" to emptyMap<String, Any>(), "sub" to properties(schema)["sub"]!!.metadata().defaultValue())
         assertEquals(emptyList(), Validator.of(schema.document()).validate(rendered).anomalies())
     }
+
+    @Test
+    fun `a null written at a generic root makes the same key of a nested level nullable`() {
+        val root =
+            Tagged<String>().also {
+                it.label = null
+                it.next = Tagged<String>().also { next -> next.label = "x" }
+            }
+        @Suppress("UNCHECKED_CAST")
+        val schema = ntConfig().generateSchema(Tagged::class.java as Class<Tagged<String>>, root, yaml)
+        val next = assertIs<ObjectSchema>(properties(schema)["next"])
+        assertTrue(next.properties()["label"]!!.nullable())
+    }
 }
