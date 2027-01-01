@@ -410,7 +410,7 @@ the key-superset test passes for every test model.
   by editing the golden. **Done when**:
   `./gradlew :modules:core:test --tests 'ExampleModelSchemaGoldenTest'`.
   **Commit (T042, T043)**: `test(core): pin the schema of the example model`.
-- [ ] T044 [US1] Gate of phase 3.
+- [x] T044 [US1] Gate of phase 3.
 
 **Checkpoint**: the schema of any model can be generated and written; no file references it yet. Not to
 release before phase 5 (plan, "Release constraint").
