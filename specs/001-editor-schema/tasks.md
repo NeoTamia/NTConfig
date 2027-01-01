@@ -518,12 +518,12 @@ v3, with one reference line, and the saved file validates against the v3 schema.
   (`VersionUtils.extractVersion`, once) and use it in `SchemaReferences.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'YamlSchemaReferenceVersionTest'`.
   **Commit (T053, T054)**: `feat(core): point the schema reference at the current version of the model`.
-- [ ] T055 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`
+- [x] T055 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`
   (FR-020, FR-024, FR-025, US2 scenario 3): `generateSchema(...).version()` is the version of the default
   instance; `writeTo(dir, reference)` writes `<base>-v3.schema.json`; writing v3 leaves an existing
   `<base>-v2.schema.json` of the same directory untouched. **Expected red**: `version()` is empty (the
   generator does not read it).
-- [ ] T056 [US2] Read the version of the default instance in `SchemaGenerator.java`. **Done when**:
+- [x] T056 [US2] Read the version of the default instance in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReleaseTest'`.
   **Commit (T055, T056)**: `feat(core): name the schema files after the version of the model`.
 - [ ] T057 [US2] Gate of phase 5.

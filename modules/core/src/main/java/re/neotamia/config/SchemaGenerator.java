@@ -2,6 +2,7 @@ package re.neotamia.config;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.saveable.Saveable;
 import re.neotamia.config.saveable.SaveableCommented;
 import re.neotamia.config.schema.GeneratedSchema;
@@ -145,7 +146,8 @@ final class SchemaGenerator {
             resetPass();
             final SchemaDocument built = describeDocument(type, rendered, defaults);
             checkDescribes(built, rendered);
-            return GeneratedSchema.of(built, null, warnings);
+            // The version of the default instance names the schema file of this release (research R19).
+            return GeneratedSchema.of(built, VersionUtils.extractVersion(defaults), warnings);
         } catch (InvalidSchemaException e) {
             throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
                     + " report it with the model.", e);
