@@ -90,7 +90,37 @@ final class SchemaGenerator {
         final SchemaDocument.Builder document = SchemaDocument.builder().root(root);
         for (final Map.Entry<String, ObjectSchema.Builder> definition : definitions.entrySet())
             document.define(definition.getKey(), definition.getValue());
-        return GeneratedSchema.of(document.build(), null, warnings);
+        final SchemaDocument built = document.build();
+        checkDescribes(built, rendered);
+        return GeneratedSchema.of(built, null, warnings);
+    }
+
+    /**
+     * The key-superset invariant (rule 2, FR-008): every key path of the rendered default tree (the keys
+     * of its sections, the indexes of its lists) is described by the schema. A violation is a bug of
+     * NTConfig: the schema would disagree with the file the save writes.
+     *
+     * @param document the generated document
+     * @param rendered the rendered default tree
+     * @throws NTConfigException naming the first key path the document does not describe
+     */
+    static void checkDescribes(@NotNull SchemaDocument document, @NotNull UnmodifiableConfig rendered) {
+        checkDescribes(document, rendered, Path.root());
+    }
+
+    private static void checkDescribes(@NotNull SchemaDocument document, @Nullable Object value, @NotNull Path path) {
+        if (value instanceof UnmodifiableConfig section) {
+            for (final UnmodifiableConfig.Entry entry : section.entrySet()) checkPath(document, entry.getRawValue(), path.key(entry.getKey()));
+        } else if (value instanceof List<?> items) {
+            for (int index = 0; index < items.size(); index++) checkPath(document, items.get(index), path.index(index));
+        }
+    }
+
+    private static void checkPath(@NotNull SchemaDocument document, @Nullable Object value, @NotNull Path path) {
+        if (!SchemaShapes.describes(document, path))
+            throw new NTConfigException("The generated schema does not describe the saved key " + path
+                    + ": this is a bug of NTConfig, please report it with the model.");
+        checkDescribes(document, value, path);
     }
 
     /**

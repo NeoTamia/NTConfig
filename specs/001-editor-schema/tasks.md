@@ -381,7 +381,7 @@ the key-superset test passes for every test model.
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationPermissiveTest'`.
   **Commit (T038, T039)**: `feat(core): describe adapters and unknown types permissively, with warnings`.
-- [ ] T040 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaKeySupersetTest.kt` (package
+- [x] T040 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaKeySupersetTest.kt` (package
   `re.neotamia.config`: it calls `SchemaShapes` and the invariant check of `SchemaGenerator`)
   (FR-008, SC-002, rule 2): for every model of `SchemaModels.kt` and `ExampleModel`, in YAML, JSON and TOML
   and with the kebab, snake and identity naming strategies (the TOML leg leaves out the models that render
@@ -392,7 +392,7 @@ the key-superset test passes for every test model.
   invariant check of `SchemaGenerator`, given a hand-built document missing one key of a rendered tree,
   throws `NTConfigException` whose message holds that JSONPath. **Expected red**: the invariant check does
   not exist (does not compile).
-- [ ] T041 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
+- [x] T041 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaKeySupersetTest'`.
   **Commit (T040, T041)**: `feat(core): check that the schema covers every saved key`.
 - [ ] T042 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
