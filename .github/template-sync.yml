@@ -1,0 +1,20 @@
+# NTConfig was not generated from the template, so the parent is named here.
+# The sync reads only the parent-side keys of this file (source, source_ref, source_sha,
+# prefer_branch, local_exclude, local_exclude_parent): what is synced and how (three_way,
+# merge_toml, exclude, identity) comes from the parent's own .github/template-sync.yml.
+source: NeoTamia/kotlin-template
+source_ref:
+prefer_branch: dev
+
+# Template files NTConfig has no counterpart for: a template change to one of them would otherwise
+# create a file made only of conflict markers. Template fixes to these files never reach NTConfig.
+local_exclude_parent: NeoTamia/kotlin-template
+local_exclude:
+  # The template's `<prefix>-kotlin` ships the stdlib; NTConfig only has `ntconfig-kotlin-provided`.
+  - buildSrc/src/main/kotlin/ntconfig-kotlin.gradle.kts
+  - buildSrc/src/main/kotlin/ntconfig-application.gradle.kts
+  # NTConfig's counterpart is `CheckNoProductionKotlinTask.kt`.
+  - buildSrc/src/main/kotlin/NoKotlinInMainTask.kt
+  # NTConfig's counterpart is `ModuleNames.kt`.
+  - buildSrc/src/main/kotlin/ModuleCoordinates.kt
+  - buildSrc/src/main/kotlin/TemplateCoordinates.kt
