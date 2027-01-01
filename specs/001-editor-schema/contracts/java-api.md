@@ -60,10 +60,11 @@ public class NTConfig {
                                @NotNull String... extensions);
 
     /**
-     * The reference style registered for the class of {@code format}, else for its nearest superclass, else
-     * for an interface it implements (the walk of the naming strategies); none() when there is none. A
-     * style is registered under the class of the format, or under its superclass for an anonymous class
-     * (night-config's JSON instances), so fancy and minimal JSON share the style registered by the module.
+     * The reference style registered for the class of {@code format}, else for its nearest superclass
+     * (never {@code Object}); none() when there is none. A style is registered under the class of the
+     * format, or under its superclass for an anonymous class (night-config's JSON instances), so fancy and
+     * minimal JSON share the style registered by the module; an anonymous class implementing
+     * {@code ConfigFormat} directly keeps its own class.
      */
     public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format);
 

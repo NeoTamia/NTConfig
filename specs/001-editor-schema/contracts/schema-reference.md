@@ -45,7 +45,9 @@ version: 3
 - Every header line, and every line of the comment of the first top-level key (of the model and of the
   file), that starts with the prefix once trimmed is removed before the current line is written, as is
   every such line of the footer of a file with no key (where the parser puts its comments): one reference
-  line at most (FR-027, SC-004). The other lines, empty ones included, are kept as they are. The match is on
+  line at most (FR-027, SC-004). The other lines, empty ones included, are kept as they are, but a block
+  left with reference lines and empty `#` lines only is removed whole; a file header made only of such
+  lines is no header, so the header the model declares follows the reference line. The match is on
   the trimmed prefix exactly: a line with other spacing inside the prefix or another letter case
   (`#   yaml-language-server:   $schema=`) is not a reference line and is kept (research R15).
 - With no reference set for the model, the header of the file is written back unchanged.

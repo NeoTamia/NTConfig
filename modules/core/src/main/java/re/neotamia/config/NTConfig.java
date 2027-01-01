@@ -332,7 +332,7 @@ public class NTConfig {
             if (fileTree != null) copyUserComments(fileTree, rendered);
             final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
             SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
-                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree);
+                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree, declaredHeader(config));
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
@@ -439,6 +439,12 @@ public class NTConfig {
      * @param <T>        the configuration type
      * @return the rendered tree, in memory
      */
+    /** The header the model declares ({@code @ConfigHeader}), or null. */
+    private static @Nullable String declaredHeader(@NotNull Object config) {
+        final ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
+        return header == null || header.value().isEmpty() ? null : header.value();
+    }
+
     private <T> @NotNull Config renderModel(@NotNull T config, @NotNull Conversion conversion) {
         final CommentedConfig rendered = CommentedConfig.inMemory();
         writeModel(rendered, config, conversion);
@@ -856,8 +862,8 @@ public class NTConfig {
     /**
      * Registers a configuration format with its file extensions and the way a schema reference is written
      * in its files (research R14 of spec 001). The style is kept per format class (an anonymous class, as
-     * night-config gives its JSON instances, counts as its superclass), and found for the subclasses too,
-     * as the naming strategies are: a format registered again with a style replaces it.
+     * night-config gives its JSON instances, counts as its superclass, unless that is {@code Object}), and
+     * found for the subclasses too: a format registered again with a style replaces it.
      *
      * @param format     the configuration format to register; must not be null
      * @param style      how its files carry a schema reference; {@link SchemaReferenceStyle#none()} for none
@@ -880,28 +886,29 @@ public class NTConfig {
      * {@code format}.
      *
      * @param format the format
-     * @return the style registered for the class of the format, or for the nearest superclass or
-     *         interface; {@link SchemaReferenceStyle#none()} when there is none
+     * @return the style registered for the class of the format, or for its nearest superclass;
+     *         {@link SchemaReferenceStyle#none()} when there is none
      */
     public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format) {
         Objects.requireNonNull(format, "format");
         final Map<Class<?>, SchemaReferenceStyle> styles = formatReferenceStyles;
         if (styles.isEmpty()) return SchemaReferenceStyle.none();
-        // The walk of getNamingStrategy(ConfigFormat): the class, its superclasses, then the interfaces.
-        for (Class<?> type = format.getClass(); type != null; type = type.getSuperclass()) {
+        // The class, then its superclasses, never Object: a style is always registered under a class.
+        for (Class<?> type = format.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
             final SchemaReferenceStyle style = styles.get(type);
             if (style != null) return style;
-        }
-        for (final var entry : styles.entrySet()) {
-            if (entry.getKey().isInterface() && entry.getKey().isInstance(format)) return entry.getValue();
         }
         return SchemaReferenceStyle.none();
     }
 
-    /** The class a style is registered under: the class of the format, or its superclass for an anonymous one. */
+    /**
+     * The class a style is registered under: the class of the format, or the superclass of an anonymous
+     * one (night-config's JSON instances), but never {@code Object}: an anonymous class that implements
+     * {@code ConfigFormat} directly keeps its own class.
+     */
     private static @NotNull Class<?> styleClass(@NotNull ConfigFormat<?> format) {
         Class<?> type = format.getClass();
-        while (type.isAnonymousClass() && type.getSuperclass() != null) type = type.getSuperclass();
+        while (type.isAnonymousClass() && type.getSuperclass() != null && type.getSuperclass() != Object.class) type = type.getSuperclass();
         return type;
     }
 
@@ -941,7 +948,8 @@ public class NTConfig {
      * @param <T>       the model type
      * @param type      the model class
      * @param defaults  the default instance, whose version the reference names; an instance of {@code type}
-     * @param reference where the schemas of the model are published, or null to disable
+     * @param reference where the schemas of the model are published, or null to disable (which
+     *                  {@link #setSchemaReference(Class, SchemaReference)} does without a default instance)
      * @throws IllegalArgumentException when {@code defaults} is not an instance of {@code type}
      * @throws NTConfigException        with a non-null reference, when a root field of the model has, as its
      *                                  fixed key ({@code @SerdeKey}, {@code @SerdeConfig(key)}), the key of a

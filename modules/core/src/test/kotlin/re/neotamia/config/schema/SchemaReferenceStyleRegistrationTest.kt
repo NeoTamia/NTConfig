@@ -7,9 +7,14 @@ import re.neotamia.config.NTConfig
 import re.neotamia.config.NTConfigException
 import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig
 import re.neotamia.nightconfig.core.serde.annotations.SerdeKey
+import re.neotamia.nightconfig.core.Config
+import re.neotamia.nightconfig.core.ConfigFormat
+import re.neotamia.nightconfig.core.io.ConfigParser
+import re.neotamia.nightconfig.core.io.ConfigWriter
 import re.neotamia.nightconfig.json.JsonFormat
 import re.neotamia.nightconfig.toml.TomlFormat
 import re.neotamia.nightconfig.yaml.YamlFormat
+import java.util.function.Supplier
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -127,5 +132,27 @@ class SchemaReferenceStyleRegistrationTest {
         assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
         val error = assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresMetaKeyModel::class.java, reference) }
         assertTrue(error.message!!.contains("meta"), error.message)
+    }
+
+    @Test
+    fun `an anonymous format implementing ConfigFormat directly keeps its style to itself`() {
+        val custom =
+            object : ConfigFormat<Config> {
+                override fun createWriter(): ConfigWriter = JsonFormat.fancyInstance().createWriter()
+
+                override fun createParser(): ConfigParser<Config> = JsonFormat.fancyInstance().createParser()
+
+                override fun createConfig(mapCreator: Supplier<MutableMap<String, Any>>): Config = Config.of(mapCreator, this)
+
+                override fun supportsComments(): Boolean = false
+            }
+        val ntConfig = NTConfig()
+        ntConfig.registerFormat(custom, SchemaReferenceStyle.rootKey("\$custom"), "custom")
+        assertEquals(SchemaReferenceStyle.rootKey("\$custom"), ntConfig.getSchemaReferenceStyle(custom))
+        assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(YamlFormat.defaultInstance()))
+        assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(JsonFormat.fancyInstance()))
+        assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(TomlFormat.instance()))
+        // Its key is not a collision for a model saved in another format either.
+        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
     }
 }

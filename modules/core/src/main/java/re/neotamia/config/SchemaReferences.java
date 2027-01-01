@@ -29,13 +29,14 @@ final class SchemaReferences {
      * @param style     the reference style of the format of the file
      * @param reference the reference to write, or null when the model has none: the tree is left as it is
      * @param fileTree  the tree read from the file, or null when there is none
+     * @param declared  the header the model declares ({@code @ConfigHeader}), or null
      */
     static void splice(@NotNull Config rendered, @NotNull SchemaReferenceStyle style, @Nullable String reference,
-                       @Nullable UnmodifiableConfig fileTree) {
+                       @Nullable UnmodifiableConfig fileTree, @Nullable String declared) {
         switch (style) {
             case SchemaReferenceStyle.HeaderLine headerLine -> {
                 if (reference != null && rendered instanceof CommentedConfig commented)
-                    spliceHeaderLine(commented, headerLine.prefix(), reference, fileTree);
+                    spliceHeaderLine(commented, headerLine.prefix(), reference, fileTree, declared);
             }
             case SchemaReferenceStyle.RootKey ignored -> {
                 // Written by phase 6 of spec 001.
@@ -52,10 +53,11 @@ final class SchemaReferences {
      * file whose blank line after the header was removed by hand reads the reference as that comment), and,
      * for a file with no key, from its footer (where the parser puts its comments); then the current
      * reference becomes the first header line, above the rest of the header. The other lines are kept as
-     * they are, empty ones included.
+     * they are, empty ones included; a block left with empty lines only is removed whole, and a header left
+     * so is replaced by the header the model declares.
      */
     private static void spliceHeaderLine(@NotNull CommentedConfig rendered, @NotNull String prefix, @NotNull String reference,
-                                         @Nullable UnmodifiableConfig fileTree) {
+                                         @Nullable UnmodifiableConfig fileTree, @Nullable String declared) {
         final String trimmedPrefix = prefix.trim();
         for (final String key : firstKeys(rendered, fileTree)) {
             final List<String> keyPath = Collections.singletonList(key);
@@ -74,7 +76,9 @@ final class SchemaReferences {
         final List<String> lines = new ArrayList<>();
         lines.add(prefix + reference);
         if (kept != null) {
+            // A header made only of reference lines is no header: the model's own follows the reference.
             if (!allBlank(kept)) lines.addAll(kept);
+            else if (declared != null && !declared.isBlank()) lines.addAll(List.of(declared.split("\n", -1)));
         } else if (header != null && !header.isBlank()) {
             lines.addAll(List.of(header.split("\n", -1)));
         }
