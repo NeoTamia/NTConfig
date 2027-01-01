@@ -653,10 +653,10 @@ it reports nothing and backs nothing up.
   announced to NTConfig" nothing to add; add to the open points of C the two items of plan.md (open points
   3 and 4) if C is not planned yet. **Done when**: `grep -n "001-editor-schema" docs/roadmap.md` shows the
   updated row. **Commit**: `docs(roadmap): mark spec B as delivered`.
-- [ ] T072 Run [quickstart.md](quickstart.md) sections 1 to 5, the manual VS Code check (SC-001) included,
+- [x] T072 Run [quickstart.md](quickstart.md) sections 1 to 5, the manual VS Code check (SC-001) included,
   and record the outcome of each step in the PR description of phase 7. **Done when**: every step gives the
   expected result, or a failure is reported with its step.
-- [ ] T073 Gate of phase 7.
+- [x] T073 Gate of phase 7.
 
 ---
 
