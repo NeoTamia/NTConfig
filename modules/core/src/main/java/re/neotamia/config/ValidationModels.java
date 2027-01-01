@@ -100,13 +100,15 @@ final class ValidationModels {
     }
 
     /**
-     * The walk plan of a model: the walker of its format, the fields of every model class reachable from
+     * The walk plan of a model: the walker of its format, the fields of every model section reachable from
      * the root through the declared types, and the probe kind of a declared type.
      *
      * @param walker   the walker of the format
-     * @param sections the fields of each model class, with their keys
+     * @param sections the fields of each model section, with their keys, by resolved type: a generic class
+     *                 used under two type arguments ({@code Box<String>}, {@code Box<Integer>}) is two
+     *                 sections
      */
-    record Plan(@NotNull ModelValueWalker walker, @NotNull Map<Class<?>, List<ModelValueWalker.Member>> sections) {
+    record Plan(@NotNull ModelValueWalker walker, @NotNull Map<Type, List<ModelValueWalker.Member>> sections) {
         private static final Set<Class<?>> FLOATING = Set.of(float.class, Float.class, double.class, Double.class);
         /** The temporals the fork reads from a text, with a format the schema checks. */
         private static final Set<Class<?>> READABLE_TEMPORALS = Set.of(LocalDate.class, LocalTime.class, LocalDateTime.class, Instant.class);
@@ -183,20 +185,39 @@ final class ValidationModels {
         return new Model(schema, Validator.of(schema, NORMAL), Validator.of(schema, STRICT), new Plan(walker, sections(walker, model)));
     }
 
-    /** The fields of every model class reachable from the root through sections, lists and maps. */
-    private static @NotNull Map<Class<?>, List<ModelValueWalker.Member>> sections(@NotNull ModelValueWalker walker, @NotNull Class<?> model) {
-        final Map<Class<?>, List<ModelValueWalker.Member>> sections = new LinkedHashMap<>();
-        final List<Type> pending = new ArrayList<>(List.of(model));
+    /**
+     * The fields of every model section reachable from the root through sections, lists and maps, by resolved
+     * type. A class met again under other type arguments on a descent is kept with its variables unresolved,
+     * as the walk of research R7 follows it, so the resolution ends.
+     */
+    private static @NotNull Map<Type, List<ModelValueWalker.Member>> sections(@NotNull ModelValueWalker walker, @NotNull Class<?> model) {
+        final Map<Type, List<ModelValueWalker.Member>> sections = new LinkedHashMap<>();
+        final List<Pending> pending = new ArrayList<>(List.of(new Pending(model, List.of())));
         while (!pending.isEmpty()) {
-            final Type type = pending.removeLast();
-            final Class<?> raw = SchemaTypes.rawClass(type);
-            if (raw == null || sections.containsKey(raw)) continue;
+            final Pending next = pending.removeLast();
+            final Class<?> raw = SchemaTypes.rawClass(next.type());
+            if (raw == null) continue;
+            final boolean again = next.above().stream().anyMatch(seen -> raw.equals(SchemaTypes.rawClass(seen))
+                    && !seen.getTypeName().equals(next.type().getTypeName()));
+            final Type type = again ? raw : next.type();
+            if (sections.containsKey(type)) continue;
             final List<ModelValueWalker.Member> members = walker.members(type);
-            sections.put(raw, members);
-            for (final ModelValueWalker.Member member : members) pending.addAll(sectionTypes(walker, member.type()));
+            sections.put(type, members);
+            final List<Type> above = new ArrayList<>(next.above());
+            above.add(type);
+            for (final ModelValueWalker.Member member : members)
+                for (final Type section : sectionTypes(walker, member.type())) pending.add(new Pending(section, List.copyOf(above)));
         }
         return Map.copyOf(sections);
     }
+
+    /**
+     * A section type to describe, with the section types above it on its descent.
+     *
+     * @param type  the resolved type
+     * @param above the types of the sections that hold it, outermost first
+     */
+    private record Pending(@NotNull Type type, @NotNull List<Type> above) {}
 
     /** The model sections a declared type holds: itself, or the items and values of its containers. */
     private static @NotNull List<Type> sectionTypes(@NotNull ModelValueWalker walker, @NotNull Type type) {

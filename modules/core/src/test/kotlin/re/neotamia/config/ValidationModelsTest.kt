@@ -160,6 +160,36 @@ class ValidationModelsTest {
         assertSame(second, ntConfig.model(ClearingModel::class.java))
     }
 
+    /** A generic section. */
+    class Box<T> {
+        var value: T? = null
+    }
+
+    /** The same generic section under two type arguments. */
+    class Boxes {
+        var texts: Box<String> = Box()
+        var numbers: Box<Int> = Box()
+    }
+
+    @Test
+    fun aGenericSectionKeepsTheArgumentsOfEachUse() {
+        val sections = ntConfig().model(Boxes::class.java).plan().sections()
+
+        val boxes = sections.filterKeys { SchemaTypes.rawClass(it) == Box::class.java }
+        assertEquals(
+            setOf<Any?>(String::class.java, Integer::class.java),
+            boxes.values.map { members -> members.single().type() }.toSet(),
+        )
+    }
+
+    @Test
+    fun aGenericClassHoldingItselfUnderOtherArgumentsEnds() {
+        val sections = ntConfig().model(ModelValueWalkerTest.NodeHolder::class.java).plan().sections()
+
+        val nodes = sections.keys.filter { SchemaTypes.rawClass(it) == ModelValueWalkerTest.Node::class.java }
+        assertEquals(setOf("re.neotamia.config.ModelValueWalkerTest\$Node<java.lang.String>", "re.neotamia.config.ModelValueWalkerTest\$Node"), nodes.map { it.typeName }.toSet())
+    }
+
     @Test
     fun theModelKeepsTheSchemaOfSpecB() {
         val ntConfig = ntConfig()
