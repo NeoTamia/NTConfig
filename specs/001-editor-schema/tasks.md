@@ -291,7 +291,7 @@ the key-superset test passes for every test model.
   default for which `SchemaJsonValues.toJson` returns `NO_VALUE` in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationMetadataTest'`.
   **Commit (T028, T029)**: `feat(core): describe comments, missing values and skipped keys`.
-- [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
+- [x] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
   (FR-002; type mapping rows `BigInteger` to `Path`): `LocalDate` `date`, `LocalTime` and `LocalDateTime`
   the local formats (written as a pattern), `Instant` `date-time`, `OffsetDateTime` and `ZonedDateTime`
   plain texts, `UUID` `uuid`, `URL` `uri` with an absolute default (T074 covers the elements and a refused
@@ -299,7 +299,7 @@ the key-superset test passes for every test model.
   default validates against its own shape; `uri-reference` is deferred, R25), `Path`/`File` plain texts, `BigInteger` and `BigDecimal`
   the `anyOf` of R6 with the text default; the default of a `LocalTime` of `10:00` validates against its
   own shape (NTSchema `Validator`). **Expected red**: the shapes are `any()` (the fallback of T025).
-- [ ] T031 [US1] Add the text-format rows to `SchemaTypeShapes.java`. **Done when**:
+- [x] T031 [US1] Add the text-format rows to `SchemaTypeShapes.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationTextFormatsTest'`.
   **Commit (T030, T031)**: `feat(core): describe dates, identifiers and big numbers`.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
