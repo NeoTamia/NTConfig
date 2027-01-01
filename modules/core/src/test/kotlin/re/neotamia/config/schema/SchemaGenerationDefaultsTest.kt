@@ -165,4 +165,26 @@ class SchemaGenerationDefaultsTest {
         assertTrue(assertIs<StringSchema>(names.items()).nullable())
         assertEquals(listOf("a", null), names.metadata().defaultValue())
     }
+
+    @Test
+    fun `fresh instances that differ at each construction are rendered once per generation`() {
+        repeat(2) {
+            val skip = generate(SkipFlipHolder::class.java)
+            assertTrue(skip.warnings().all { it.reason() == SchemaWarning.Reason.DEFAULT_REFUSED && it.path() == Path.of("items", "b") }, skip.warnings().toString())
+            for (type in listOf(SkipFlopHolder::class.java, NullFlipHolder::class.java, SubtypeFlipHolder::class.java)) {
+                val schema = generate(type)
+                assertTrue(schema.warnings().none { it.reason() == SchemaWarning.Reason.DEFAULT_REFUSED }, "$type: ${schema.warnings()}")
+            }
+        }
+    }
+
+    @Test
+    fun `written nulls of fresh renders and of items inside children are accepted`() {
+        for (type in listOf(MenusHolder::class.java, OptionalMenuHolder::class.java, TaggedParent::class.java)) {
+            val schema = generate(type)
+            assertTrue(schema.warnings().isEmpty(), "$type: ${schema.warnings()}")
+        }
+        val children = assertIs<ArraySchema>(properties(generate(TaggedParent::class.java))["children"])
+        assertEquals(listOf(mapOf("tags" to listOf(null))), children.metadata().defaultValue())
+    }
 }

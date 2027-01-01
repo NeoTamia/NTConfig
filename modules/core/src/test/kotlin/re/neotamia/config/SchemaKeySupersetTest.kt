@@ -37,6 +37,8 @@ import re.neotamia.config.schema.adaptersOfAdaptedModel
 import re.neotamia.config.schema.allRootModels
 import re.neotamia.config.schema.BadFreshModel
 import re.neotamia.config.schema.Menu
+import re.neotamia.config.schema.OptionalMenuHolder
+import re.neotamia.config.schema.TaggedParent
 import re.neotamia.config.schema.MenuHolder
 import re.neotamia.config.schema.RegistryModel
 import re.neotamia.config.schema.ServersModel
@@ -78,7 +80,7 @@ class SchemaKeySupersetTest {
                 SectionsModel::class.java, GenericRoot::class.java, SelfNode::class.java, MutualA::class.java, GenericNodesModel::class.java,
                 GrowingModel::class.java, SameNameModel::class.java, MetadataModel::class.java, NullItemsModel::class.java,
                 BadFreshModel::class.java, NonNullItemsModel::class.java, Menu::class.java, MenuHolder::class.java, ServersModel::class.java,
-                RegistryModel::class.java,
+                RegistryModel::class.java, OptionalMenuHolder::class.java, TaggedParent::class.java,
             )
 
         /** The JSON writer writes NaN and infinities as bare words, which its parser refuses. */

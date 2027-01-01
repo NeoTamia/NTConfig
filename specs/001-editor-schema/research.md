@@ -255,7 +255,12 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   unknown to the declared class); `UNMAPPED_TYPE` for a type no row maps; the defaults are checked in a
   second pass, against the shapes and the finished definitions of a first pass (defaults do not change
   shapes), once per key, so a default that reaches a definition still being built is not accepted by
-  mistake; the items and values of a raw
+  mistake; the fresh instance of each class is built and rendered once per generation, so that both passes
+  describe the same tree (a constructor may give another object each time), and a key the two passes
+  disagree on gets no default (`DEFAULT_REFUSED`); the check document nests the recorded shapes by the
+  digits of their index, so checking every default stays linear in the number of keys; the written nulls
+  of fresh renders, and the null items and values of written lists and maps, are recorded as the keys'
+  ones (R8); the items and values of a raw
   container, and an unresolved map key, are `UNRESOLVED_TYPE`. The elements of an adapted type take the
   written form of the first written item or value (R10).
 

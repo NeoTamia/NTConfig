@@ -79,11 +79,23 @@ final class SchemaGenerator {
     private final Map<String, ObjectSchema.Builder> definitions = new LinkedHashMap<>();
     /** The keys of each model class (by resolved type name) where a written value holds a null. */
     private final Map<String, Set<String>> writtenNulls = new LinkedHashMap<>();
+    /** The keys of each model class whose written list or map holds a null item or value. */
+    private final Map<String, Set<String>> writtenNullItems = new LinkedHashMap<>();
+    /** The resolved type names whose sections were described, to know when a later null changes one. */
+    private final Set<String> describedTypes = new LinkedHashSet<>();
+    /** Whether a null was recorded for a type already described in the current pass. */
+    private boolean nullsChanged;
+    /** The fresh instance of each class and its render, built once per generation (R4): both passes see it. */
+    private final Map<Class<?>, Fresh> freshInstances = new LinkedHashMap<>();
+    /** The path of each occurrence whose shape the first pass recorded, in descent order. */
+    private final List<Path> checkedPaths = new ArrayList<>();
     /**
      * The shape of each occurrence whose default is checked, in descent order, built by the first pass
      * (shapes only); null for the occurrences the second pass does not check.
      */
     private final List<Schema> checkedShapes = new ArrayList<>();
+    /** The number of digits of the keys of the check document, one nested level per digit. */
+    private int checkDigits;
     /** Validates the defaults of the second pass against {@link #checkedShapes}; null during the first pass. */
     private @Nullable Validator defaultsValidator;
     /** The index of the next occurrence in descent order, the same in both passes. */
@@ -120,13 +132,17 @@ final class SchemaGenerator {
         try {
             // Defaults do not change shapes: a first pass builds every shape, definitions included, so that
             // the second pass checks each default once, against finished shapes (research R5, R25).
-            final SchemaDocument shapes = describeDocument(type, rendered, defaults);
+            // A null found in a fresh render after its class was described changes a shape: describe again.
+            SchemaDocument shapes;
+            int attempts = 0;
+            do {
+                resetPass();
+                checkedShapes.clear();
+                checkedPaths.clear();
+                shapes = describeDocument(type, rendered, defaults);
+            } while (nullsChanged && ++attempts < 8);
             defaultsValidator = Validator.of(checkDocument(shapes));
-            warnings.clear();
-            definitionNames.clear();
-            definitions.clear();
-            occurrenceIndex = 0;
-            refusals = 0;
+            resetPass();
             final SchemaDocument built = describeDocument(type, rendered, defaults);
             checkDescribes(built, rendered);
             return GeneratedSchema.of(built, null, warnings);
@@ -134,6 +150,17 @@ final class SchemaGenerator {
             throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
                     + " report it with the model.", e);
         }
+    }
+
+    /** Forgets what one pass built, keeping the fresh instances and the written nulls. */
+    private void resetPass() {
+        warnings.clear();
+        definitionNames.clear();
+        definitions.clear();
+        describedTypes.clear();
+        nullsChanged = false;
+        occurrenceIndex = 0;
+        refusals = 0;
     }
 
     private @NotNull SchemaDocument describeDocument(@NotNull Class<?> type, @NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
@@ -147,24 +174,60 @@ final class SchemaGenerator {
     }
 
     /**
-     * One document holding, as the properties {@code d<index>} of an open root, the shape of every
-     * occurrence whose default the second pass checks, with the definitions of the first pass: one build,
-     * then one validation per default, at its own key.
+     * One document holding the shape of every occurrence whose default the second pass checks, with the
+     * definitions of the first pass, built once. Each shape sits under the digits of its index, one nested
+     * open object per digit ({@code 0 -> 4 -> 2} for 42 of 100), so a validation visits ten properties per
+     * level, not every shape: checking every default is linear in the number of keys (times the digits).
      */
     private @NotNull SchemaDocument checkDocument(@NotNull SchemaDocument shapes) {
-        final ObjectSchema.Builder root = Schemas.object().open();
+        checkDigits = Math.max(1, String.valueOf(Math.max(0, checkedShapes.size() - 1)).length());
+        final Map<String, Object> tree = new LinkedHashMap<>();
         for (int index = 0; index < checkedShapes.size(); index++) {
             final Schema shape = checkedShapes.get(index);
-            if (shape != null) root.property(checkedKey(index), shape);
+            if (shape == null) continue;
+            Map<String, Object> level = tree;
+            final List<String> digits = checkedKey(index);
+            for (int depth = 0; depth < digits.size() - 1; depth++) {
+                @SuppressWarnings("unchecked")
+                final Map<String, Object> child = (Map<String, Object>) level.computeIfAbsent(digits.get(depth), ignored -> new LinkedHashMap<>());
+                level = child;
+            }
+            level.put(digits.getLast(), shape);
         }
-        final SchemaDocument.Builder document = SchemaDocument.builder().root(root);
+        final SchemaDocument.Builder document = SchemaDocument.builder().root(checkLevel(tree));
         for (final Map.Entry<String, Schema> definition : shapes.definitions().entrySet())
             document.define(definition.getKey(), definition.getValue());
         return document.build();
     }
 
-    private static @NotNull String checkedKey(int index) {
-        return "d" + index;
+    private static @NotNull ObjectSchema.Builder checkLevel(@NotNull Map<String, Object> level) {
+        final ObjectSchema.Builder object = Schemas.object().open();
+        for (final Map.Entry<String, Object> entry : level.entrySet()) {
+            if (entry.getValue() instanceof Schema shape) object.property(entry.getKey(), shape);
+            else {
+                @SuppressWarnings("unchecked")
+                final Map<String, Object> child = (Map<String, Object>) entry.getValue();
+                object.property(entry.getKey(), checkLevel(child));
+            }
+        }
+        return object;
+    }
+
+    /** The keys of an index in the check document: its digits, left-padded to {@link #checkDigits}. */
+    private @NotNull List<String> checkedKey(int index) {
+        final String text = String.valueOf(index);
+        final List<String> digits = new ArrayList<>();
+        for (int pad = text.length(); pad < checkDigits; pad++) digits.add("0");
+        for (final char digit : text.toCharArray()) digits.add(String.valueOf(digit));
+        return digits;
+    }
+
+    /** A value placed at the keys of an index in the check document. */
+    private @NotNull Object atCheckedKey(int index, @Nullable Object json) {
+        Object value = json;
+        final List<String> digits = checkedKey(index);
+        for (int depth = digits.size() - 1; depth >= 0; depth--) value = Collections.singletonMap(digits.get(depth), value);
+        return value;
     }
 
     /**
@@ -195,9 +258,11 @@ final class SchemaGenerator {
                 final List<String> keyPath = Collections.singletonList(ConfigKeys.keyOf(field, namingStrategy));
                 if (!section.contains(keyPath)) continue;
                 final Object value = section.getRaw(keyPath);
-                if (value == null || value instanceof NullObject)
-                    writtenNulls.computeIfAbsent(type.getTypeName(), ignored -> new LinkedHashSet<>()).add(keyPath.getFirst());
-                else observeNulls(SchemaTypes.resolve(field.getGenericType(), bindings), value);
+                if (value == null || value instanceof NullObject) recordNull(writtenNulls, type, keyPath.getFirst());
+                else {
+                    if (holdsNullEntry(value)) recordNull(writtenNullItems, type, keyPath.getFirst());
+                    observeNulls(SchemaTypes.resolve(field.getGenericType(), bindings), value);
+                }
             }
             bindings = SchemaTypes.superclassBindings(owner, bindings);
         }
@@ -270,16 +335,34 @@ final class SchemaGenerator {
         }
         for (final Map.Entry<String, Occurrence> entry : declared.entrySet()) ordered.putIfAbsent(entry.getKey(), entry.getValue());
 
-        final Set<String> nulls = writtenNulls.getOrDefault(typeName(type, bindings), Set.of());
+        final String name = typeName(type, bindings);
+        describedTypes.add(name);
+        final Set<String> nulls = writtenNulls.getOrDefault(name, Set.of());
+        final Set<String> nullItems = writtenNullItems.getOrDefault(name, Set.of());
         final ObjectSchema.Builder section = Schemas.object().closed();
         for (final Occurrence occurrence : ordered.values()) {
-            final SchemaBuilder<?, ?> shape = describe(occurrence);
             // A value written elsewhere (an item, a level of a recursive class) is null there (R8).
-            if (nulls.contains(occurrence.key()) && !occurrence.field().getType().isPrimitive() && !declaresNonNull(occurrence.field()))
-                shape.nullable(true);
-            section.property(occurrence.key(), shape);
+            final boolean nullable = nulls.contains(occurrence.key()) && !occurrence.field().getType().isPrimitive()
+                    && !declaresNonNull(occurrence.field());
+            section.property(occurrence.key(), describe(occurrence, nullable, nullItems.contains(occurrence.key())));
         }
         return section;
+    }
+
+    private void recordNull(@NotNull Map<String, Set<String>> nulls, @NotNull Type type, @NotNull String key) {
+        final String name = type.getTypeName();
+        if (nulls.computeIfAbsent(name, ignored -> new LinkedHashSet<>()).add(key) && describedTypes.contains(name)) nullsChanged = true;
+    }
+
+    /** Whether a written list holds a null item, or a written map (a section) a null value. */
+    private static boolean holdsNullEntry(@Nullable Object value) {
+        if (value instanceof List<?> items) {
+            for (final Object item : items) if (item == null || item instanceof NullObject) return true;
+        } else if (value instanceof UnmodifiableConfig entries) {
+            for (final UnmodifiableConfig.Entry entry : entries.entrySet())
+                if (entry.getRawValue() == null || entry.getRawValue() instanceof NullObject) return true;
+        }
+        return false;
     }
 
     /** The resolved type name of a model class under the type arguments of its occurrence. */
@@ -291,12 +374,17 @@ final class SchemaGenerator {
         return SchemaTypes.parameterized(type, arguments).getTypeName();
     }
 
-    private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence) {
+    /**
+     * @param writtenNull      a written value of this key elsewhere is null, and the field may hold one
+     * @param writtenNullItems a written value of this key elsewhere holds a null item or map value
+     */
+    private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence, boolean writtenNull, boolean writtenNullItems) {
         final int index = occurrenceIndex++;
         final int refusedBefore = refusals;
         final SchemaBuilder<?, ?> shape = shapeOf(occurrence.field(), occurrence.type(), occurrence.field().getAnnotatedType(),
-                occurrence.renderedValue(), Samples.of(occurrence), occurrence.path());
+                occurrence.renderedValue(), Samples.of(occurrence, writtenNullItems), occurrence.path());
         SchemaComments.apply(shape, occurrence.comment());
+        if (writtenNull) shape.nullable(true);
         // A skipped field has no rendered value: its nullability comes from its value in the instance.
         if (SchemaNullability.acceptsNull(occurrence.field(), occurrence.written() ? occurrence.renderedValue() : occurrence.fieldValue()))
             shape.nullable(true);
@@ -328,17 +416,29 @@ final class SchemaGenerator {
             refusals++;
             return false;
         }
-        while (checkedShapes.size() <= index) checkedShapes.add(null);
+        while (checkedShapes.size() <= index) {
+            checkedShapes.add(null);
+            checkedPaths.add(null);
+        }
         if (firstPass) {
             checkedShapes.set(index, shape.build());
+            checkedPaths.set(index, occurrence.path());
             return false;
         }
-        if (checkedShapes.get(index) == null) return true;
-        final List<Anomaly> errors = defaultsValidator.validate(Collections.singletonMap(checkedKey(index), json)).errors();
-        if (errors.isEmpty()) return true;
+        final List<Anomaly> errors;
+        if (checkedShapes.get(index) == null || !occurrence.path().equals(checkedPaths.get(index))) {
+            // The two passes disagree on this key: better no default than one checked against another key.
+            errors = null;
+        } else {
+            errors = defaultsValidator.validate(atCheckedKey(index, json)).errors();
+            if (errors.isEmpty()) return true;
+        }
         refusals++;
         final String address = refusedAddress(occurrence.type(), json);
-        if (address != null) {
+        if (errors == null) {
+            warn(occurrence.path(), occurrence.type(), SchemaWarning.Reason.DEFAULT_REFUSED, "its default could not be checked against its"
+                    + " shape (the default instance changes between two renders), so it is left out");
+        } else if (address != null) {
             warn(occurrence.path(), occurrence.type(), SchemaWarning.Reason.DEFAULT_REFUSED, "its default holds the address \"" + address
                     + "\", which the uri format refuses, and so does the load (new URI(value).toURL()): a file saved from the defaults is"
                     + " refused at load. The format is kept and the default left out");
@@ -346,7 +446,7 @@ final class SchemaGenerator {
             final Anomaly refusal = errors.getFirst();
             final List<PathSegment> segments = refusal.path().segments();
             Path inside = Path.root();
-            for (final PathSegment segment : segments.subList(1, segments.size())) {
+            for (final PathSegment segment : segments.subList(Math.min(checkDigits, segments.size()), segments.size())) {
                 inside = switch (segment) {
                     case PathSegment.Key key -> inside.key(key.name());
                     case PathSegment.Index item -> inside.index(item.index());
@@ -606,17 +706,12 @@ final class SchemaGenerator {
      */
     private @NotNull ObjectSchema.Builder freshSection(@NotNull Class<?> raw, @NotNull Type type, @NotNull Map<TypeVariable<?>, Type> bindings,
                                                        @NotNull Path path) {
-        final Object fresh = freshInstance(raw);
-        UnmodifiableConfig rendered = null;
-        if (fresh != null) {
-            try {
-                rendered = render.apply(fresh);
-            } catch (NTConfigException e) {
-                warn(path, type, SchemaWarning.Reason.DEFAULT_REFUSED, "a fresh instance of " + raw.getName() + " cannot be rendered ("
-                        + e.getMessage() + "), so its keys get no default");
-            }
-        }
-        return describeSection(raw, bindings, rendered, fresh, path);
+        final Fresh fresh = freshInstances.computeIfAbsent(raw, this::renderFresh);
+        if (fresh.failure() != null)
+            warn(path, type, SchemaWarning.Reason.DEFAULT_REFUSED, "a fresh instance of " + raw.getName() + " cannot be rendered ("
+                    + fresh.failure() + "), so its keys get no default");
+        if (fresh.rendered() != null && fresh.observed().add(type.getTypeName())) observeNulls(type, fresh.rendered());
+        return describeSection(raw, bindings, fresh.rendered(), fresh.instance(), path);
     }
 
     /**
@@ -667,6 +762,27 @@ final class SchemaGenerator {
     private void pop() {
         stack.removeLast();
         stackClasses.removeLast();
+    }
+
+    /**
+     * The fresh instance of a class and its render, once per generation: a constructor may give another
+     * object each time, and both passes must describe the same tree.
+     *
+     * @param instance the fresh instance, null without a public no-argument constructor
+     * @param rendered its render, null when there is no instance or the render failed
+     * @param failure  why the render failed, or null
+     * @param observed the resolved types whose written nulls were already read from this render
+     */
+    private record Fresh(@Nullable Object instance, @Nullable UnmodifiableConfig rendered, @Nullable String failure, @NotNull Set<String> observed) {}
+
+    private @NotNull Fresh renderFresh(@NotNull Class<?> raw) {
+        final Object fresh = freshInstance(raw);
+        if (fresh == null) return new Fresh(null, null, null, new LinkedHashSet<>());
+        try {
+            return new Fresh(fresh, render.apply(fresh), null, new LinkedHashSet<>());
+        } catch (NTConfigException e) {
+            return new Fresh(fresh, null, e.getMessage(), new LinkedHashSet<>());
+        }
     }
 
     /** A fresh instance through the public no-argument constructor of a public class, or null. */
@@ -722,16 +838,22 @@ final class SchemaGenerator {
      * For a key, its rendered value and its value in the instance; for the items of a list or the values
      * of a map, those of every written entry.
      *
-     * @param rendered the written values, {@code null} or {@link NullObject} for a null
-     * @param java     the Java objects, without the unknown ones
+     * @param rendered    the written values, {@code null} or {@link NullObject} for a null
+     * @param java        the Java objects, without the unknown ones
+     * @param nullEntries a written value elsewhere holds a null item or value, seen by {@link #items()} and
+     *                    {@link #values()}
      */
-    private record Samples(@NotNull List<Object> rendered, @NotNull List<Object> java) {
-        static @NotNull Samples of(@NotNull Occurrence occurrence) {
+    private record Samples(@NotNull List<Object> rendered, @NotNull List<Object> java, boolean nullEntries) {
+        /**
+         * @param writtenNullItems a written value of this key elsewhere holds a null item: the items and
+         *                         values of this key see a null too
+         */
+        static @NotNull Samples of(@NotNull Occurrence occurrence, boolean writtenNullItems) {
             final List<Object> rendered = new ArrayList<>();
             if (occurrence.written()) rendered.add(occurrence.renderedValue());
             final List<Object> java = new ArrayList<>();
             if (occurrence.fieldValue() != NO_INSTANCE_VALUE) java.add(occurrence.fieldValue());
-            return new Samples(rendered, java);
+            return new Samples(rendered, java, writtenNullItems);
         }
 
         /** The items of the written lists and of the Java collections and arrays. */
@@ -744,7 +866,8 @@ final class SchemaGenerator {
                 else if (value != null && value.getClass().isArray())
                     for (int index = 0; index < Array.getLength(value); index++) javaItems.add(Array.get(value, index));
             }
-            return new Samples(items, javaItems);
+            if (nullEntries) items.add(null);
+            return new Samples(items, javaItems, false);
         }
 
         /** The values of the written sections (a map is written as a section) and of the Java maps. */
@@ -754,7 +877,8 @@ final class SchemaGenerator {
                 if (value instanceof UnmodifiableConfig section) for (final UnmodifiableConfig.Entry entry : section.entrySet()) values.add(entry.getRawValue());
             final List<Object> javaValues = new ArrayList<>();
             for (final Object value : java) if (value instanceof Map<?, ?> map) javaValues.addAll(map.values());
-            return new Samples(values, javaValues);
+            if (nullEntries) values.add(null);
+            return new Samples(values, javaValues, false);
         }
 
         /** The first written value that is not null. */

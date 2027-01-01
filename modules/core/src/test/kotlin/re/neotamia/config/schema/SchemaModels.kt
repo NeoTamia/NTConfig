@@ -567,7 +567,8 @@ fun allRootModels(): List<Any> =
         GrowingModel(), SameNameModel(), AdaptedModel(), RenamedModel(), SkipModel(), MetadataModel(), NonFiniteModel(),
         UnmappedModel(), ExampleModel(), RefusedDefaultsModel(), NullItemsModel(), UniqueItemsModel(), RuntimeSubtypeModel(),
         AdaptedItemsModel(), GenericMapHolder<String>(), BadFreshModel(), NonNullItemsModel(), RawContainersModel(), Menu(),
-        MenuHolder(), TimedMenu(), ServersModel(), RegistryModel(),
+        MenuHolder(), TimedMenu(), ServersModel(), RegistryModel(), SkipFlipHolder(), SkipFlopHolder(), NullFlipHolder(),
+        SubtypeFlipHolder(), MenusHolder(), OptionalMenuHolder(), TaggedParent(),
     )
 
 /** A recursive model whose written children differ from a fresh instance (a null icon, no sub-menus). */
@@ -602,4 +603,78 @@ class ServerItem {
 
 class ServersModel {
     var servers: List<ServerItem> = listOf(ServerItem().also { it.alias = null })
+}
+
+/** Counters that make each construction of the flip models differ from the previous one. */
+object FlipCounters {
+    val skip = java.util.concurrent.atomic.AtomicInteger()
+    val flop = java.util.concurrent.atomic.AtomicInteger()
+    val nulls = java.util.concurrent.atomic.AtomicInteger()
+    val subtype = java.util.concurrent.atomic.AtomicInteger()
+}
+
+/** Each construction alternates between writing `a` or skipping it. */
+class SkipFlip {
+    @SerdeSkipSerializingIf(SkipSerIf.IS_NULL)
+    var a: String? = if (FlipCounters.skip.getAndIncrement() % 2 == 0) null else "x"
+    var b: Instant = Instant.MAX
+}
+
+class SkipFlipHolder {
+    var items: List<SkipFlip> = emptyList()
+}
+
+/** The mirrored flip, with a key whose default is valid. */
+class SkipFlop {
+    @SerdeSkipSerializingIf(SkipSerIf.IS_NULL)
+    var a: String? = if (FlipCounters.flop.getAndIncrement() % 2 == 0) "x" else null
+    var b: Int = 1
+}
+
+class SkipFlopHolder {
+    var items: List<SkipFlop> = emptyList()
+}
+
+/** Each construction alternates between a null and a text. */
+class NullFlip {
+    var a: String? = if (FlipCounters.nulls.getAndIncrement() % 2 == 0) null else "x"
+}
+
+class NullFlipHolder {
+    var items: List<NullFlip> = emptyList()
+}
+
+open class FlipBase {
+    var x: Int = 1
+}
+
+class FlipSub : FlipBase() {
+    var t: Instant = Instant.EPOCH
+}
+
+/** Each construction alternates between the declared class and a subclass. */
+class SubtypeFlip {
+    var v: FlipBase = if (FlipCounters.subtype.getAndIncrement() % 2 == 0) FlipBase() else FlipSub()
+}
+
+class SubtypeFlipHolder {
+    var items: List<SubtypeFlip> = emptyList()
+}
+
+/** Recursive Menu classes reached through fresh instances only. */
+class MenusHolder {
+    var menus: List<Menu> = emptyList()
+}
+
+class OptionalMenuHolder {
+    var menu: Menu? = null
+}
+
+/** A written null in a list item inside a child section. */
+class TaggedChild {
+    var tags: List<String?> = listOf("a")
+}
+
+class TaggedParent {
+    var children: List<TaggedChild> = listOf(TaggedChild().also { it.tags = listOf(null) })
 }
