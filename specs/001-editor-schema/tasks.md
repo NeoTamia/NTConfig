@@ -435,32 +435,32 @@ kept (FR-021, FR-022, FR-027), and the schema behaves as the editor must (US1 sc
 **Independent Test**: save the example model as YAML with a reference, read its first lines, then validate
 fixtures with the NTSchema validator against the generated schema.
 
-- [ ] T045 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReferenceStyleRegistrationTest.kt`
+- [x] T045 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReferenceStyleRegistrationTest.kt`
   (R14, data-model "SchemaReferenceStyle"): `registerFormat(format, style, ext)` records the style for the
-  format class (`getSchemaReferenceStyle(format)`), `registerFormat(format, ext)` gives `none()`;
+  format class (`getSchemaReferenceStyle(format)`), `registerFormat(format, ext)` gives `none()` (and, after the review of
+  phase 4, keeps a style already registered; the style is found for the other classes of the hierarchy,
+  fancy and minimal JSON share one);
   `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it;
   `setSchemaReference(type, defaults, ref)` works for a class without a public no-argument constructor,
   while `setSchemaReference(type, ref)` on such a class throws `NTConfigException` naming the other
   overload; with JSON registered as `rootKey("\$schema")`, a model with a root field
-  `@SerdeKey("\$schema")` is refused with `NTConfigException`, while the same annotation on a `@Transient`
-  (Kotlin) field is not refused (serde ignores it); on an instance whose only root-key style is a test
-  format registered as `rootKey("meta")`, a model with a root field `@SerdeKey("\$schema")` is accepted
-  and one with `@SerdeKey("meta")` is refused (contract java-api, "Errors"). **Expected red**: does not compile.
-- [ ] T046 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
+  `@SerdeKey("\$schema")` is accepted by `setSchemaReference`, which does not know the format of the
+  files (review of phase 4: only the format being saved counts, checked by the save of T063; contract
+  java-api, "Errors"). **Expected red**: does not compile.
+- [x] T046 [US1] Add `registerFormat(ConfigFormat, SchemaReferenceStyle, String...)`,
   `getSchemaReferenceStyle`, both `setSchemaReference` overloads (they keep the reference and the default
-  instance; T054 reads its version; they refuse a root field whose fixed key is the key of a root-key style registered on the instance
-  (`RootKey.key()`, never a literal `$schema`) and that `ConfigKeys.isIgnoredBySerde` does not ignore,
+  instance; T054 reads its version; the key of a root-key style is checked by the save of T063,
   research R16)
   and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming strategies). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReferenceStyleRegistrationTest'`.
   **Commit (T045, T046)**: `feat(core): register schema reference styles and references`.
-- [ ] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
+- [x] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
   after `YamlModule.register(ntConfig)` and after `registerYaml()`, the style of `YamlFormat` is
   `headerLine("yaml-language-server: \$schema=")`. **Expected red**: the style is `none()`.
-- [ ] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
+- [x] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
   **Done when**: `./gradlew :modules:yaml:test --tests 'YamlModuleSchemaStyleTest'`.
   **Commit (T047, T048)**: `feat(yaml): write schema references as a header line`.
-- [ ] T049 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceTest.kt`
+- [x] T049 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceTest.kt`
   (FR-022, FR-027, R15, contract schema-reference "YAML"; YAML registered with the header-line style): the
   first line of a saved file is `# yaml-language-server: $schema=<resolve(null)>` for a model without a
   version; the `@ConfigHeader` lines follow, then a blank line; a file whose header the user edited keeps
@@ -469,13 +469,13 @@ fixtures with the NTSchema validator against the generated schema.
   that comment; with no reference set, the header of the file, a hand-written reference included, is
   written back unchanged; the unknown-key report and the backup of a save are unchanged with a reference.
   **Expected red**: no reference line is written.
-- [ ] T050 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaReferences.java` (header-line
+- [x] T050 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaReferences.java` (header-line
   splice of data-model "Reference on save") and call it in the private `save` of `NTConfig.java`, after
   `copyUserComments` and before `writeTree`. **Done when**:
   `./gradlew :modules:core:test --tests 'YamlSchemaReferenceTest'` and the whole
   `:modules:core:test` and `:modules:yaml:test` suites. **Commit (T049, T050)**:
   `feat(core): write the schema reference on the first line of YAML files`.
-- [ ] T051 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
+- [x] T051 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
   `re.neotamia.config`: it calls `SchemaJsonValues`; R22, US1
   scenarios 2, 4, 5, 7, 9; SC-001 automated part): the YAML file saved for `ExampleModel`, read back with
   night-config and converted with `SchemaJsonValues` (the saved file holds no non-finite number, so the
@@ -487,7 +487,7 @@ fixtures with the NTSchema validator against the generated schema.
   `anomalies()` only. **Expected red**: none expected: this test adds no behaviour, it checks the US1
   acceptance end to end (accepted exception to principle V, see Notes); it must pass on first run, and a
   failure is a bug of phases 3 or 4.
-- [ ] T052 [US1] Gate of phase 4. **Commit (T051)**: `test(core): check the editor behaviour of the example schema`.
+- [x] T052 [US1] Gate of phase 4. **Commit (T051)**: `test(core): check the editor behaviour of the example schema`.
 
 **Checkpoint**: User Story 1 is complete: MVP, to validate, not to release on its own: phase 5 must reach
 `dev` before the next NTConfig release (plan, "Release constraint", which covers phases 3, 4 and 5).

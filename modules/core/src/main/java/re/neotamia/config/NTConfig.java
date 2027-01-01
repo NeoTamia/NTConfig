@@ -11,6 +11,8 @@ import re.neotamia.config.migration.step.IConfigMigrationStep;
 import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
 import re.neotamia.config.schema.GeneratedSchema;
+import re.neotamia.config.schema.SchemaReference;
+import re.neotamia.config.schema.SchemaReferenceStyle;
 import re.neotamia.config.saveable.Saveable;
 import re.neotamia.config.saveable.SaveableCommented;
 import re.neotamia.nightconfig.core.CommentLayout;
@@ -37,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -55,6 +58,10 @@ public class NTConfig {
     private volatile @NotNull NamingStrategy namingStrategy = NamingStrategy.KEBAB_CASE;
     /** The naming strategies set per format type, in the order they were set. */
     private volatile @NotNull Map<Class<?>, NamingStrategy> formatNamingStrategies = Map.of();
+    /** The schema reference style of each format class (research R14), replaced whole on each change. */
+    private volatile @NotNull Map<Class<?>, SchemaReferenceStyle> formatReferenceStyles = Map.of();
+    /** The schema reference of each model class, with its default instance, replaced whole on each change. */
+    private volatile @NotNull Map<Class<?>, SchemaReferenceSetting> schemaReferences = Map.of();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictMode;
 
@@ -321,7 +328,13 @@ public class NTConfig {
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, fileLosesKeys ? backupPath : null,
                         fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null));
             }
+            // The comments the model gives its top-level keys, before the comments of the file replace them.
+            final Map<String, String> modelComments = topLevelComments(rendered);
             if (fileTree != null) copyUserComments(fileTree, rendered);
+            final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
+            SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
+                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree, declaredHeader(config),
+                    modelComments);
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
@@ -416,6 +429,22 @@ public class NTConfig {
             throw new NTConfigException("Cannot build a default instance of " + type.getName()
                     + ": it has no public no-argument constructor. Pass one to generateSchema(Class, Object, ConfigFormat).");
         return generateSchema(type, type.cast(defaults), format);
+    }
+
+    /** The comments of the top-level keys of a rendered tree. */
+    private static @NotNull Map<String, String> topLevelComments(@NotNull Config rendered) {
+        final Map<String, String> comments = new LinkedHashMap<>();
+        if (rendered instanceof UnmodifiableCommentedConfig commented) {
+            for (final UnmodifiableCommentedConfig.Entry entry : commented.entrySet())
+                if (entry.getComment() != null) comments.put(entry.getKey(), entry.getComment());
+        }
+        return comments;
+    }
+
+    /** The header the model declares ({@code @ConfigHeader}), or null. */
+    private static @Nullable String declaredHeader(@NotNull Object config) {
+        final ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
+        return header == null || header.value().isEmpty() ? null : header.value();
     }
 
     /**
@@ -828,16 +857,152 @@ public class NTConfig {
     }
 
     /**
-     * Registers a configuration format with its associated file extensions.
+     * Registers a configuration format with its associated file extensions. A schema reference style
+     * already registered for its class (see {@link #registerFormat(ConfigFormat, SchemaReferenceStyle, String...)})
+     * is kept; otherwise its files carry no reference ({@link SchemaReferenceStyle#none()}).
      *
      * @param form       The configuration format to register; must not be null.
      * @param extensions The file extensions associated with the format; at least one must be provided.
      * @throws IllegalArgumentException If no extensions are provided.
      */
-    public void registerFormat(@NotNull ConfigFormat<?> form, @NotNull String... extensions) throws IllegalArgumentException {
+    public synchronized void registerFormat(@NotNull ConfigFormat<?> form, @NotNull String... extensions) throws IllegalArgumentException {
+        Objects.requireNonNull(form, "form");
         if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
         formatRegistry.register(form, extensions);
     }
+
+    /**
+     * Registers a configuration format with its file extensions and the way a schema reference is written
+     * in its files (research R14 of spec 001). The style is kept per format class (an anonymous class, as
+     * night-config gives its JSON instances, counts as its superclass, unless that is {@code Object}), and
+     * found for the subclasses too: a format registered again with a style replaces it.
+     *
+     * @param format     the configuration format to register; must not be null
+     * @param style      how its files carry a schema reference; {@link SchemaReferenceStyle#none()} for none
+     * @param extensions the file extensions associated with the format; at least one must be provided
+     * @throws IllegalArgumentException if no extensions are provided
+     */
+    public synchronized void registerFormat(@NotNull ConfigFormat<?> format, @NotNull SchemaReferenceStyle style, @NotNull String... extensions)
+            throws IllegalArgumentException {
+        Objects.requireNonNull(format, "format");
+        Objects.requireNonNull(style, "style");
+        if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
+        formatRegistry.register(format, extensions);
+        final Map<Class<?>, SchemaReferenceStyle> updated = new LinkedHashMap<>(formatReferenceStyles);
+        updated.put(styleClass(format), style);
+        this.formatReferenceStyles = Collections.unmodifiableMap(updated);
+    }
+
+    /**
+     * Returns how the files of a format carry a schema reference: the style registered for the class of
+     * {@code format}.
+     *
+     * @param format the format
+     * @return the style registered for the class of the format, or for its nearest superclass;
+     *         {@link SchemaReferenceStyle#none()} when there is none
+     */
+    public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format) {
+        Objects.requireNonNull(format, "format");
+        final Map<Class<?>, SchemaReferenceStyle> styles = formatReferenceStyles;
+        if (styles.isEmpty()) return SchemaReferenceStyle.none();
+        // The class, then its superclasses, never Object: a style is always registered under a class.
+        for (Class<?> type = format.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            final SchemaReferenceStyle style = styles.get(type);
+            if (style != null) return style;
+        }
+        return SchemaReferenceStyle.none();
+    }
+
+    /**
+     * The class a style is registered under: the class of the format, or the superclass of an anonymous
+     * one (night-config's JSON instances), but never {@code Object}: an anonymous class that implements
+     * {@code ConfigFormat} directly keeps its own class.
+     */
+    private static @NotNull Class<?> styleClass(@NotNull ConfigFormat<?> format) {
+        Class<?> type = format.getClass();
+        while (type.isAnonymousClass() && type.getSuperclass() != null && type.getSuperclass() != Object.class) type = type.getSuperclass();
+        return type;
+    }
+
+    /**
+     * Enables ({@code reference} not null) or disables (null) the schema reference a save writes into the
+     * files of a model (spec 001, FR-021). The version the reference names is the current version of the
+     * model, read once here from a default instance built through the public no-argument constructor of
+     * {@code type} (research R19).
+     *
+     * @param <T>       the model type
+     * @param type      the model class
+     * @param reference where the schemas of the model are published, or null to disable
+     * @throws NTConfigException with a non-null reference, when {@code type} has no public no-argument
+     *                           constructor (use {@link #setSchemaReference(Class, Object, SchemaReference)}),
+     *                           (the key of a root-key style the model declares is checked by the save,
+     *                           for the format of the file)
+     */
+    public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference) {
+        Objects.requireNonNull(type, "type");
+        if (reference == null) {
+            removeSchemaReference(type);
+            return;
+        }
+        final Object defaults = tryNewInstance(type);
+        if (defaults == null)
+            throw new NTConfigException("Cannot build a default instance of " + type.getName() + ": it has no public no-argument constructor. "
+                    + "Use setSchemaReference(Class, Object, SchemaReference) with a default instance.");
+        setSchemaReference(type, type.cast(defaults), reference);
+    }
+
+    /**
+     * Enables ({@code reference} not null) or disables (null) the schema reference of a model, as
+     * {@link #setSchemaReference(Class, SchemaReference)} does, with the default instance given, for a model
+     * without a public no-argument constructor. The reference applies to the saves of objects whose class
+     * is exactly {@code type}.
+     *
+     * @param <T>       the model type
+     * @param type      the model class
+     * @param defaults  the default instance, whose version the reference names; an instance of {@code type}
+     * @param reference where the schemas of the model are published, or null to disable (which
+     *                  {@link #setSchemaReference(Class, SchemaReference)} does without a default instance)
+     * @throws IllegalArgumentException when {@code defaults} is not an instance of {@code type}
+     */
+    public synchronized <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(defaults, "defaults");
+        if (!type.isInstance(defaults))
+            throw new IllegalArgumentException("The default instance is a " + defaults.getClass().getName() + ", not a " + type.getName());
+        if (reference == null) {
+            removeSchemaReference(type);
+            return;
+        }
+        final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
+        updated.put(type, new SchemaReferenceSetting(reference, defaults));
+        this.schemaReferences = Collections.unmodifiableMap(updated);
+    }
+
+    private synchronized void removeSchemaReference(@NotNull Class<?> type) {
+        final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
+        updated.remove(type);
+        this.schemaReferences = Collections.unmodifiableMap(updated);
+    }
+
+    /**
+     * Returns the schema reference of a model.
+     *
+     * @param type the model class
+     * @return the reference set with {@link #setSchemaReference(Class, SchemaReference)}, empty when none
+     */
+    public @NotNull Optional<SchemaReference> getSchemaReference(@NotNull Class<?> type) {
+        Objects.requireNonNull(type, "type");
+        final SchemaReferenceSetting setting = schemaReferences.get(type);
+        return setting == null ? Optional.empty() : Optional.of(setting.reference());
+    }
+
+    /**
+     * The schema reference of a model and the default instance it was set with.
+     *
+     * @param reference where the schemas of the model are published
+     * @param defaults  the default instance
+     */
+    private record SchemaReferenceSetting(@NotNull SchemaReference reference, @NotNull Object defaults) {}
 
     /**
      * Sets the default naming strategy, which turns the field names into configuration keys for the
