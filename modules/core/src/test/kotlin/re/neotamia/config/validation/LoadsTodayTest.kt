@@ -72,4 +72,17 @@ class LoadsTodayTest {
             assertTrue(strict.report().errors().any { it.category() == Category.DUPLICATE }, extension)
         }
     }
+
+    class AdaptedNullable {
+        var v: Token? = null
+    }
+
+    @Test
+    fun anExplicitNullForANullableAdaptedFieldLoads() {
+        val file = writeFile(tempDir, "adapted-null.json", """{"v": null}""")
+        val ntConfig = ntConfig().also { it.registerTypeAdapter(TokenAdapter()) }
+
+        assertNull(ntConfig.load(file, AdaptedNullable::class.java).v)
+        assertTrue(anomalies().isEmpty(), anomalies().toString())
+    }
 }

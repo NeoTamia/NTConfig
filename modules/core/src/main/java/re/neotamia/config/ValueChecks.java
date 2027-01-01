@@ -2,6 +2,7 @@ package re.neotamia.config;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.nightconfig.core.NullObject;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.serde.SerdeContext;
 import re.neotamia.schema.validate.Anomaly;
@@ -62,7 +63,8 @@ final class ValueChecks {
         final Set<Path> conversionErrors = conversionErrors(corrected, validation, json, strict, byPath);
         final List<Anomaly> anomalies = new ArrayList<>();
         for (final ModelValueWalker.Visit visit : visits) {
-            if (visit.value() == null || underError(visit.path(), conversionErrors)) continue;
+            // A null, as the tree holds it (NullObject) or not, is the business of the schema: a probe never converts it.
+            if (visit.value() == null || visit.value() instanceof NullObject || underError(visit.path(), conversionErrors)) continue;
             final Anomaly anomaly = switch (plan.probeOf(visit.type())) {
                 case FLOATING -> floating(visit, serdeContext);
                 case TEXT_TYPE -> visit.value() instanceof String ? textType(visit, serdeContext) : null;
