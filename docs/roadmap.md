@@ -123,7 +123,7 @@ too. It is a bug with a clear test criterion, it does not justify a spec.
 - **NTConfig: Java first, Kotlin optional.** The `registerJson()`/`registerToml()`/
   `registerYaml()` extensions stay in the `src/main/kotlin` of their format module, stdlib in `compileOnly`
   (no package shared between JARs, no breaking change). Explicit convention plugins:
-  `ntconfig-build` (Java), `ntconfig-kotlin` (optional extensions), `ntconfig-kotlin-tests`
+  `ntconfig-java` (Java), `ntconfig-kotlin-provided` (optional extensions), `ntconfig-kotlin-tests`
   (Kotlin in tests only, enforced on `check`), `ntconfig-publish` (opt-in publication).
 - **No fat JAR for the libraries** (Shadow removed). Publication is opt-in through a plugin; a
   `publish` task with no publishable module fails instead of succeeding with nothing. Same rule in java-template,

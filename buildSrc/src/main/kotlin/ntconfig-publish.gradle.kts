@@ -4,17 +4,17 @@ import org.gradle.api.publish.tasks.GenerateModuleMetadata
 import org.gradle.internal.extensions.stdlib.capitalized
 
 // Publication convention plugin: a module is published only if it applies this plugin.
-// Keeping it out of `ntconfig-build` makes the intent explicit in the module's `plugins {}` block
+// Keeping it out of `ntconfig-java` makes the intent explicit in the module's `plugins {}` block
 // and keeps the publishing machinery away from the modules that are not published.
 //
 // Everything below is registered from `withPlugin`, and the artifact id is computed from the
-// project path, so this plugin no longer depends on being applied after `ntconfig-kotlin`:
-// `plugins { id("ntconfig-publish"); id("ntconfig-kotlin") }` works as well.
+// project path, so this plugin no longer depends on being applied after `ntconfig-kotlin-provided`:
+// `plugins { id("ntconfig-publish"); id("ntconfig-kotlin-provided") }` works as well.
 plugins {
     `maven-publish`
 }
 
-// Path-based, so it does not matter whether `ntconfig-kotlin` was applied before this plugin.
+// Path-based, so it does not matter whether `ntconfig-kotlin-provided` was applied before this plugin.
 val publishedArtifactId = moduleArtifactId()
 
 // No module may publish while another one leaks the Kotlin runtime, so every publication also
@@ -130,7 +130,7 @@ pluginManager.withPlugin("java-library") {
                             url = "https://github.com/NeoTamia/NTConfig"
                         }
                     }
-                    // `withSourcesJar()` and `withJavadocJar()` are declared by `ntconfig-build`;
+                    // `withSourcesJar()` and `withJavadocJar()` are declared by `ntconfig-java`;
                     // publishing the java component is what adds them to the publication.
                     from(components["java"])
                 }

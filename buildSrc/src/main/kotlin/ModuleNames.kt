@@ -4,7 +4,7 @@ import org.gradle.api.Project
  * Name shared by the archives and the published artifact: `NTConfig`, `NTConfig-core`, ...
  *
  * Kept in one place so the publishing plugin can compute the artifact id without depending on
- * when `ntconfig-build` sets `base.archivesName`.
+ * when `ntconfig-java` sets `base.archivesName`.
  */
 fun Project.moduleBaseName(): String {
     val relative = path.removePrefix(":modules").replace(":", "-")

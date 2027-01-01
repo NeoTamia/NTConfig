@@ -31,7 +31,7 @@ abstract class CheckNoProductionKotlinTask : DefaultTask() {
         throw GradleException(
             "Production Kotlin is not allowed in this module, but found " +
                 found.sortedBy { it.path }.joinToString(", ") { it.relativeTo(root).path } +
-                ". Apply the ntconfig-kotlin plugin if this module is meant to expose Kotlin."
+                ". Apply the ntconfig-kotlin-provided plugin if this module is meant to expose Kotlin."
         )
     }
 }

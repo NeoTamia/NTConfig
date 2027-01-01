@@ -33,7 +33,7 @@ often have no other feedback than the console.
   MUST be accessible from Java.
 - A Java module MAY contain production Kotlin only in the form of optional
   extensions intended for Kotlin projects; functionality MUST NOT be accessible only
-  through them. Those modules apply the convention plugin `ntconfig-kotlin`.
+  through them. Those modules apply the convention plugin `ntconfig-kotlin-provided`.
 - The Kotlin standard library MUST never appear in the POM nor in the published
   runtime dependencies of a module: it is in `compileOnly`, provided by the consuming
   Kotlin project. A module in which only the tests are in Kotlin applies `ntconfig-kotlin-tests`, which
@@ -62,7 +62,7 @@ module loaders (NeoForge, JPMS) refuse packages shared between JARs.
 ## Technical Constraints
 
 - Java 21 through the Gradle toolchains; Gradle multi-module project (`modules/`), build logic in
-  `buildSrc` (convention plugins `ntconfig-build`, `ntconfig-kotlin`,
+  `buildSrc` (convention plugins `ntconfig-java`, `ntconfig-kotlin-provided`,
   `ntconfig-kotlin-tests` and `ntconfig-publish`).
 - Spotless is mandatory and MUST NOT be bypassed: Cleanthat, removal of the unused imports and annotation formatting for Java, ktlint
   for Kotlin. `./gradlew spotlessApply` after each modification.
