@@ -99,3 +99,9 @@
   record with a public no-argument constructor, and not raised for a record whose components are all
   skipped on read; a record section in T048; the `validate` Javadoc mentions the skipped root evaluation;
   the two `@throws` blocks merged. All items pass.
+- Iteration 15 (2027-01-01, CodeRabbit on 41418ee): two gates, `evaluatesRead` (skipped for a root claimed by
+  a type adapter) and `evaluatesWrite` (kept: `evaluateWrite` writes into a scratch `Config.inMemory()`
+  through `serializeFields`, no root lookup, checked by T039); a truncated cause is dropped only when every
+  item of its container is replaced, else kept at the container; the record-root edge case excludes a
+  record whose components are all skipped on read; `AssertedModel` uses a `CUSTOM` assertion so the
+  backstop cases of T026 and T032 survive the export of `NOT_EMPTY`. All items pass.

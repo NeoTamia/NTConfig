@@ -403,7 +403,9 @@ whole value validates alone").
     - a value below a replaced one: replaced with it;
     an anomaly of the evaluation at or below a replaced path is **dropped** (that path already holds its
     error, and the replacing value, from the fill source or a fresh instance, is not the value of the
-    file), so a replacement never adds an anomaly. At a kept path, an anomaly of the evaluation is dropped
+    file), so a replacement never adds an anomaly, but one: a cause whose path is truncated at a container
+    holding both replaced and kept items is kept (the rule of truncated paths below), so a replacement may
+    appear to add that one ambiguous anomaly, at the container. At a kept path, an anomaly of the evaluation is dropped
     **only when the report already holds the same rule there**, found by NTSchema first: an anomaly at the
     same path with the same category, or one whose held alternatives (`Anomaly.alternatives()`) hold that
     category at that path (a `no-alternative-matches` of B's `anyOf` for a `BigInteger`, whose integer
@@ -452,7 +454,9 @@ whole value validates alone").
     and **kept** unless it is attributable to a replacement: dropped only when its path (the path of a
     `SerdeConstraintException` violation, else the mapped path of R4) is at or below a replaced path; or
     when that path is **truncated** (R4 stops at the first list, set, array or map, `$.server-list` for a
-    failure in `serverList[2].port`) and a replaced path lies at or below the container where it stopped;
+    failure in `serverList[2].port`) and **every** item of that container that the file gives is
+    replaced (the index is lost, so a cause of a container with a kept item may come from that item: it
+    is **kept**, over-reporting rather than missing an independent failure);
     or, without a path, when its field or class sits under a replaced value (the rule of the empty paths
     above). The violations of a nested `SerdeConstraintException` (004 E4, a public entry point called by an
     adapter or a provider) carry paths relative to that nested conversion, not to the file: they are never
@@ -483,12 +487,19 @@ whole value validates alone").
     deserializer of the context (004 `constraints-api.md`, `SerdeEvaluator`), so the root goes through
     `findValueDeserializer`, and a type adapter or a general provider accepting the model type would be
     called, while a load runs `deserializeFields` and never calls it (a throwing one would fail a load that
-    works today). When the root model type is claimed this way, the evaluation is **skipped for the root**
-    (as `evaluates` false): the load and `validate` behave as for a model without evaluator (the backstop,
+    works today). When the root model type is claimed this way, the evaluation **of the read** is
+    **skipped for the root** (`evaluatesRead` false): the load and `validate` behave as for a model without evaluator (the backstop,
     first assertion only), and, only when the plan holds an assertion or a constraint (as the "cannot
     build" warning of R11), the report of the load and of `validate` holds one `ntconfig:assertion`
     **warning** at `$` naming the claiming adapter and saying the assertions and constraints of the root
-    were not evaluated. C detects the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters
+    were not evaluated. The **write check keeps running** for such a model (`evaluatesWrite` stays true,
+    so the save of R23 still reports every violation): 004 `constraints-api.md` section 10, `evaluateWrite`,
+    "Writes value with the serializer of the context into a scratch `Config.inMemory()`", that is the
+    `ConfigSerializer.serializeFields(source, destination)` entry that writes the fields of the object into
+    a given configuration, the entry the save of B also uses (`renderModel`); only `serialize(value,
+    supplier)` looks up a value serializer for the root, and the contract does not name it. T039 (the check
+    of R3 against the release) confirms this reading; if `evaluateWrite` turns out to look up the root, the
+    skip applies to the write too, with the same warning. C detects the claim through `NTConfig.hasTypeAdapter(model type)` for the adapters
     registered on NTConfig, and names the adapter through a package-private lookup of `NTConfig` that returns
     the first registered adapter whose `canHandle` accepts the type (`typeAdapters` is private); a
     general provider registered directly on the deserializer builder of a custom serde context is not
@@ -499,7 +510,7 @@ whole value validates alone").
     root class is neither a record whose canonical constructor is public nor a class with a declared
     no-argument constructor of any visibility (the rule of night-config, `ConfigToPojoDeserializer`, whose
     record path does not call `setAccessible`; R14 supports such a model, with the instance of
-    its first load as defaults), the evaluation is skipped (`evaluates` is false for it). Its checks are
+    its first load as defaults), the evaluation is skipped (`evaluatesRead` is false for it; the write check of a save does not build an instance and keeps running). Its checks are
     then made field by field, so that a constraint the schema cannot express (R28) is still checked, on
     `validate` as on a load: for each field that carries a non-exported constraint, its value, probed alone
     as in R8 (`SerdeContext.deserialize(Object, Type)`), is checked with `FieldConstraints.violatedBy` of
@@ -928,7 +939,7 @@ whole value validates alone").
   file or the caller's `FileConfig`, so a refused save leaves both untouched, whatever the restore rules of
   night-config.
 - **First use on a save**: a save builds the validation model of its class when it does not exist yet (it
-  needs `evaluates`, R14), so a save runs the first-use checks of R15 and can throw their errors (an
+  needs `evaluatesWrite`, R14), so a save runs the first-use checks of R15 and can throw their errors (an
   inconsistent declaration, a constraint violated by a default NTConfig builds, a pattern NTSchema refuses)
   before anything is written; `migrateAndLoad` of a missing file, which saves the template first, is such a
   first use.

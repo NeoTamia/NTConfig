@@ -20,7 +20,8 @@ One per (model class, format class) and per `NTConfig` instance, built on first 
 | strict | NTSchema `Validator` | options: defaults plus `decimal-for-integer -> ERROR` (R12) |
 | plan | walk plan | per field: key, declared type, adapter flag, probe kind, read and write assertions, `FieldConstraints` (R7, R8, R9, R23) |
 | signature | the validating signature (R14) | only for a class without a public no-argument constructor: which reference fields have a null default, the written form of each adapted field; part of the cache key |
-| evaluates | `boolean` | true when the plan holds an assertion or a constraint, the serde context has an evaluator, and no type adapter claims the root model type (R3, R9); the evaluation of the read and the write check run only then |
+| evaluatesRead | `boolean` | true when the plan holds an assertion or a constraint, the serde context has an evaluator, and no type adapter claims the root model type (R3, R9); the evaluation of the read runs only then |
+| evaluatesWrite | `boolean` | true when the plan holds an assertion or a constraint and the serde context has an evaluator (R3, R23), whether or not a type adapter claims the root: the write check runs only then |
 
 Immutable. Built only when the model passes the first-use checks (R15), from the default instance of the
 public no-argument constructor, or from the instance of the call when the class has none (R14, keyed by
@@ -133,7 +134,7 @@ load / migrateAndLoad / loadAndUpdate (model not a Saveable root)
   json  = ReadTreeValues.toJson(tree)
   base  = (strict ? model.strict : model.normal).validate(json)
   extra = ValueChecks over ModelValueWalker(tree), values with no conversion error at or above their path (R8)
-  eval  = phase 4, model.evaluates: evaluateRead(tree, values with a conversion error replaced, class) (R9)
+  eval  = phase 4, model.evaluatesRead: evaluateRead(tree, values with a conversion error replaced, class) (R9)
   report = merge(base, extra, eval) -> strict: PRECISION_LOSS -> ERROR -> ReportMessages
   report.isSuccess()?
     no:  throw NTConfigValidationException(file, report, LOAD) instance untouched, nothing written
@@ -148,7 +149,7 @@ Every `validate` overload (`Path` with a `Class` or an instance, with or without
 ## Save (phase 4)
 
 ```text
-save(path or FileConfig, object) of a model with model.evaluates
+save(path or FileConfig, object) of a model with model.evaluatesWrite
   evaluateWrite(object) not empty -> throw NTConfigValidationException(file, report, SAVE)   nothing written, no backup
   existing save steps (render, unknown keys, strict check, backup, report, write)
   SerdeConstraintException / SerdeAssertException of the render -> mapped the same way (R4, R23)

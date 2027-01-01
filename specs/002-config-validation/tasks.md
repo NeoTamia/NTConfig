@@ -87,7 +87,9 @@ the public report types, the warning change, the messages, the cache of the vali
   names: Map<String, String>, version field)`, `NullableModel` (a JSpecify `@Nullable Integer`, an
   `Integer` with a null default, an `Integer` with default 25565), `AdaptedModel` (two fields of a type with
   a test adapter that refuses `"bad"`), `AssertedModel` (two `String` fields with
-  `@SerdeAssert(NOT_EMPTY)` and the defaults `"a"` and `"b"`, valid in both phases), `BadDefaultModel`
+  `@SerdeAssert(value = CUSTOM, customCheck = "notBlank")`, a check refusing a blank text, and the defaults
+  `"a"` and `"b"`, valid in both phases; a `CUSTOM` assertion, never exported to the schema, R25, so the
+  backstop and the scratch cases of T026 and T032 stay the same once T045 exports `NOT_EMPTY`), `BadDefaultModel`
   (`names: List<String?> = listOf("a", null)`: the item type is nullable in Kotlin so it compiles, and the
   schema of B, which reads no Kotlin nullability, refuses the null item), a
   `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `InheritedModel` (a model extending a base class
@@ -476,7 +478,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   difference and its consequence (R3 is written against the reviewed evaluator of 004 at dfca1ec4); when a
   difference changes a task of this phase, update `research.md` R3 and the task in the same commit. Check that `SerdeConstraints.evaluator(SerdeContext)` is present for the
   serde context NTConfig builds (default engine with its key description); if it is empty, stop and bring
-  FR-005 to the user. **Done when**: the PR description holds the table and
+  FR-005 to the user. Confirm also that `evaluateWrite` writes through
+  `ConfigSerializer.serializeFields(source, destination)` and looks up no value serializer for the root
+  (R9; otherwise the root-adapter skip applies to the write too). **Done when**: the PR description holds
+  the table and
   `curl -sfI https://repo.neotamia.re/releases/re/neotamia/night-config/core/<version>/core-<version>.pom`
   answers 200. **Commit**: `docs(specs): check the constraint contract against night-config 004`.
 - [ ] T040 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ConstraintTestModels.kt`
@@ -601,14 +606,15 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `./gradlew :modules:core:test --tests 'ConstraintFirstUseTest'`. **Commit (T046, T047)**: `feat(core):
   refuse an inconsistent constraint at the first use of the model`.
 - [ ] T048 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AssertionReportTest.kt`
-  (FR-005, US1 scenario 6, R9, data-model.md `Validation model.evaluates`): `Asserted` with `even: 3`, the
+  (FR-005, US1 scenario 6, R9, data-model.md `Validation model.evaluatesRead`): `Asserted` with `even: 3`, the
   throwing check, and a wrong type in a third field gives three anomalies, two `ntconfig:assertion`
   (`@SerdeAssert(CUSTOM even)` and `@SerdeAssert(CUSTOM <the throwing check>)`, the second with the message
   of the cause) and the `wrong-type`; `AssertedModel`
-  of T002 with both fields empty gives exactly two anomalies (the `invalid-length` of NTSchema with the
-  `(@SerdeAssert NOT_EMPTY)` hint, since `NOT_EMPTY` is now exported; the evaluation's `ntconfig:assertion`
-  dropped, its schema category at that path, R9), and `AdapterAndBackstopTest` changes its interim expectation of
-  T026 to them; `AdaptedBounded` with `0` and a failing `CUSTOM` assertion in another field of the same
+  of T002 with both fields empty gives exactly two `ntconfig:assertion` (`@SerdeAssert(CUSTOM notBlank)`,
+  both from the evaluation), and `AdapterAndBackstopTest` changes its interim expectation of T026 to them;
+  `Asserted.tags` (`NOT_EMPTY`, exported by T045) empty gives exactly one `invalid-size` of NTSchema with the
+  `(@SerdeAssert NOT_EMPTY)` hint, the evaluation's `ntconfig:assertion` dropped (its schema category at that
+  path, R9); `AdaptedBounded` with `0` and a failing `CUSTOM` assertion in another field of the same
   model gives both (the backstop alone would stop at the first `SerdeAssertException`, raised during the
   conversion before the constraints are walked, 004 C5); the same field (`SameField`: `@SerdeLength(max =
   16)` and a `CUSTOM` check on `name`) with a 17-character value that also fails the check gives the
@@ -653,12 +659,15 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `NullPointerException` of night-config (004 E10; `count` is a root field: in a nested section the outer
   loop wraps it at `$.section`), with the hint of R4, never a bare exception; the truncated-path rule of
   R9: a list `serverList` whose item 1 has a wrong type (replaced) and a backstop cause whose path stops at
-  `$.server-list` (a failure under `serverList[1]`) drops that cause; a nested conversion started by the
+  `$.server-list` (a failure under `serverList[1]`) drops that cause; with item 1 replaced and item 2 kept, a cause truncated at
+  `$.server-list` (an independent failure of item 2) is kept, reported at the container; a nested conversion started by the
   default provider of a root field that violates a constraint gives its cause at `$` (the provider message
   names the field without backticks, R9) and keeps it;
   a model with one `@SerdeAssert` whose root type is claimed by a type adapter registered on NTConfig
-  loads and validates as today (no evaluation of the root, the adapter not called by C, the first
-  assertion through the backstop), with one `ntconfig:assertion` warning at `$` naming the adapter (R9);
+  loads and validates as today (no evaluation of the read of the root, the adapter not called by C, the
+  first assertion through the backstop), with one `ntconfig:assertion` warning at `$` naming the adapter,
+  and its save still runs the write check (`evaluatesWrite`, R9, R23): an object with an early failed write
+  assertion and two later violated constraints is refused with all three;
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the
@@ -674,7 +683,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   (`evaluateRead` on the filled tree where only the values night-config cannot convert are replaced, R9:
   conversion error when the type validator of T045 reports an error at the same path, run only when the
   full report holds an error; the probes of R8 in `ValueChecks.java` switch to the same test for "no
-  conversion error at or above the path"), only when the model `evaluates`, with the drop rules of R9 (replaced paths,
+  conversion error at or above the path"), only when the model `evaluatesRead`, with the drop rules of R9 (replaced paths,
   the same rule at the same path, a held alternative, the schema category of an exported assertion, the
   classes under a replaced value for an empty path); when a type adapter registered on NTConfig claims the
   root model type, skip the evaluation for the root and add the `ntconfig:assertion` warning at `$` naming the
