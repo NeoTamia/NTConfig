@@ -395,14 +395,14 @@ the key-superset test passes for every test model.
 - [x] T041 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaKeySupersetTest'`.
   **Commit (T040, T041)**: `feat(core): check that the schema covers every saved key`.
-- [ ] T042 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
+- [x] T042 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
   (FR-010, R13): the schema of `ExampleModel` for YAML, written in draft-07 and in 2020-12, equals
   `modules/core/src/test/resources/schema/example-model.draft-07.json` and `example-model.2020-12.json` byte
   for byte; a missing or different golden fails with a message naming
   `-Dntconfig.golden.update=true`, and with that flag the test rewrites the golden and still fails; every
   model of `SchemaModels.kt` is written in both dialects without `DialectException`. **Expected red**: the
   golden files do not exist: the test fails with the regeneration hint.
-- [ ] T043 [US1] Forward `ntconfig.golden.update` to the test JVM in `modules/core/build.gradle.kts` (only
+- [x] T043 [US1] Forward `ntconfig.golden.update` to the test JVM in `modules/core/build.gradle.kts` (only
   when given), generate the two golden files with
   `./gradlew :modules:core:test --tests 'ExampleModelSchemaGoldenTest' -Dntconfig.golden.update=true`,
   then review them line by line against data-model "Type mapping", "Metadata of an occurrence" and

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "The name of the configuration",
+      "markdownDescription": "The name of the configuration",
+      "type": "string",
+      "default": "Config"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "default": 2
+    },
+    "isEnabled": {
+      "description": "Whether the configuration is enabled",
+      "markdownDescription": "Whether the configuration is enabled",
+      "type": "boolean",
+      "default": true
+    },
+    "decimals": {
+      "type": "number",
+      "minimum": -340282350000000000000000000000000000000,
+      "maximum": 340282350000000000000000000000000000000,
+      "default": 0.5
+    },
+    "double": {
+      "type": "number",
+      "default": 0.123456789
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [
+        "item1",
+        "item2",
+        "item3"
+      ]
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {
+        "key1": "value1",
+        "key2": "value2"
+      }
+    },
+    "nested": {
+      "description": "A nested section",
+      "markdownDescription": "A nested section",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "default": "Nested Config"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "default": 10
+        },
+        "nested": {
+          "type": "object",
+          "properties": {
+            "flag": {
+              "type": "boolean",
+              "default": false
+            },
+            "ratio": {
+              "type": "number",
+              "default": 3.14
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "flag": false,
+            "ratio": 3.14
+          }
+        }
+      },
+      "additionalProperties": false,
+      "default": {
+        "description": "Nested Config",
+        "count": 10,
+        "nested": {
+          "flag": false,
+          "ratio": 3.14
+        }
+      }
+    },
+    "multiline": {
+      "description": "A text on several lines\nIts line breaks are kept",
+      "markdownDescription": "A text on several lines\\\nIts line breaks are kept",
+      "type": "string",
+      "default": "This is a multiline\nstring example.\nIt preserves line breaks."
+    },
+    "test": {
+      "enum": [
+        "UWU",
+        "OWO"
+      ],
+      "default": "OWO"
+    },
+    "resource": {
+      "type": "string",
+      "default": "example:resource_path"
+    },
+    "une-variable-ou-le-nom-peut-etre-tres-long": {
+      "type": "boolean",
+      "default": true
+    },
+    "toto": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "default": 42
+    },
+    "titi": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "default": 24
+    },
+    "motd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}
