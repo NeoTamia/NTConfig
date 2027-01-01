@@ -479,7 +479,7 @@ strict mode.
   `UNKNOWN_KEYS` warning with `removing` true and a backup that holds the original bytes; a strict save
   writes nothing. **Done when**: `./gradlew :modules:core:test --tests 'UnknownKeysDifferentialTest'`
   passes on first run. **Commit**: `test(core): pin that the report and the save agree on unknown keys`.
-- [ ] T038 Gate of phase 3 (see Conventions).
+- [x] T038 Gate of phase 3 (see Conventions).
 
 ---
 
