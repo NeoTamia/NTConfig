@@ -821,7 +821,7 @@ public class NTConfig {
             final ConfigValidation.Outcome outcome = validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(),
                     DefaultFiller.Source.instance(instance), instance, strict, false);
             validation.deserialize(path, outcome, instance, conversion.serdeContext());
-            warnValidation(path, outcome.report());
+            warnValidation(path, outcome.report(), false);
             return instance;
         }
     }
@@ -970,7 +970,7 @@ public class NTConfig {
         final ConfigValidation.Outcome outcome = validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(),
                 DefaultFiller.Source.defaultsOf(instance), instance, strict, false);
         validation.deserialize(fileConfig.getNioPath(), outcome, instance, conversion.serdeContext());
-        warnValidation(fileConfig.getNioPath(), outcome.report());
+        warnValidation(fileConfig.getNioPath(), outcome.report(), false);
         return instance;
     }
 
@@ -986,37 +986,6 @@ public class NTConfig {
         } catch (Exception e) {
             throw new RuntimeException("Failed to create instance of class: " + clazz.getName(), e);
         }
-    }
-
-    /**
-     * Detects the keys of a loaded tree that the model does not know, and reports them without
-     * touching the file: they are removed by the next save, after a backup. The model is rendered
-     * from the loaded instance, so the comparison follows the same rules as a save.
-     * <p>
-     * A {@link Saveable} or {@link SaveableCommented} model is not checked: its keys are written by
-     * its own {@code save}, which a load must not run. Its unknown keys are reported by the next
-     * save.
-     *
-     * @param path   the loaded file
-     * @param tree   the loaded tree, after the migrations if any
-     * @param model  the instance the tree was loaded into
-     * @param strict     whether unknown keys make the load fail
-     * @param conversion the naming strategy and the context of the format of the file
-     * @return the unknown key paths, empty if there is none
-     * @throws NTConfigException in strict mode, when the tree has unknown keys
-     */
-    private @NotNull List<String> reportUnknownKeysOnLoad(@NotNull Path path, @NotNull Config tree, @NotNull Object model, boolean strict,
-                                                          @NotNull Conversion conversion) {
-        if (!detectsOnLoad(model)) return List.of();
-        final NamingStrategy strategy = conversion.namingStrategy();
-        final String reservedKey = tree instanceof FileConfig file ? reservedRootKey(file.configFormat(), model, conversion, null, null) : null;
-        final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion),
-                ignoredKeys(model, strategy, tree, reservedKey), model, strategy, this::hasTypeAdapter);
-        if (unknownKeys.isEmpty()) return unknownKeys;
-        if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
-        warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
-                describeUnknownKeysOnLoad(path, unknownKeys), null, ValidationReport.empty()));
-        return unknownKeys;
     }
 
     /**
@@ -1437,9 +1406,14 @@ public class NTConfig {
      * The method loads the raw {@link FileConfig}, applies registered raw migration steps,
      * merges missing values from the provided template, and then deserializes into the target class.
      * <p>
-     * Writes replace the file atomically, as {@link #save(Path, Object)} does. The unknown keys of the
-     * migrated tree are reported: removed by the write when the file is written, only reported (and
-     * left in the file) otherwise, see {@link #load(Path, Class)}.
+     * Writes replace the file atomically, as {@link #save(Path, Object)} does. The migrated tree is
+     * validated before anything is deserialized or written (spec 002): its absent keys are filled from
+     * {@code currentTemplate} and warned, and a report with an error throws an
+     * {@link NTConfigValidationException} and leaves the file as it was. The warnings of the load reach the
+     * warning handler as one {@code VALIDATION} warning; the unknown keys are then removed by the write when
+     * the file is written, after a backup, and reported again as {@code UNKNOWN_KEYS}. With
+     * {@link MergeStrategy#OVERRIDE} the content of the file is replaced by the template: it is not
+     * validated.
      * <p>
      * An existing file that cannot be parsed is never replaced: in strict and lenient mode alike, an
      * {@link NTConfigException} naming the file, with the parsing error as its cause, is thrown and
@@ -1524,10 +1498,25 @@ public class NTConfig {
             Config templateConfig = Config.inMemory();
             serializeToConfig(templateConfig, currentTemplate, conversion);
 
+            // The migrated content is validated before anything is deserialized or written (research R13 of
+            // spec 002), its absent keys filled from the template in a copy: the flow below keeps the unfilled
+            // tree, so the merge still finds them. An override replaces the content: it is not validated.
+            final boolean validated = strategy != MergeStrategy.OVERRIDE && !Saveable.class.isAssignableFrom(clazz)
+                    && !SaveableCommented.class.isAssignableFrom(clazz);
+            final ConfigValidation.Outcome outcome = validated
+                    ? validation.check(path, fileConfig, clazz, fileConfig.configFormat(), DefaultFiller.Source.template(templateConfig),
+                            currentTemplate, strict, true)
+                    : null;
+
             Config mergedForLoad = strategy == MergeStrategy.OVERRIDE ? templateConfig : configTreeMerger.mergeWithDefaults(templateConfig, fileConfig);
 
             T instance = newInstance(clazz);
-            loadFromMergedConfig(fileConfig, mergedForLoad, instance, conversion);
+            if (outcome != null) {
+                validation.deserialize(path, new ConfigValidation.Outcome(mergedForLoad, outcome.report(), outcome.model(), outcome.validation(),
+                        outcome.filled()), instance, conversion.serdeContext());
+            } else {
+                loadFromMergedConfig(fileConfig, mergedForLoad, instance, conversion);
+            }
 
             boolean mergedMissing = false;
             if (strategy == MergeStrategy.MERGE_MISSING_ONLY) {
@@ -1536,6 +1525,8 @@ public class NTConfig {
             }
 
             boolean changed = rawResult.wasMigrated() || mergedMissing || strategy == MergeStrategy.OVERRIDE;
+            // The warnings of the load, once, before the save that may report and remove its unknown keys.
+            if (outcome != null) warnValidation(path, outcome.report(), changed || alwaysSave);
             List<String> unknownKeys;
             Path backupPath = rawResult.backupPath();
             if (changed || alwaysSave) {
@@ -1545,10 +1536,11 @@ public class NTConfig {
                         ? save(path, currentTemplate, fileConfig, backupPath, strict, conversion)
                         : save(path, instance, fileConfig, backupPath, strict, conversion);
                 saved.fileConfig().close();
-                unknownKeys = saved.unknownKeys();
+                unknownKeys = outcome != null ? ConfigValidation.unknownKeys(outcome.report()) : saved.unknownKeys();
                 if (backupPath == null) backupPath = saved.backupPath();
             } else {
-                unknownKeys = reportUnknownKeysOnLoad(path, fileConfig, instance, strict, conversion);
+                // The unknown keys of the load are those of its report (research R10 of spec 002).
+                unknownKeys = outcome != null ? ConfigValidation.unknownKeys(outcome.report()) : List.of();
             }
 
             return new ConfigMigrationManager.MigrationResult<>(instance, changed, rawResult.oldVersion(), rawResult.newVersion(),
@@ -1788,11 +1780,12 @@ public class NTConfig {
      * Delivers the warnings of a successful load, once, as one {@code VALIDATION} warning; nothing when the
      * report holds no warning.
      *
-     * @param file   the loaded file
-     * @param report the report of the load
+     * @param file      the loaded file
+     * @param report    the report of the load
+     * @param migrating whether the call writes the file afterwards (a migrating call that saves)
      */
-    private void warnValidation(@NotNull Path file, @NotNull ValidationReport report) {
-        final NTConfigWarning warning = ConfigValidation.warningOf(file, report);
+    private void warnValidation(@NotNull Path file, @NotNull ValidationReport report, boolean migrating) {
+        final NTConfigWarning warning = ConfigValidation.warningOf(file, report, migrating);
         if (warning != null) warn(warning);
     }
 
@@ -1891,16 +1884,6 @@ public class NTConfig {
                     .append(". They are not in the file and are not written to it.");
         }
         return message.toString();
-    }
-
-    static @NotNull String describeUnknownKeysOnLoad(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
-        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
-                + ". They are not used and the file was left unchanged; the next save will remove them, after a backup of the file.";
-    }
-
-    private static @NotNull String strictUnknownKeysOnLoadMessage(@NotNull Path configPath, @NotNull List<String> unknownPaths) {
-        return "Unknown configuration key(s) in " + configPath + ": " + String.join(", ", unknownPaths)
-                + ". Strict mode is enabled, the configuration was not loaded.";
     }
 
     private static @NotNull String strictUnknownKeysMessage(@NotNull Path configPath, @NotNull List<String> unknownPaths) {

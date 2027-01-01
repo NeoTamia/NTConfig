@@ -83,8 +83,8 @@ public record NTConfigWarning(
      */
     public enum Kind {
         /**
-         * The file holds keys that the model does not know. They are removed by the save that
-         * reports them, after a backup, or only reported by a load: the next save removes them.
+         * The file holds keys that the model does not know, and the save that reports them removes
+         * them, after a backup. A load reports its unknown keys in a {@link #VALIDATION} warning instead.
          */
         UNKNOWN_KEYS,
         /**

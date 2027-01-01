@@ -89,7 +89,9 @@ class YamlStrictnessTest {
 
             call(ntConfig, path, Strictness.LENIENT)
 
-            assertEquals(listOf(listOf("$.nmae")), reported, name)
+            // Spec 002 (research R10): loadAndUpdate reports the key on its load (VALIDATION) and on its save.
+            val times = if (name == "loadAndUpdate") 2 else 1
+            assertEquals(List(times) { listOf("$.nmae") }, reported, name)
         }
     }
 

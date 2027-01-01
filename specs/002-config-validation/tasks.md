@@ -375,7 +375,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   merged report in `ConfigValidation.java`, instead of `withSources`. **Done when**:
   `./gradlew :modules:core:test --tests 'ExplicitNullTest' --tests 'LoadReportTest'`. **Commit (T028,
   T029)**: `feat(core): tell how to fix a null value`.
-- [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/MigrationValidationTest.kt`
+- [x] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/MigrationValidationTest.kt`
   (FR-006, US1 scenario 8, R13): a `LegacyV1` file migrated by `migrateAndLoad` to `CurrentV2` gives no
   `unknown-key` for the renamed key; a V1 file with a wrong type in a key the migration keeps fails with
   `NTConfigValidationException` at the path of V2, and the bytes of the file are unchanged afterwards; a
@@ -397,7 +397,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `loadAndUpdate` behaves the same; a migration with warnings only delivers one `VALIDATION` warning and
   saves as before. **Expected red**: the migrated file with an error is rewritten, or fails with the
   first exception.
-- [ ] T031 [US1] Fill (T023) and validate the migrated tree in `NTConfig.migrateAndLoad` (private overload)
+- [x] T031 [US1] Fill (T023) and validate the migrated tree in `NTConfig.migrateAndLoad` (private overload)
   after `migrateRaw` and `moveLegacyVersion`, before the merge, throwing before any save, except with
   `MergeStrategy.OVERRIDE` (R13); fill `MigrationResult.unknownKeys()` from the `unknown-key` paths of the
   report (moved from T021) and drop the load-side `reportUnknownKeysOnLoad`; wrap `loadFromMergedConfig` in
