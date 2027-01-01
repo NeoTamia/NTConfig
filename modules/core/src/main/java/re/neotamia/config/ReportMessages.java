@@ -1,0 +1,183 @@
+package re.neotamia.config;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import re.neotamia.schema.validate.Anomaly;
+import re.neotamia.schema.validate.Category;
+import re.neotamia.schema.validate.Path;
+import re.neotamia.schema.validate.PathSegment;
+import re.neotamia.schema.validate.Severity;
+import re.neotamia.schema.validate.ValidationReport;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * Adds hints to the messages of a report (research R19 of spec 002), so that an administrator fixes the
+ * file from the console alone. The path, the category, the severity, {@code expected} and {@code found} of
+ * an anomaly never change, and no decision is taken on the text of a message: the hints are chosen from the
+ * category, {@code expected}, {@code found}, the paths and the keys of the model.
+ */
+final class ReportMessages {
+    /** The category of a key filled with its default value. */
+    static final Category DEFAULT_FILLED = Category.of("ntconfig:default-filled", Severity.WARNING);
+
+    private static final String MISSING_VALUE_HINT = "remove the key to use the default value, or accept null with @Nullable";
+    private static final String YAML_BOOLEAN_HINT = "YAML 1.2 reads yes/no/on/off as text; write true or false";
+    private static final Set<String> YAML_BOOLEANS = Set.of("\"yes\"", "\"no\"", "\"on\"", "\"off\"");
+
+    private ReportMessages() {}
+
+    /**
+     * A key of the model that the file lacks and the fill gave a value (research R27).
+     *
+     * @param path   the path of the key
+     * @param value  what it took, as the messages name it: {@code default value 25565}, {@code default section}
+     * @param source where the value came from, as the hint of the anomalies at or below it writes it:
+     *               {@code (the value was filled from the template)}, {@code (from the given instance)},
+     *               {@code (from the defaults of Root)}
+     */
+    record FilledKey(@NotNull Path path, @NotNull String value, @NotNull String source) {}
+
+    /**
+     * Rewrites the messages of a report: the hint of a {@code missing-value}, the YAML 1.2 hint of a text
+     * read for a boolean, the link between a typo and the key it filled, and the source of a value filled
+     * from the defaults.
+     *
+     * @param report       the merged report
+     * @param filled       the keys the fill gave a value, in the order of the fill
+     * @param declaredKeys the keys the model declares in the section at a path, in the order of the model
+     * @return the report with the rewritten messages, in the same order
+     */
+    static @NotNull ValidationReport rewrite(@NotNull ValidationReport report, @NotNull List<FilledKey> filled,
+                                             @NotNull Function<Path, List<String>> declaredKeys) {
+        final Map<Path, FilledKey> fills = new LinkedHashMap<>();
+        for (final FilledKey key : filled) fills.put(key.path(), key);
+        final List<Anomaly> anomalies = report.anomalies();
+        final Map<Path, String> typoOf = new LinkedHashMap<>();
+        final Map<Integer, FilledKey> linked = new LinkedHashMap<>();
+        for (int index = 0; index < anomalies.size(); index++) {
+            final Anomaly anomaly = anomalies.get(index);
+            if (!anomaly.category().equals(Category.UNKNOWN_KEY)) continue;
+            final FilledKey target = typoTarget(anomaly.path(), fills, anomalies, declaredKeys);
+            if (target == null) continue;
+            linked.put(index, target);
+            typoOf.putIfAbsent(target.path(), keyOf(anomaly.path()));
+        }
+        final List<Anomaly> rewritten = new ArrayList<>(anomalies.size());
+        for (int index = 0; index < anomalies.size(); index++) {
+            final Anomaly anomaly = anomalies.get(index);
+            final FilledKey target = linked.get(index);
+            if (target != null) {
+                final String name = keyOf(target.path());
+                rewritten.add(withMessage(anomaly, "Unknown key \"" + keyOf(anomaly.path()) + "\"; did you mean \"" + name + "\"? \"" + name
+                        + "\" took its " + target.value() + "."));
+            } else if (anomaly.category().equals(DEFAULT_FILLED)) {
+                final String typo = typoOf.get(anomaly.path());
+                rewritten.add(typo == null ? anomaly : withMessage(anomaly, clause(anomaly.message(), "\"" + typo + "\" may be a typo of it")));
+            } else {
+                rewritten.add(withSource(hinted(anomaly), fills));
+            }
+        }
+        return ValidationReport.of(rewritten);
+    }
+
+    /** The hint of the category of an anomaly, or the anomaly as it is. */
+    private static @NotNull Anomaly hinted(@NotNull Anomaly anomaly) {
+        if (anomaly.category().equals(Category.MISSING_VALUE)) return withMessage(anomaly, clause(anomaly.message(), MISSING_VALUE_HINT));
+        if (anomaly.category().equals(Category.WRONG_TYPE) && "boolean".equals(anomaly.expected())
+                && YAML_BOOLEANS.contains(anomaly.found().toLowerCase(Locale.ROOT)))
+            return withMessage(anomaly, clause(anomaly.message(), YAML_BOOLEAN_HINT));
+        return anomaly;
+    }
+
+    /** The source of the value of the deepest filled key at or above an anomaly, appended to its message. */
+    private static @NotNull Anomaly withSource(@NotNull Anomaly anomaly, @NotNull Map<Path, FilledKey> fills) {
+        for (Optional<Path> path = Optional.of(anomaly.path()); path.isPresent(); path = path.get().parent()) {
+            final FilledKey fill = fills.get(path.get());
+            if (fill != null) return withMessage(anomaly, note(anomaly.message(), fill.source()));
+        }
+        return anomaly;
+    }
+
+    /**
+     * The filled key a typo is linked to: the closest declared key of its section, under the condition of
+     * the suggestions of NTSchema (a distance smaller than the longer key), ties broken by the order of the
+     * model, when the fill gave it a value and the report holds its filled anomaly.
+     */
+    private static @Nullable FilledKey typoTarget(@NotNull Path unknown, @NotNull Map<Path, FilledKey> fills, @NotNull List<Anomaly> anomalies,
+                                        @NotNull Function<Path, List<String>> declaredKeys) {
+        final Optional<Path> section = unknown.parent();
+        if (section.isEmpty() || !(unknown.segments().getLast() instanceof PathSegment.Key(final String typo))) return null;
+        String closest = null;
+        int best = Integer.MAX_VALUE;
+        for (final String key : declaredKeys.apply(section.get())) {
+            final int distance = distance(typo, key);
+            if (distance < Math.max(typo.length(), key.length()) && distance < best) {
+                best = distance;
+                closest = key;
+            }
+        }
+        if (closest == null) return null;
+        final Path candidate = section.get().key(closest);
+        final FilledKey fill = fills.get(candidate);
+        if (fill == null) return null;
+        for (final Anomaly anomaly : anomalies)
+            if (anomaly.category().equals(DEFAULT_FILLED) && anomaly.path().equals(candidate)) return fill;
+        return null;
+    }
+
+    /** The name of the last key of a path. */
+    private static @NotNull String keyOf(@NotNull Path path) {
+        return path.segments().getLast() instanceof PathSegment.Key(final String name) ? name : path.toString();
+    }
+
+    /** The Levenshtein distance of two keys, in code units as NTSchema counts them. */
+    private static int distance(@NotNull String left, @NotNull String right) {
+        int[] previous = new int[right.length() + 1];
+        int[] current = new int[right.length() + 1];
+        for (int column = 0; column <= right.length(); column++) previous[column] = column;
+        for (int row = 1; row <= left.length(); row++) {
+            current[0] = row;
+            for (int column = 1; column <= right.length(); column++) {
+                final int cost = left.charAt(row - 1) == right.charAt(column - 1) ? 0 : 1;
+                current[column] = Math.min(Math.min(current[column - 1] + 1, previous[column] + 1), previous[column - 1] + cost);
+            }
+            final int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous[right.length()];
+    }
+
+    /** A message with one more clause: {@code Expected integer, found null; <clause>.} */
+    private static @NotNull String clause(@NotNull String message, @NotNull String clause) {
+        final String base = message.endsWith(".") ? message.substring(0, message.length() - 1) : message;
+        return base + (base.endsWith("?") ? " " : "; ") + clause + ".";
+    }
+
+    /** A message with a note before its final period: {@code Expected string, found null (from the defaults of Root).} */
+    private static @NotNull String note(@NotNull String message, @NotNull String note) {
+        final String base = message.endsWith(".") ? message.substring(0, message.length() - 1) : message;
+        return base + " " + note + ".";
+    }
+
+    /** The same anomaly with another message: everything else is kept. */
+    static @NotNull Anomaly withMessage(@NotNull Anomaly anomaly, @NotNull String message) {
+        Objects.requireNonNull(message, "message");
+        final Anomaly.Builder builder = Anomaly.builder(anomaly.path(), anomaly.category()).severity(anomaly.severity()).expected(anomaly.expected());
+        if (anomaly.cycleTarget().isPresent()) builder.foundCycle(anomaly.found(), anomaly.cycleTarget().get());
+        else builder.found(anomaly.found());
+        for (final Anomaly.Alternative alternative : anomaly.alternatives()) builder.alternative(alternative.index(), alternative.anomalies());
+        anomaly.selection().ifPresent(builder::selection);
+        anomaly.keyword().ifPresent(builder::keyword);
+        return builder.message(message).build();
+    }
+}
