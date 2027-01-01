@@ -27,6 +27,7 @@ import re.neotamia.nightconfig.core.io.ParsingException;
 import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
+import re.neotamia.schema.validate.ValidationReport;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -331,7 +332,7 @@ public class NTConfig {
             if (unreadable) {
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
-                        describeUnreadableFile(path, parseError, backupPath), parseError));
+                        describeUnreadableFile(path, parseError, backupPath), parseError, ValidationReport.empty()));
             }
             if (!unknownKeys.isEmpty()) {
                 // Only a file that loses keys is backed up: keys set in memory only were never in it.
@@ -340,7 +341,8 @@ public class NTConfig {
                 // Reported before the write: the keys are announced, with their backup, before they
                 // leave the file.
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, fileLosesKeys ? backupPath : null,
-                        fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null));
+                        fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null,
+                        ValidationReport.empty()));
             }
             // The comments the model gives its top-level keys, before the comments of the file replace them.
             final Map<String, String> modelComments = topLevelComments(rendered);
@@ -356,7 +358,7 @@ public class NTConfig {
                         warn(new NTConfigWarning(path, NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN, List.of(), null, false,
                                 "The schema reference " + bracketPath(reservedKey) + " set in memory for "
                                         + path + " (" + notWritten.inMemory() + ") is not written: the file holds another one ("
-                                        + notWritten.written() + "), which the save keeps.", null));
+                                        + notWritten.written() + "), which the save keeps.", null, ValidationReport.empty()));
                 }
             } else {
                 SchemaReferences.splice(rendered, style, reference, fileTree, declaredHeader(config), modelComments);
@@ -889,7 +891,7 @@ public class NTConfig {
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
-                describeUnknownKeysOnLoad(path, unknownKeys), null));
+                describeUnknownKeysOnLoad(path, unknownKeys), null, ValidationReport.empty()));
         return unknownKeys;
     }
 

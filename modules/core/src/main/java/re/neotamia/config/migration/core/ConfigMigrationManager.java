@@ -12,6 +12,7 @@ import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.ConfigMigrationRegistry;
 import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
+import re.neotamia.schema.validate.ValidationReport;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -325,7 +326,8 @@ public class ConfigMigrationManager {
                 } catch (Exception e) {
                     final String message = "Migration hook " + hook.getClass().getName() + " failed for " + configPath + ": "
                             + e + ". The migration goes on.";
-                    report(new NTConfigWarning(configPath, NTConfigWarning.Kind.MIGRATION_HOOK_FAILED, List.of(), null, false, message, e));
+                    report(new NTConfigWarning(configPath, NTConfigWarning.Kind.MIGRATION_HOOK_FAILED, List.of(), null, false, message, e,
+                            ValidationReport.empty()));
                 }
             }
         }
