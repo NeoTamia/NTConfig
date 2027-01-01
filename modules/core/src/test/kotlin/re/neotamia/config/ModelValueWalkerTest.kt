@@ -18,6 +18,7 @@ import re.neotamia.config.validation.Server
 import re.neotamia.config.validation.TokenAdapter
 import re.neotamia.nightconfig.core.Config
 import re.neotamia.nightconfig.core.serde.NamingStrategy
+import re.neotamia.nightconfig.core.serde.annotations.SerdeKey
 import re.neotamia.nightconfig.yaml.YamlFormat
 import re.neotamia.schema.validate.Path
 import java.nio.file.Files
@@ -171,6 +172,42 @@ class ModelValueWalkerTest {
                 assertTrue(schemaDescribes(schema, visit.path()), "${model.javaClass.simpleName}: ${visit.path()} is not described")
             }
         }
+    }
+
+    /** A generic class that holds itself under other type arguments. */
+    class Node<T> {
+        var value: T? = null
+        var child: Node<List<T>>? = null
+    }
+
+    class NodeHolder {
+        var node: Node<String> = Node()
+    }
+
+    @Test
+    fun aClassMetAgainUnderOtherArgumentsIsWalkedWithItsVariablesUnresolved() {
+        val visits = walk(NodeHolder::class.java, "node:\n  value: a\n  child:\n    value:\n      - b\n")
+
+        assertEquals<Any?>(String::class.java, visits.at("$.node.value").type())
+        assertTrue(visits.at("$.node.child.value").type() is java.lang.reflect.TypeVariable<*>)
+        assertEquals(listOf("$.node", "$.node.value", "$.node.child", "$.node.child.value"), visits.paths())
+    }
+
+    open class PortBase {
+        var port: Int = 1
+    }
+
+    /** Declares the key `port` of its superclass again, under another field. */
+    class PortShadow : PortBase() {
+        @SerdeKey("port")
+        var own: Int = 2
+    }
+
+    @Test
+    fun aKeyDeclaredByAClassAndItsSuperclassIsVisitedOnceWithTheFieldOfTheClass() {
+        val visits = walk(PortShadow::class.java, "port: 3\n")
+
+        assertEquals(PortShadow::class.java.getDeclaredField("own"), visits.single().field())
     }
 
     @Test
