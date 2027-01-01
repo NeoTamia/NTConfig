@@ -540,19 +540,19 @@ the user); the TOML `#:schema` directive (US3 scenario 4) waits for the night-co
 key, the schema allows it, a load neither passes it to the model nor reports it, a save of a file that holds
 it reports nothing and backs nothing up.
 
-- [ ] T058 [US3] Write `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonModuleSchemaStyleTest.kt`:
+- [x] T058 [US3] Write `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonModuleSchemaStyleTest.kt`:
   after `JsonModule.register(ntConfig)` and after `registerJson()`, the style of the JSON format is
   `rootKey("\$schema")`. **Expected red**: `none()`.
-- [ ] T059 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
+- [x] T059 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
   **Done when**: `./gradlew :modules:json:test --tests 'JsonModuleSchemaStyleTest'`.
   **Commit (T058, T059)**: `feat(json): write schema references as a $schema key`.
-- [ ] T060 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
+- [x] T060 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
   after `TomlModule.register(ntConfig)` and after `registerToml()`, the style of `TomlFormat` is
   `rootKey("\$schema")`. **Expected red**: `none()`.
-- [ ] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
+- [x] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
   **Done when**: `./gradlew :modules:toml:test --tests 'TomlModuleSchemaStyleTest'`.
   **Commit (T060, T061)**: `feat(toml): write schema references as a root $schema key`.
-- [ ] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
+- [x] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
   (FR-026, FR-027, R16, contract schema-reference "JSON" and "TOML"), parameterized over JSON and TOML, each
   registered with `rootKey("\$schema")`:
   - save: a saved file has `$schema` as its first key (TOML: `"$schema" = ...`, before the tables), with the
@@ -585,7 +585,7 @@ it reports nothing and backs nothing up.
     with nothing written.
 
   **Expected red**: no `$schema` is written, and a save or a load reports it as unknown.
-- [ ] T063 [US3] Implement the root-key style (data-model "Reference on save"), always with the key the style
+- [x] T063 [US3] Implement the root-key style (data-model "Reference on save"), always with the key the style
   registered (`RootKey.key()`), never a literal `$schema` (R16, "The key of the style"): the root key added to
   the `ignoredKeys` given to `UnknownKeyDetector.findUnknownPaths` by `findUnknownKeys` and
   `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the
@@ -601,17 +601,17 @@ it reports nothing and backs nothing up.
   `feat(core)!: write and reserve the root $schema key of JSON and TOML files`, with a
   `BREAKING CHANGE:` footer: the new `NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN` breaks an exhaustive
   `switch` over `Kind` (add the case or a `default`; contract java-api, "Compatibility").
-- [ ] T064 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
+- [x] T064 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
   (US3 scenario 4, R17): with a reference set, the first key of a saved TOML file is `"$schema"` (below the
   header comment, if any), and no line starts with `#:schema` nor `# :schema`. A guard: it passes on first run (no behaviour
   added), and fails the day the directive is written without its contract update. **Done when**:
   `./gradlew :modules:toml:test --tests 'TomlSchemaDirectiveGuardTest'`.
-- [ ] T065 [P] [US3] Document TOML in `docs/configuration.md`: the root `$schema` key (read by Taplo / Even
+- [x] T065 [P] [US3] Document TOML in `docs/configuration.md`: the root `$schema` key (read by Taplo / Even
   Better TOML "as an URL": use an absolute location), the association in the configuration of the tools
   that do not read it (`tombi.toml` `[[schemas]]`), and the `#:schema` directive to come (R17). **Done
   when**: `grep -n "tombi.toml" docs/configuration.md`. **Commit (T064, T065)**:
   `docs(toml): explain the schema reference of TOML files`.
-- [ ] T066 [US3] Gate of phase 6.
+- [x] T066 [US3] Gate of phase 6.
 
 ---
 

@@ -46,7 +46,8 @@ public record NTConfigWarning(
     }
 
     /**
-     * The kinds of warnings NTConfig reports.
+     * The kinds of warnings NTConfig reports. New kinds may be added: a {@code switch} over this enum needs
+     * a {@code default} branch.
      */
     public enum Kind {
         /**
@@ -62,6 +63,14 @@ public record NTConfigWarning(
          * A {@link re.neotamia.config.migration.hook.MigrationHook} threw an exception. The
          * migration goes on.
          */
-        MIGRATION_HOOK_FAILED
+        MIGRATION_HOOK_FAILED,
+        /**
+         * The caller's configuration held in memory a root schema reference key (the key of the root-key
+         * style of the format, {@code $schema} for JSON and TOML) that the save did not write, because the
+         * model has no schema reference and the file holds another value, which the save keeps. Never raised
+         * when a reference replaces the value. {@code unknownKeys} is empty and {@code removing} is false; the
+         * message gives the JSONPath of the key ({@code $['$schema']}) and both values.
+         */
+        SCHEMA_REFERENCE_NOT_WRITTEN
     }
 }

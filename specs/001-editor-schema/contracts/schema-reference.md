@@ -79,7 +79,9 @@ register `$schema`, so the rules name it (research R16, "The key of the style").
   else the value the caller's `FileConfig` holds in memory; when the model has no reference and the file holds a
   `$schema` different from the one the caller holds in memory, the file value is written and the other one
   is reported (`NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN`, research R16); a reference replaces
-  both without a report.
+  both without a report. A comment on the key in the file stays with it. A value that a `Saveable` which
+  does not own the key writes there is replaced the same way, and dropped, without a report, when there is
+  no reference, no value in the file and none in memory.
 
 ## TOML (`SchemaReferenceStyle.rootKey("$schema")`)
 

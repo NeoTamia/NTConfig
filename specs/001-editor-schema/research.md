@@ -339,15 +339,16 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
     It keeps that behaviour: on load it sees the root `$schema` like any other key, and reads it or not.
     It **owns** the key when the save of its **default instance** writes a root key of the style (the
     default instance given to `setSchemaReference`, else one built through the public no-argument
-    constructor; rendered once per class and format, and kept). Ownership does not depend on what the
-    current object writes: an owning `Saveable` whose current save omits the key gets the existing
+    constructor; rendered once per class and format, and kept until `setSchemaReference` changes the
+    reference of the class; `generateSchema` decides from the default instance it is given). With a
+    default instance, ownership does not depend on what the current object writes: an owning `Saveable` whose current save omits the key gets the existing
     behaviour of an omitted key (reported as an unknown key with its path, backed up, removed), and one
     that writes it has its value written, nothing spliced; a save with a reference fails with nothing
     written, as for a declared field. A `Saveable` whose default instance does not write the key never
     owns it: the key is reserved as for any model that does not declare it (the rules below), so a value
     its current save writes there is replaced by the reserved value. Without a default instance (no
-    argument given and no public no-argument constructor), ownership falls back to the current save, and
-    the documentation says so.
+    argument given and no public no-argument constructor), ownership is decided from the render of the
+    current object on each save, and the documentation says so.
   - **On load**, when the model does not declare it, it is not passed to the fields of the model (the
     deserializer reads only the declared keys) and is not reported as unknown.
   - **On save**, the unknown-key detection runs before the comment copy and the reference splice

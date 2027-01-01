@@ -68,6 +68,7 @@ final class SchemaGenerator {
     private final NamingStrategy namingStrategy;
     private final Function<Object, UnmodifiableConfig> render;
     private final Predicate<Type> adapted;
+    private final @Nullable String rootKey;
     private final List<SchemaWarning> warnings = new ArrayList<>();
     /** The resolved types being described, by type name, outermost first (research R5). */
     private List<String> stack = new ArrayList<>();
@@ -107,12 +108,16 @@ final class SchemaGenerator {
      * @param namingStrategy the naming strategy of the format
      * @param render         renders a model as the save does ({@code NTConfig.renderModel})
      * @param adapted        tells whether a type adapter writes a type ({@code NTConfig.hasTypeAdapter})
+     * @param rootKey        the root key a schema reference is written under in the files of the format,
+     *                       when the model does not declare it: allowed at the root only (FR-026); null for
+     *                       none
      */
     SchemaGenerator(@NotNull NamingStrategy namingStrategy, @NotNull Function<Object, UnmodifiableConfig> render,
-                    @NotNull Predicate<Type> adapted) {
+                    @NotNull Predicate<Type> adapted, @Nullable String rootKey) {
         this.namingStrategy = Objects.requireNonNull(namingStrategy, "namingStrategy");
         this.render = Objects.requireNonNull(render, "render");
         this.adapted = Objects.requireNonNull(adapted, "adapted");
+        this.rootKey = rootKey;
     }
 
     /**
@@ -175,6 +180,7 @@ final class SchemaGenerator {
     private @NotNull SchemaDocument describeDocument(@NotNull Class<?> type, @NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
         push(type);
         final ObjectSchema.Builder root = describeSection(type, SchemaTypes.NONE, rendered, defaults, Path.root());
+        if (rootKey != null) root.allowExtra(rootKey);
         pop();
         final SchemaDocument.Builder document = SchemaDocument.builder().root(root);
         for (final Map.Entry<String, ObjectSchema.Builder> definition : definitions.entrySet())

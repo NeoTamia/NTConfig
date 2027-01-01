@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
 import re.neotamia.config.format.FormatModules
 import re.neotamia.config.json.registerJson
+import re.neotamia.config.schema.SchemaReferenceStyle
 import re.neotamia.nightconfig.core.ConfigFormat
 import java.net.URLClassLoader
 import java.nio.file.Files
@@ -65,6 +66,16 @@ class JsonModuleTest {
                     ) {
                         registered += extensions
                         super.registerFormat(form, *extensions)
+                    }
+
+                    // The modules register their format with its schema reference style.
+                    override fun registerFormat(
+                        format: ConfigFormat<*>,
+                        style: SchemaReferenceStyle,
+                        vararg extensions: String,
+                    ) {
+                        registered += extensions
+                        super.registerFormat(format, style, *extensions)
                     }
                 }
             FormatModules.registerAvailable(ntConfig)
