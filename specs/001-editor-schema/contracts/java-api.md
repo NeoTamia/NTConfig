@@ -108,6 +108,7 @@ Errors:
 ```java
 /** A schema generated from a configuration model. Immutable. */
 public final class GeneratedSchema {
+    /** @throws IllegalArgumentException when the document has an {@code $id}: writeTo sets it from the reference */
     public static @NotNull GeneratedSchema of(@NotNull SchemaDocument document,
                                               @Nullable MigrationVersion version,
                                               @NotNull List<SchemaWarning> warnings);
@@ -122,9 +123,12 @@ public final class GeneratedSchema {
     /**
      * Writes the schema to {@code directory}, under {@code reference.fileName(version())}, and returns
      * the file. When the reference is absolute, the written document gets
-     * {@code reference.resolve(version())} as its {@code $id}. Creates the directory if needed; replaces
-     * an existing file. Logs the warnings once per call through System.Logger "re.neotamia.config.schema" at
-     * WARNING.
+     * {@code reference.resolve(version())} as its {@code $id}; under a relative reference it has none.
+     * Creates the directory if needed. Replaces an existing file through a temporary file in the same
+     * directory and a rename, atomic when the file system supports it: the replaced file keeps its POSIX
+     * permissions, a new one gets the default permissions, a symbolic link is followed (its target is
+     * replaced, the link kept). Logs the warnings once per call through System.Logger
+     * "re.neotamia.config.schema" at WARNING, one record per warning.
      */
     public @NotNull Path writeTo(@NotNull Path directory, @NotNull SchemaReference reference,
                                  @NotNull Dialect dialect) throws IOException;
@@ -135,8 +139,12 @@ public final class GeneratedSchema {
 /** Where the schemas of a model are published, and how their files are named. Immutable, value equality. */
 public final class SchemaReference {
     /**
-     * @param location a relative path ("schemas", "../schemas") or an absolute URI
-     *                 ("https://example.org/schemas/"), with no query and no fragment
+     * @param location a relative path ("schemas", "../schemas", "/" separators, no "\\") or an absolute
+     *                 URI ("https://example.org/schemas/"): a URI reference (spaces and '%' encoded, as
+     *                 java.net.URI parses it), with no query and no fragment; a drive letter ("C:/x",
+     *                 "c:") reads as a one-letter scheme and is refused, with a hint to use
+     *                 "file:///C:/..."; a relative path whose first segment holds a colon
+     *                 ("v1:2/schemas") reads as absolute: write it "./v1:2/schemas"
      * @param baseName the start of the file names, non-blank, made of RFC 3986 unreserved characters
      *                 only (A-Z a-z 0-9 - . _ ~), and not a device name Windows
      *                 reserves (CON, PRN, AUX, NUL, COM0-9, LPT0-9, any case)
@@ -154,8 +162,8 @@ public final class SchemaReference {
 
 /** How a format carries a schema reference in its files. Immutable, value equality. */
 public sealed interface SchemaReferenceStyle {
-    static @NotNull SchemaReferenceStyle headerLine(@NotNull String prefix);  // YAML: "yaml-language-server: $schema="
-    static @NotNull SchemaReferenceStyle rootKey(@NotNull String key);        // JSON: "$schema"
+    static @NotNull SchemaReferenceStyle headerLine(@NotNull String prefix);  // YAML: "yaml-language-server: $schema="; non-blank, no line break
+    static @NotNull SchemaReferenceStyle rootKey(@NotNull String key);        // JSON: "$schema"; non-blank
     static @NotNull SchemaReferenceStyle none();
 
     record HeaderLine(@NotNull String prefix) implements SchemaReferenceStyle {}
