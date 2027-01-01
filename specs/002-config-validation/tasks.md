@@ -468,7 +468,7 @@ strict mode.
   `ConfigValidation.java`; extend the Javadoc of `Strictness.java` and `NTConfig.setStrictMode` (contract
   java-api "Strictness"). **Done when**: `./gradlew :modules:core:test --tests 'StrictValidationTest'`.
   **Commit (T035, T036)**: `feat(core): make the implicit conversions errors in strict mode`.
-- [ ] T037 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/UnknownKeysDifferentialTest.kt` (R10,
+- [x] T037 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/UnknownKeysDifferentialTest.kt` (R10,
   FR-042, US4 scenarios 1 and 5; accepted exception to principle V, plan Complexity Tracking: no red): for
   every model of T002 and a file with unknown keys at the root, in a section, in a list item and in a map
   of sections, the `unknown-key` paths of `validate` equal `UnknownKeyDetector.findUnknownPaths` on the
