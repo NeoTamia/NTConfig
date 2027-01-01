@@ -1186,7 +1186,8 @@ whole value validates alone").
     value of the provider or skipped, so the file loads today, and a `missing-value` error (R21) would break
     SC-004. `NULLABLE` **wins** over the `NOT_NULLABLE` of a `@SerdeAssert(NOT_NULL)` on the same field
     (night-config replaces or skips the null before it asserts). This is the nullability override of the
-    seam (plan "Changes to spec B", items 0 and 3);
+    seam (plan "Changes to spec B", items 0 and 3); its part for a read-phase `@SerdeDefault(IS_NULL)` and a
+    `@SerdeSkipDeserializingIf(IS_NULL)` ships with phase 2, the rest with phase 4;
   - **`NOT_EMPTY` on a model section** (R25).
 - **Rationale**: SC-004 (a file the load accepts must not be refused by the schema of the editor, and the
   report must not refuse what night-config accepts) and SC-002, whose exceptions are exactly these cases.

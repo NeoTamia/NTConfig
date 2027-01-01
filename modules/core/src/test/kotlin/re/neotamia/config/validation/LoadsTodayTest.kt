@@ -156,4 +156,25 @@ class LoadsTodayTest {
             assertEquals(setOf("$.subs[0].b", "$['by-name'].y.b"), filled.toSet())
         }
     }
+
+    class NullRead {
+        @SerdeSkipDeserializingIf(SerdeSkipDeserializingIf.SkipDeIf.IS_NULL)
+        var skipped: Int = 3
+
+        @SerdeDefault(provider = "fallback", whenValue = [SerdeDefault.WhenValue.IS_NULL])
+        var defaulted: Int = 4
+
+        fun fallback(): Int = 9
+    }
+
+    @Test
+    fun anExplicitNullANullDeclarationOfTheReadHandlesLoads() {
+        val file = writeFile(tempDir, "null-read.yml", "skipped:\ndefaulted:\n")
+
+        val loaded = ntConfig().load(file, NullRead::class.java)
+
+        assertEquals(3, loaded.skipped)
+        assertEquals(9, loaded.defaulted)
+        assertTrue(anomalies().isEmpty(), anomalies().toString())
+    }
 }

@@ -365,7 +365,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T026,
   T027)**: `feat(core): report adapter errors and a refused deserialization at their path`.
 - [x] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
-  edge case, SC-004 exception): `explicit-null.yml` on `NullableModel` gives one `missing-value` error at
+  edge case, SC-004 exception; after the review of phase 2, `LoadsTodayTest` also carries the `NULLABLE`
+  override of R28 brought forward from T045 for a read-phase `@SerdeDefault(whenValue = IS_NULL)` and a
+  `@SerdeSkipDeserializingIf(IS_NULL)`, whose explicit null loads, primitives included):
+  `explicit-null.yml` on `NullableModel` gives one `missing-value` error at
   `$.port` whose message contains `remove the key to use the default value`; a JSON `null` for an `int`
   gives `missing-value`; null for the `@Nullable` field and for the null-default field gives no anomaly;
   the absence of `port` gives one `ntconfig:default-filled` warning and no error; `valid.yml`, `lenient.yml` and `conversions.yml` (files the previous
@@ -584,7 +587,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   `modules/core/src/test/resources/schema/constrained.draft-07.json` pins the schema of `Bounded`, `Texts`
   and `Sized`. **Expected red**: the schema has no declared keyword, and the load fails with the backstop
   anomalies.
-- [ ] T045 [US3] Extend B's seam (plan "Changes to spec B"): exclusive flags in
+- [ ] T045 [US3] Extend B's seam (plan "Changes to spec B"; the `NULLABLE` override of a read-phase
+  `IS_NULL` default or skip is already in `SchemaNullability` since phase 2, T045 adds the `CUSTOM` read
+  skip, `NOT_NULLABLE` and "nullable wins"): exclusive flags in
   `modules/core/src/main/java/re/neotamia/config/NumericBounds.java` (intersection and the integer rounding
   of R16), the enumeration for allowed values in `SchemaTypeShapes.java`, `NOT_NULL` in
   `SchemaNullability.java`, `Reason.CONSTRAINT_NOT_EXPORTED` in `schema/SchemaWarning.java`, register
