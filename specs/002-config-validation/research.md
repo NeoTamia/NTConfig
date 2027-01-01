@@ -693,7 +693,10 @@ whole value validates alone").
   (fields, keys, adapters, assertions, probes). It is filled on the first validation
   of a key (R15) and **cleared** by every method that changes what the generation reads (B R24):
   `registerTypeAdapter`, both `setNamingStrategy`, `clearNamingStrategy`, both `registerFormat` (the
-  reference style of a format). A `ConcurrentHashMap` with `computeIfAbsent`; the values are immutable.
+  reference style of a format). A `ConcurrentHashMap`, the values immutable; an entry is built **outside** the map
+  (the build runs code of the developer: constructors, adapters, serializers, which may ask the cache for
+  another model or change the state), then stored with `putIfAbsent`, unless a clear ran during the build
+  (a generation counter bumped by every clear), so a build that straddles a clear is never kept.
 - **Key and the state of B**: the plan of B (Performance Goals) states that the generation reads the state
   of the `NTConfig` instance (the naming strategy of the format, the type adapters, the reference style) as
   well as (model, defaults, format), and that a cache of C keys on that state or is dropped when it
@@ -869,8 +872,9 @@ whole value validates alone").
     appended;
   - **the typo link** (R27): for an `unknown-key` anomaly, NTConfig finds the closest **declared** key of
     its section (the keys of the model there, filled or not) with the condition NTSchema uses for its own
-    suggestion (`internal/Suggestions`: a Levenshtein distance smaller than the length of the longer key, so
-    `x` and `y` are not close), ties broken by the order of the model; the two anomalies are linked only
+    suggestion (`internal/Suggestions` of NTSchema 0.1.0: the keys compared case-folded, a Levenshtein
+    distance **at most two** and smaller than the length of the longer key, so `x` and `y` are not close,
+    `timeout` is not a typo of `port`, and `PORT` is one), ties broken by the order of the model; the two anomalies are linked only
     when that closest key is one a `ntconfig:default-filled` anomaly of the same section filled. The unknown
     key then gets `did you mean "port"? "port" took its default value 25565`, the filled key gets `"prot"
     may be a typo of it`. Since the link names the closest declared key, which is the key NTSchema suggests

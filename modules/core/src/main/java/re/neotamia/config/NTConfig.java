@@ -27,6 +27,8 @@ import re.neotamia.nightconfig.core.io.ParsingException;
 import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
+import re.neotamia.schema.SchemaDocument;
+import re.neotamia.schema.validate.ValidationReport;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -70,6 +72,8 @@ public class NTConfig {
     /** The Saveable classes with no default instance to decide their root keys from. */
     private final Set<Class<?>> noDefaultInstance = ConcurrentHashMap.newKeySet();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
+    /** The validation models of this instance, dropped when the state the generation reads changes (spec 002, R14). */
+    private final ValidationModels validationModels = new ValidationModels(this);
     private volatile boolean strictMode;
 
     /**
@@ -331,7 +335,7 @@ public class NTConfig {
             if (unreadable) {
                 if (backupPath == null) backupPath = backup(path, UNREADABLE_BACKUP_SUFFIX, "the file overwritten by this save cannot be parsed");
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNREADABLE_FILE, List.of(), backupPath, true,
-                        describeUnreadableFile(path, parseError, backupPath), parseError));
+                        describeUnreadableFile(path, parseError, backupPath), parseError, ValidationReport.empty()));
             }
             if (!unknownKeys.isEmpty()) {
                 // Only a file that loses keys is backed up: keys set in memory only were never in it.
@@ -340,7 +344,8 @@ public class NTConfig {
                 // Reported before the write: the keys are announced, with their backup, before they
                 // leave the file.
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, fileLosesKeys ? backupPath : null,
-                        fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null));
+                        fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null,
+                        ValidationReport.empty()));
             }
             // The comments the model gives its top-level keys, before the comments of the file replace them.
             final Map<String, String> modelComments = topLevelComments(rendered);
@@ -356,7 +361,7 @@ public class NTConfig {
                         warn(new NTConfigWarning(path, NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN, List.of(), null, false,
                                 "The schema reference " + bracketPath(reservedKey) + " set in memory for "
                                         + path + " (" + notWritten.inMemory() + ") is not written: the file holds another one ("
-                                        + notWritten.written() + "), which the save keeps.", null));
+                                        + notWritten.written() + "), which the save keeps.", null, ValidationReport.empty()));
                 }
             } else {
                 SchemaReferences.splice(rendered, style, reference, fileTree, declaredHeader(config), modelComments);
@@ -465,6 +470,55 @@ public class NTConfig {
             throw new NTConfigException("Cannot build a default instance of " + type.getName()
                     + ": it has no public no-argument constructor. Pass one to generateSchema(Class, Object, ConfigFormat).");
         return generateSchema(type, type.cast(defaults), format);
+    }
+
+    /**
+     * The schema of the validation of {@code type} (research R15 of spec 002): the schema of
+     * {@link #generateSchema(Class, Object, ConfigFormat)}, except that a default instance whose render fails
+     * (a write assertion, a value night-config refuses) never refuses the model: the generation then runs as
+     * for an occurrence with no rendered value, with no {@code default} metadata.
+     *
+     * <p>
+     * Never called for a {@code Saveable} or {@code SaveableCommented} root, which is not validated: the
+     * reserved root key decided here from a render that failed follows the declared fields, as for any model
+     * that is not a {@code Saveable}.
+     *
+     * @param type     the model class, not a {@code Saveable} root
+     * @param defaults the default instance
+     * @param format   the format of the files
+     * @return the schema document
+     */
+    @NotNull SchemaDocument validationSchema(@NotNull Class<?> type, @NotNull Object defaults, @NotNull ConfigFormat<?> format) {
+        final Conversion conversion = conversion(format);
+        Config rendered;
+        try {
+            rendered = renderModel(defaults, conversion);
+        } catch (NTConfigException e) {
+            rendered = CommentedConfig.inMemory();
+        }
+        final String reservedKey = reservedRootKey(format, defaults, conversion, rendered, defaults);
+        return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
+                .generate(type, defaults, rendered).document();
+    }
+
+    /**
+     * The walker of the read trees of a format (research R7 of spec 002), with its naming strategy and the
+     * type adapters of this instance.
+     *
+     * @param format the format of the file
+     * @return the walker
+     */
+    @NotNull ModelValueWalker walker(@NotNull ConfigFormat<?> format) {
+        return new ModelValueWalker(getNamingStrategy(format), this::hasTypeAdapter);
+    }
+
+    /**
+     * The validation models of this instance.
+     *
+     * @return the cache
+     */
+    @NotNull ValidationModels validationModels() {
+        return validationModels;
     }
 
     /**
@@ -889,7 +943,7 @@ public class NTConfig {
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
-                describeUnknownKeysOnLoad(path, unknownKeys), null));
+                describeUnknownKeysOnLoad(path, unknownKeys), null, ValidationReport.empty()));
         return unknownKeys;
     }
 
@@ -951,6 +1005,7 @@ public class NTConfig {
     public <T, R> void registerTypeAdapter(@NotNull TypeAdapter<T, R> adapter) {
         this.serdeContexts.registerTypeAdapter(adapter);
         this.typeAdapters.add(adapter);
+        validationModels.clear();
     }
 
     /**
@@ -1007,6 +1062,7 @@ public class NTConfig {
         Objects.requireNonNull(form, "form");
         if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
         formatRegistry.register(form, extensions);
+        validationModels.clear();
     }
 
     /**
@@ -1029,6 +1085,7 @@ public class NTConfig {
         final Map<Class<?>, SchemaReferenceStyle> updated = new LinkedHashMap<>(formatReferenceStyles);
         updated.put(styleClass(format), style);
         this.formatReferenceStyles = Collections.unmodifiableMap(updated);
+        validationModels.clear();
     }
 
     /**
@@ -1180,6 +1237,7 @@ public class NTConfig {
         }
         serdeContexts.defaultNamingStrategyChanged(strategy);
         this.namingStrategy = strategy;
+        validationModels.clear();
     }
 
     /**
@@ -1219,6 +1277,7 @@ public class NTConfig {
         final Map<Class<?>, NamingStrategy> updated = new LinkedHashMap<>(formatNamingStrategies);
         updated.put(formatType, strategy);
         this.formatNamingStrategies = Collections.unmodifiableMap(updated);
+        validationModels.clear();
     }
 
     /**
@@ -1235,6 +1294,7 @@ public class NTConfig {
         final Map<Class<?>, NamingStrategy> updated = new LinkedHashMap<>(formatNamingStrategies);
         updated.remove(formatType);
         this.formatNamingStrategies = Collections.unmodifiableMap(updated);
+        validationModels.clear();
         return true;
     }
 
@@ -1544,13 +1604,18 @@ public class NTConfig {
      * works without a scratch instance.
      *
      * @param clazz the class to instantiate
-     * @return the new instance, or null when there is no such constructor or it fails
+     * @return the new instance, or null when there is no such constructor or it fails with an exception
+     * @throws Error the error of a constructor that fails with one (an endless reentry, a linkage error): it is
+     *               never taken for a missing constructor
      */
-    private static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
+    static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
         if (!Modifier.isPublic(clazz.getModifiers())) return null;
         try {
             final var constructor = clazz.getConstructor();
             return constructor.newInstance();
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            if (e.getCause() instanceof Error error) throw error;
+            return null;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
