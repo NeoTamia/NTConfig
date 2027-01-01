@@ -540,16 +540,16 @@ the user); the TOML `#:schema` directive (US3 scenario 4) waits for the night-co
 key, the schema allows it, a load neither passes it to the model nor reports it, a save of a file that holds
 it reports nothing and backs nothing up.
 
-- [ ] T058 [US3] Write `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonModuleSchemaStyleTest.kt`:
+- [x] T058 [US3] Write `modules/json/src/test/kotlin/re/neotamia/config/json/test/JsonModuleSchemaStyleTest.kt`:
   after `JsonModule.register(ntConfig)` and after `registerJson()`, the style of the JSON format is
   `rootKey("\$schema")`. **Expected red**: `none()`.
-- [ ] T059 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
+- [x] T059 [US3] Register the style in `modules/json/src/main/java/re/neotamia/config/json/JsonModule.java`.
   **Done when**: `./gradlew :modules:json:test --tests 'JsonModuleSchemaStyleTest'`.
   **Commit (T058, T059)**: `feat(json): write schema references as a $schema key`.
-- [ ] T060 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
+- [x] T060 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlModuleSchemaStyleTest.kt`:
   after `TomlModule.register(ntConfig)` and after `registerToml()`, the style of `TomlFormat` is
   `rootKey("\$schema")`. **Expected red**: `none()`.
-- [ ] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
+- [x] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
   **Done when**: `./gradlew :modules:toml:test --tests 'TomlModuleSchemaStyleTest'`.
   **Commit (T060, T061)**: `feat(toml): write schema references as a root $schema key`.
 - [ ] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
