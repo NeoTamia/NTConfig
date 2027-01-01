@@ -8,6 +8,7 @@ import re.neotamia.config.migration.core.ConfigMigrationManager;
 import re.neotamia.config.migration.core.ConfigTreeMerger;
 import re.neotamia.config.migration.core.MergeStrategy;
 import re.neotamia.config.migration.step.IConfigMigrationStep;
+import re.neotamia.config.migration.version.MigrationVersion;
 import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
 import re.neotamia.config.schema.GeneratedSchema;
@@ -333,8 +334,7 @@ public class NTConfig {
             if (fileTree != null) copyUserComments(fileTree, rendered);
             final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
             SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
-                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree, declaredHeader(config),
-                    modelComments);
+                    referenceSetting == null ? null : referenceSetting.resolve(), fileTree, declaredHeader(config), modelComments);
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
@@ -974,7 +974,8 @@ public class NTConfig {
             return;
         }
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
-        updated.put(type, new SchemaReferenceSetting(reference, defaults));
+        // The current version of the model, read once: every file a release writes names its schema (R19).
+        updated.put(type, new SchemaReferenceSetting(reference, defaults, VersionUtils.extractVersion(defaults)));
         this.schemaReferences = Collections.unmodifiableMap(updated);
     }
 
@@ -997,12 +998,19 @@ public class NTConfig {
     }
 
     /**
-     * The schema reference of a model and the default instance it was set with.
+     * The schema reference of a model, the default instance it was set with, and the current version of
+     * the model read from it.
      *
      * @param reference where the schemas of the model are published
      * @param defaults  the default instance
+     * @param version   the version of the default instance, null for a model without a version
      */
-    private record SchemaReferenceSetting(@NotNull SchemaReference reference, @NotNull Object defaults) {}
+    private record SchemaReferenceSetting(@NotNull SchemaReference reference, @NotNull Object defaults, @Nullable MigrationVersion version) {
+        /** The reference a saved file carries: the schema of the current version of the model. */
+        @NotNull String resolve() {
+            return reference.resolve(version);
+        }
+    }
 
     /**
      * Sets the default naming strategy, which turns the field names into configuration keys for the
