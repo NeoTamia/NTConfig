@@ -617,14 +617,14 @@ it reports nothing and backs nothing up.
 
 ## Phase 7 (PR `feature/001-editor-schema-7`): Polish & cross-cutting concerns
 
-- [ ] T067 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaInferenceTest.kt` (R21;
+- [x] T067 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaInferenceTest.kt` (R21;
   data-model.md `SchemaWarning.reason`): the schema of a `SaveableCommented` root is inferred from its
   rendered default (texts, integers without bounds, numbers, booleans, closed sections, list items merged
   over every item, R21), with one `INFERRED_FROM_SAVEABLE` warning at `$`, and passes the key-superset
   invariant; a list `[{"a": 1}, {"b": 2}]` gets one closed item section with `a` and `b`; a list mixing a
   text and a number gets `any()` items; an empty list gets `any()` items.
   **Expected red**: `generateSchema` on a `Saveable` throws `NTConfigException` ("a Saveable root is not supported by the schema generation yet", the interim refusal of phase 3).
-- [ ] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
+- [x] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.
   **Commit (T067, T068)**: `feat(core): infer the schema of Saveable models`.

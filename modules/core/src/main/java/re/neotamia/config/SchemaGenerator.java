@@ -126,13 +126,11 @@ final class SchemaGenerator {
      * @param type     the model class
      * @param defaults the default instance
      * @return the generated schema
-     * @throws NTConfigException when the rendering fails, or for a {@code Saveable} root (not supported yet)
+     * @throws NTConfigException when the rendering fails
      */
     @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults) {
-        if (defaults instanceof Saveable || defaults instanceof SaveableCommented)
-            throw new NTConfigException("Cannot generate the schema of " + type.getName()
-                    + ": a Saveable root is not supported by the schema generation yet.");
         final UnmodifiableConfig rendered = render.apply(defaults);
+        if (defaults instanceof Saveable || defaults instanceof SaveableCommented) return inferSaveable(rendered, defaults);
         observeNulls(type, rendered);
         try {
             // Defaults do not change shapes: a first pass builds every shape, definitions included, so that
@@ -175,6 +173,21 @@ final class SchemaGenerator {
         nullsChanged = false;
         occurrenceIndex = 0;
         refusals = 0;
+    }
+
+    /**
+     * A {@code Saveable} root has no fields to read: its schema is inferred from the tree its default
+     * instance renders, with one {@code INFERRED_FROM_SAVEABLE} warning at the root (research R21).
+     */
+    private @NotNull GeneratedSchema inferSaveable(@NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
+        final ObjectSchema.Builder root = SchemaInference.infer(rendered);
+        if (rootKey != null) root.allowExtra(rootKey);
+        warnings.add(new SchemaWarning(Path.root(), defaults.getClass().getName(), SchemaWarning.Reason.INFERRED_FROM_SAVEABLE, "The root ("
+                + defaults.getClass().getName() + ") is a Saveable, which writes its keys itself: its schema is inferred from the tree its default"
+                + " instance writes, so a key that instance does not write is refused."));
+        final SchemaDocument document = SchemaDocument.builder().root(root).build();
+        checkDescribes(document, rendered);
+        return GeneratedSchema.of(document, NTConfig.schemaVersion(defaults), warnings);
     }
 
     private @NotNull SchemaDocument describeDocument(@NotNull Class<?> type, @NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
