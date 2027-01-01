@@ -467,11 +467,17 @@ version = 3
 count = 10
 ```
 
-The key is reserved: a load does not pass it to the model nor reports it as unknown, and a save never
-reports nor backs it up. Without a reference, a `$schema` written by hand is kept, and a comment written
-on the key stays with it. A `Saveable` whose default instance does not write the key does not own it: a
-`$schema` its current save writes is replaced by the reference, else by the value of the file, else by
-the value the caller's `FileConfig` holds in memory, and is dropped when there is none of them.
+For a model that does not declare the key, the key is reserved: a load does not pass it to the model nor
+reports it as unknown, and a save never reports nor backs it up. Without a reference, a `$schema` written
+by hand is kept, and a comment written on the key stays with it. A `Saveable` whose default instance does
+not write the key does not own it: a `$schema` its current save writes is replaced by the reference, else
+by the value of the file, else by the value the caller's `FileConfig` holds in memory, and is dropped when
+there is none of them.
+
+A model that declares the key (a root field whose key is `$schema`, through `@SerdeKey`, `@SerdeConfig(key)`
+or a naming strategy), or a `Saveable` whose default instance writes it, owns it: it is an ordinary key,
+loaded into the model, saved from it, and reported and backed up as unknown when the model omits it; such a
+model cannot be saved with a reference in JSON or TOML (the save fails, nothing is written).
 
 - **Taplo** (Even Better TOML, the usual VS Code extension) reads this key "as an URL": use an absolute
   location (`https://...`) for TOML files; a relative one is not guaranteed to work through the key.
