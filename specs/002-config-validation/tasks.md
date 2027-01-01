@@ -23,7 +23,7 @@ released; phases 1 to 3 do not.
 
 - **Branches**: one linear stack (`gh stack`), in phase order. Phase *n* is branch
   `feature/002-config-validation-<n>`, created from the branch of phase *n-1*; phase 1 from the last branch of
-  B's stack (named `feat/001-editor-schema-7` in B's tasks; use the name B's branch actually has) while B is
+  B's stack (`feature/001-editor-schema-7`) while B is
   open, from `dev` once B is merged. The names follow `CONTRIBUTING.md` (`feature/<name>`); every PR targets
   `dev` (or the branch below it in the stack) and has a plain-sentence title, its commits stay
   conventional. The PRs merge into
@@ -848,7 +848,7 @@ R14 (constraints on 100 keys, measured and recorded, not asserted). Phase 4 will
 
 | Phase (PR) | Tasks | Based on | Uses from below in the stack |
 |---|---|---|---|
-| 1 Foundations | T001 to T017 | `feat/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
+| 1 Foundations | T001 to T017 | `feature/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
 | 2 US1 + US2 | T018 to T034 | `feature/002-config-validation-1` | every foundation |
 | 3 US4 | T035 to T038 | `feature/002-config-validation-2` | the pipeline, the receiver |
 | 4 US3 | T039 to T052 | `feature/002-config-validation-5` (after the reorder) | B's contributor seam; night-config 003 and 004 released |
