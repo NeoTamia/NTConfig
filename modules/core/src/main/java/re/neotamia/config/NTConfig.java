@@ -29,6 +29,8 @@ import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 import re.neotamia.schema.SchemaDocument;
+import re.neotamia.schema.validate.Anomaly;
+import re.neotamia.schema.validate.Severity;
 import re.neotamia.schema.validate.ValidationReport;
 
 import java.io.IOException;
@@ -823,6 +825,135 @@ public class NTConfig {
             validation.deserialize(path, outcome, instance, conversion.serdeContext());
             warnValidation(path, outcome.report(), false);
             return instance;
+        }
+    }
+
+    /**
+     * Validates {@code path} against the current model {@code type}, in the strict mode of the instance,
+     * without migrating, without filling any object the caller holds, without writing anything, and without
+     * notifying the warning handler (spec 002). The absent keys are filled in memory from the defaults of
+     * {@code type}, as {@link #load(Path, Class)} fills them, and reported as {@code ntconfig:default-filled}
+     * warnings.
+     * <p>
+     * Validating converts values all the same: the type adapters, custom deserializers, default providers and
+     * custom checks of the model may run. When the report holds no error, the filled tree is also deserialized
+     * into a scratch instance NTConfig builds as {@link #load(Path, Class)} builds its instance (the
+     * no-argument constructor, never opened with {@code setAccessible}), so a conversion a load cannot do is in
+     * the report; a model that cannot get one gets a {@code ntconfig:deserialization} warning at {@code $}
+     * saying its conversion was not checked. A record root, which no load can fill, is a
+     * {@code ntconfig:deserialization} error at {@code $}. A {@link Saveable} or {@link SaveableCommented}
+     * root is not validated: its report is empty.
+     *
+     * @param <T>  the model type
+     * @param path the file to validate
+     * @param type the model class
+     * @return the report of the file
+     * @throws NTConfigException when the file does not exist or cannot be parsed, when the model fails its
+     *                           first-use checks, or when {@code type} has no public no-argument constructor
+     *                           and is not a {@code Saveable} root (use {@link #validate(Path, Object)} then)
+     */
+    public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull Class<T> type) {
+        return validate(path, type, Strictness.DEFAULT);
+    }
+
+    /**
+     * Validates {@code path} against the current model {@code type}, as {@link #validate(Path, Class)} does,
+     * with the strict mode of this call.
+     *
+     * @param <T>        the model type
+     * @param path       the file to validate
+     * @param type       the model class
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} uses the one of the instance
+     * @return the report of the file
+     * @throws NTConfigException as {@link #validate(Path, Class)}
+     */
+    public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull Class<T> type, @NotNull Strictness strictness) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(type, "type");
+        final boolean strict = isStrict(strictness);
+        if (Saveable.class.isAssignableFrom(type) || SaveableCommented.class.isAssignableFrom(type)) return ValidationReport.empty();
+        if (!ValidationModels.hasPublicNoArgumentConstructor(type))
+            throw new NTConfigException("Cannot validate " + path + " against " + type.getName() + ": it has no public no-argument constructor"
+                    + " to take the defaults from. Use validate(Path, T) with an instance of the model.");
+        final Object defaults = tryNewInstance(type);
+        if (defaults == null)
+            throw new NTConfigException("Cannot validate " + path + " against " + type.getName() + ": its public no-argument constructor"
+                    + " fails. Use validate(Path, T) with an instance of the model.");
+        return validateFile(path, type, defaults, DefaultFiller.Source.defaultsOf(defaults), strict);
+    }
+
+    /**
+     * Validates {@code path} against the model of {@code defaults}, as {@link #validate(Path, Class)} does,
+     * with the absent keys filled from {@code defaults}, as {@link #load(Path, Object)} fills them; for a model
+     * without a public no-argument constructor. {@code defaults} is read, never modified; the validation may
+     * create instances of the model class through its no-argument constructor (the scratch conversion).
+     *
+     * @param <T>      the model type
+     * @param path     the file to validate
+     * @param defaults an instance of the model, the source of the absent keys
+     * @return the report of the file
+     * @throws NTConfigException when the file does not exist or cannot be parsed, or when the model fails its
+     *                           first-use checks
+     */
+    public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull T defaults) {
+        return validate(path, defaults, Strictness.DEFAULT);
+    }
+
+    /**
+     * Validates {@code path} against the model of {@code defaults}, as {@link #validate(Path, Object)} does,
+     * with the strict mode of this call.
+     *
+     * @param <T>        the model type
+     * @param path       the file to validate
+     * @param defaults   an instance of the model, the source of the absent keys
+     * @param strictness the strict mode of this call; {@link Strictness#DEFAULT} uses the one of the instance
+     * @return the report of the file
+     * @throws NTConfigException as {@link #validate(Path, Object)}
+     */
+    public <T> @NotNull ValidationReport validate(@NotNull Path path, @NotNull T defaults, @NotNull Strictness strictness) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(defaults, "defaults");
+        final boolean strict = isStrict(strictness);
+        if (!detectsOnLoad(defaults)) return ValidationReport.empty();
+        return validateFile(path, defaults.getClass(), defaults, DefaultFiller.Source.instance(defaults), strict);
+    }
+
+    /**
+     * The steps of every {@code validate}: the first use of the model, the existence of the file, the fill and
+     * the validation, then the record rule or the scratch conversion (research R11 of spec 002).
+     */
+    private @NotNull ValidationReport validateFile(@NotNull Path path, @NotNull Class<?> type, @NotNull Object instance,
+                                                   @NotNull DefaultFiller.Source source, boolean strict) {
+        requireFile(path, type, instance);
+        try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
+            final Conversion conversion = conversion(fileConfig.configFormat());
+            readFile(fileConfig);
+            final ConfigValidation.Outcome outcome = validation.validate(fileConfig, type, fileConfig.configFormat(), source, instance, strict, false);
+            final List<Anomaly> anomalies = new ArrayList<>(outcome.report().anomalies());
+            if (type.isRecord() && !outcome.validation().plan().walker().members(type).isEmpty()) {
+                anomalies.add(Anomaly.builder(re.neotamia.schema.validate.Path.root(), NTConfigCategories.DESERIALIZATION)
+                        .expected("a class with a no-argument constructor").found("<record>")
+                        .message("No load can fill a record root (" + type.getName() + "); use a class with a no-argument constructor.").build());
+                return ValidationReport.of(anomalies);
+            }
+            if (!outcome.report().isSuccess()) return outcome.report();
+            final Object scratch;
+            try {
+                scratch = type.getDeclaredConstructor().newInstance();
+            } catch (Exception | LinkageError e) {
+                anomalies.add(Anomaly.builder(re.neotamia.schema.validate.Path.root(), NTConfigCategories.DESERIALIZATION).severity(Severity.WARNING)
+                        .expected("conversion checked").found("<not checked>")
+                        .message("The conversion of " + type.getName() + " is not checked: NTConfig cannot build a scratch instance of it ("
+                                + (e instanceof java.lang.reflect.InvocationTargetException invocation && invocation.getCause() != null
+                                        ? invocation.getCause() : e) + ").").build());
+                return ValidationReport.of(anomalies);
+            }
+            try {
+                validation.deserialize(path, outcome, scratch, conversion.serdeContext());
+            } catch (NTConfigValidationException e) {
+                return e.report();
+            }
+            return outcome.report();
         }
     }
 

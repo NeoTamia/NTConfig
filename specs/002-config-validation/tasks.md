@@ -404,7 +404,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   the backstop (T027). **Done when**:
   `./gradlew :modules:core:test --tests 'MigrationValidationTest'` and `./gradlew test`.
   **Commit (T030, T031)**: `feat(core): validate the migrated content and write nothing when it fails`.
-- [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`
+- [x] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`
   (FR-001, contract java-api `validate`, R18): `validate(valid.yml, Root)` is empty and successful;
   `validate(three-errors.yml, Root)` has the three errors of T018 and throws nothing; no warning is
   delivered; the file is unchanged; a missing file throws `NTConfigException` and is still absent
@@ -429,7 +429,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   before the evaluation) it gives the first failed assertion as `ntconfig:assertion` through the backstop,
   as the load does (the null-into-primitive case needs the `NULLABLE` override of phase 4 and is in T048).
   **Expected red**: does not compile (`validate` absent).
-- [ ] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
+- [x] T033 [US1] Add `validate(Path, Class)`, `validate(Path, T)` and their `Strictness` overloads to
   `NTConfig.java` (Javadoc and order of checks of the contract; when the report holds no error,
   `deserializeFields` of the filled tree into a scratch built by `getDeclaredConstructor().newInstance()`
   without `setAccessible`, with the backstop; every failure to build the scratch caught into the warning,
