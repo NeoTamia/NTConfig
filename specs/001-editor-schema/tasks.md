@@ -611,7 +611,7 @@ it reports nothing and backs nothing up.
   that do not read it (`tombi.toml` `[[schemas]]`), and the `#:schema` directive to come (R17). **Done
   when**: `grep -n "tombi.toml" docs/configuration.md`. **Commit (T064, T065)**:
   `docs(toml): explain the schema reference of TOML files`.
-- [ ] T066 [US3] Gate of phase 6.
+- [x] T066 [US3] Gate of phase 6.
 
 ---
 
