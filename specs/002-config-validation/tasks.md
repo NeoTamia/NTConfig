@@ -74,11 +74,11 @@ the public report types, the warning change, the messages, the cache of the vali
 
 **Checkpoint**: no load behaviour changes yet; every class is unit-tested.
 
-- [ ] T001 Create branch `feature/002-config-validation-1` (base: see Conventions) and record the baseline:
+- [x] T001 Create branch `feature/002-config-validation-1` (base: see Conventions) and record the baseline:
   `./gradlew build` exits with code 0 on the untouched tree and
   `grep -n "generateSchema" modules/core/src/main/java/re/neotamia/config/NTConfig.java` shows the method of
   B. **Done when**: both are observed.
-- [ ] T002 [P] Create the test models and fixtures. `ValidationTestModels.kt` (every property of every
+- [x] T002 [P] Create the test models and fixtures. `ValidationTestModels.kt` (every property of every
   model has a valid default, so Kotlin generates a no-argument constructor and the first use of R15
   passes): `Server(host: String = "localhost", port: Int = 25565)`, `Root(servers: List<Server>,
   difficulty: Difficulty enum EASY/NORMAL/HARD, port: Int, ratio: Int,
@@ -104,17 +104,18 @@ the public report types, the warning change, the messages, the cache of the vali
   JSON and TOML twins of `valid` and `three-errors`; `ItemWithoutDefault` (a list of a record item type)
   for the `missing-key` case. **Done when**: `./gradlew :modules:core:compileTestKotlin` exits 0.
   **Commit**: `test(core): add the models and fixtures of the validation`.
-- [ ] T003 Write `modules/core/src/test/kotlin/re/neotamia/config/ReadTreeValuesTest.kt` (R5): a parsed YAML
+- [x] T003 Write `modules/core/src/test/kotlin/re/neotamia/config/ReadTreeValuesTest.kt` (R5): a parsed YAML
   tree becomes a `LinkedHashMap` in file order (nested too), lists stay lists, `NullObject` and `null`
   become `null`, `25565.0` stays a `Double`, a YAML `BigInteger` stays one, a `Character` becomes a
   one-character text, the TOML native `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetDateTime` become
-  ISO texts with seconds (`12:00` read as `LocalTime.of(12, 0)` gives `"12:00:00"`), another object is kept
+  ISO texts with seconds (`12:00:00` read as `LocalTime.of(12, 0)` gives `"12:00:00"`; TOML 1.0 refuses
+  `12:00` without seconds), another object is kept
   as is. **Expected red**: does not compile (`ReadTreeValues` absent).
-- [ ] T004 Create `modules/core/src/main/java/re/neotamia/config/ReadTreeValues.java` (package-private,
+- [x] T004 Create `modules/core/src/main/java/re/neotamia/config/ReadTreeValues.java` (package-private,
   `static Object toJson(Object read)`). **Done when**:
   `./gradlew :modules:core:test --tests 'ReadTreeValuesTest'`.
   **Commit (T003, T004)**: `feat(core): turn a read tree into a JSON value`.
-- [ ] T005 Write `modules/core/src/test/kotlin/re/neotamia/config/ModelValueWalkerTest.kt` (R7,
+- [x] T005 Write `modules/core/src/test/kotlin/re/neotamia/config/ModelValueWalkerTest.kt` (R7,
   data-model.md `Visited value.path`, `Visited value.field`, `Visited value.declared type`): on `Root`, the
   visited paths include `$.servers[2].port` with field `Server.port` and type `int`, `$.names.a` with the
   map value type, the version key; the fields of a superclass are visited after those of the class
@@ -122,36 +123,36 @@ the public report types, the warning change, the messages, the cache of the vali
   format (`setNamingStrategy(YamlFormat::class.java, KEBAB_CASE)`); a record model is walked by its
   components; and every path visited on the rendered default tree of every model of T002 is described by
   the schema of `generateSchema` (`SchemaTestAccess` `describes`). **Expected red**: does not compile.
-- [ ] T006 Create `modules/core/src/main/java/re/neotamia/config/ModelValueWalker.java` (keys through
+- [x] T006 Create `modules/core/src/main/java/re/neotamia/config/ModelValueWalker.java` (keys through
   `ConfigKeys`, type resolution as B's generator). **Done when**:
   `./gradlew :modules:core:test --tests 'ModelValueWalkerTest'`.
   **Commit (T005, T006)**: `feat(core): pair the read values with the fields of the model`.
-- [ ] T007 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigCategoriesTest.kt`
+- [x] T007 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigCategoriesTest.kt`
   (data-model.md `NTConfigCategories` table): the codes and default severities of the first four (T023
   adds `DEFAULT_FILLED` and its case); `Category.of` of the
   same code equals the constant. **Expected red**: does not compile.
-- [ ] T008 Create `modules/core/src/main/java/re/neotamia/config/NTConfigCategories.java` (contract
+- [x] T008 Create `modules/core/src/main/java/re/neotamia/config/NTConfigCategories.java` (contract
   java-api). **Done when**: `./gradlew :modules:core:test --tests 'NTConfigCategoriesTest'`.
   **Commit (T007, T008)**: `feat(core): add the ntconfig categories of the report`.
-- [ ] T009 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigValidationExceptionTest.kt`
+- [x] T009 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigValidationExceptionTest.kt`
   (data-model.md `NTConfigValidationException.message`, `.file`, `.report`, `.operation`): it is an
   `NTConfigException`; `file()`, `report()` and `operation()` return what was given; the message is the
   header line of its operation (`LOAD`, `SAVE`) with the file and the number of errors, LF, then
   `report.format()`. **Expected red**: does not compile.
-- [ ] T010 Create `modules/core/src/main/java/re/neotamia/config/NTConfigValidationException.java`.
+- [x] T010 Create `modules/core/src/main/java/re/neotamia/config/NTConfigValidationException.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'NTConfigValidationExceptionTest'`.
   **Commit (T009, T010)**: `feat(core): carry the report in a validation exception`.
-- [ ] T011 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigWarningReportTest.kt`
+- [x] T011 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/NTConfigWarningReportTest.kt`
   (data-model.md `NTConfigWarning.report`, `NTConfigWarning.kind`): a warning built with a null report has
   `ValidationReport.empty()`; `Kind.VALIDATION` exists; a `VALIDATION` warning keeps its report.
   **Expected red**: does not compile (no `report` component).
-- [ ] T012 Add the `report` component and `Kind.VALIDATION` to
+- [x] T012 Add the `report` component and `Kind.VALIDATION` to
   `modules/core/src/main/java/re/neotamia/config/NTConfigWarning.java` (contract java-api), and pass
   `ValidationReport.empty()` at the four existing `new NTConfigWarning(` call sites of `NTConfig.java` and
   the migration manager, and in the tests that build one. **Done when**:
   `./gradlew :modules:core:test --tests 'NTConfigWarningReportTest'` and `./gradlew test`.
   **Commit (T011, T012)**: `feat(core)!: give the warnings a validation report`.
-- [ ] T013 Write `modules/core/src/test/kotlin/re/neotamia/config/ReportMessagesTest.kt` (R19, contract
+- [x] T013 Write `modules/core/src/test/kotlin/re/neotamia/config/ReportMessagesTest.kt` (R19, contract
   report "Messages NTConfig rewrites"): a `missing-value` anomaly gets the hint, with path, category,
   severity, expected and found unchanged; a `wrong-type` anomaly expected `boolean` found `"Yes"` gets the
   YAML 1.2 hint; found `"maybe"` keeps its message; the typo link (R19): an `unknown-key` `prot` and a
@@ -162,10 +163,10 @@ the public report types, the warning change, the messages, the cache of the vali
   above two), `PORT` is (case-folded); `prot` is not linked to a filled `post` when the present key `port` is
   closer or first in the model; an absent key of another section is not linked; other
   categories are unchanged. **Expected red**: does not compile.
-- [ ] T014 Create `modules/core/src/main/java/re/neotamia/config/ReportMessages.java`. **Done when**:
+- [x] T014 Create `modules/core/src/main/java/re/neotamia/config/ReportMessages.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'ReportMessagesTest'`.
   **Commit (T013, T014)**: `feat(core): add hints to the messages of the report`.
-- [ ] T015 Write `modules/core/src/test/kotlin/re/neotamia/config/ValidationModelsTest.kt` (R14, R15,
+- [x] T015 Write `modules/core/src/test/kotlin/re/neotamia/config/ValidationModelsTest.kt` (R14, R15,
   data-model.md `Validation model.schema`, `.normal`, `.strict`): two gets of (`Root`, YAML) return the same
   entry; (`Root`, JSON) another; each of `registerTypeAdapter`, both `setNamingStrategy`,
   `clearNamingStrategy`, both `registerFormat` makes the next get build a new entry; `normal` reports an
@@ -173,13 +174,13 @@ the public report types, the warning change, the messages, the cache of the vali
   nothing (its null list item is not a first-use error, R15: a file that gives `names` loads; T022 checks
   that a file without it reports `$.names[1]` with the hint `(from the defaults of BadDefaultModel)`).
   **Expected red**: does not compile.
-- [ ] T016 Create `modules/core/src/main/java/re/neotamia/config/ValidationModels.java` (data-model.md
+- [x] T016 Create `modules/core/src/main/java/re/neotamia/config/ValidationModels.java` (data-model.md
   `Validation model.plan`, filled with the fields, keys and probe kinds of `ModelValueWalker`; per instance,
   `ConcurrentHashMap` keyed by model class and format class, plus the validating signature of R14 from
   T023; no check of the default values, R15) and call its `clear()` from the six `NTConfig`
   mutators. **Done when**: `./gradlew :modules:core:test --tests 'ValidationModelsTest'`.
   **Commit (T015, T016)**: `feat(core): cache the validation model of a configuration class`.
-- [ ] T017 Gate of phase 1 (see Conventions).
+- [x] T017 Gate of phase 1 (see Conventions).
 
 ---
 

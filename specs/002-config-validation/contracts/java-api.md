@@ -165,6 +165,7 @@ public final class NTConfigValidationException extends NTConfigException {
     // getMessage(), LOAD: "<file> is not a valid configuration: <n> error(s)" + "\n" + report.format()
     // getMessage(), SAVE: "The object to save to <file> is not valid: <n> error(s); nothing was written"
     //                     + "\n" + report.format()
+    // Not serializable (its report is not): serializing it throws NotSerializableException.
 }
 ```
 
@@ -237,7 +238,11 @@ Strict mode now also makes `decimal-for-integer` and `ntconfig:precision-loss` e
 ## Compatibility
 
 - Break: the new component of `NTConfigWarning` (its canonical constructor and its `equals`); allowed in
-  0.x, marked `!`.
+  0.x, marked `!`. The 7-argument constructor is gone, a source and binary break: a caller that builds an
+  `NTConfigWarning` passes the report, or `null` for the empty one; a record pattern deconstructing the 7
+  components no longer compiles; `equals` and `hashCode` include the report. The commit that made it
+  (`feat(core)!: give the warnings a validation report`) carries no `BREAKING CHANGE:` footer, so the PR of
+  phase 1 states the break in its body (release-please reads the `!`).
 - Behaviour: a load fills the keys of the model absent from the file with their default value and warns,
   instead of failing with "Missing configuration entry"; a load fails on every error of the file, with all of them, instead of the first; an explicit
   null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load; a save
