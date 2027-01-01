@@ -1164,7 +1164,10 @@ whole value validates alone").
   (FR-009). Night-config's own read decides, and the backstop (R4) reports what it refuses, at the key of
   the value: when night-config's message names no field (a missing deserializer is raised outside its
   field loop), the backstop names the member of the section whose value, converted alone, fails the same
-  way. Before this, `v: auto` for an `int` skipped by a
+  way. It never converts a member night-config skips `ALWAYS`; a member under a `CUSTOM` read skip is
+  converted (its predicate is unknown here), so it may be named when it comes first. On this failure path,
+  the custom deserializers, adapters and constructors of the members before the culprit run once more,
+  their results discarded. Before this, `v: auto` for an `int` skipped by a
   `CUSTOM` predicate, `""` for an `int` a default replaces when empty, or any value of a field skipped
   `ALWAYS`, were refused, although they load (SC-004). Phase 4 keeps this rule for the declared rules too:
   what night-config replaces is not checked by the schema.

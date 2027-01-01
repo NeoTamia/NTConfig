@@ -73,6 +73,25 @@ final class ReadOverrides {
                 || value instanceof UnmodifiableConfig section && section.isEmpty();
     }
 
+    /**
+     * Whether night-config never reads the value of a field: a read skip {@code ALWAYS}, standalone or inside
+     * {@code @SerdeConfig}.
+     *
+     * @param field the model field
+     * @return true when the field is skipped on every read
+     */
+    static boolean alwaysSkippedOnRead(@NotNull Field field) {
+        final List<SerdeSkipDeserializingIf> readSkips = new ArrayList<>();
+        final SerdeSkipDeserializingIf readSkip = field.getAnnotation(SerdeSkipDeserializingIf.class);
+        if (readSkip != null) readSkips.add(readSkip);
+        final SerdeConfig config = field.getAnnotation(SerdeConfig.class);
+        if (config != null) readSkips.addAll(List.of(config.skipDeserializingIf()));
+        for (final SerdeSkipDeserializingIf each : readSkips)
+            for (final SerdeSkipDeserializingIf.SkipDeIf condition : each.value())
+                if (condition == SerdeSkipDeserializingIf.SkipDeIf.ALWAYS) return true;
+        return false;
+    }
+
     /** The names of the conditions under which night-config may replace or ignore a read value. */
     private static @NotNull Set<String> conditions(@NotNull Field field) {
         final Set<String> conditions = new LinkedHashSet<>();

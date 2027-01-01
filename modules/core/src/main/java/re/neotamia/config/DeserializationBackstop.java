@@ -75,7 +75,11 @@ final class DeserializationBackstop {
      * The path of an exception, down to the key when the failure names no field: night-config raises a missing
      * deserializer ("No suitable deserializer") outside the try of its field loop, so the message names at best
      * the section that holds the value. The key is then the member of that section whose value, converted alone,
-     * fails with the same message; none found, the section is kept.
+     * fails with the same message; none found, the section is kept. A member night-config never reads (a read
+     * skip {@code ALWAYS}) is never converted; one under a {@code CUSTOM} read skip is, since its predicate
+     * cannot be known here, so such a member before the culprit may be named instead. On this failure path the
+     * custom deserializers, adapters and constructors of the members before the culprit run once more (their
+     * results are discarded).
      */
     private static @NotNull Path refined(@NotNull Throwable error, @NotNull Class<?> model, @NotNull ValidationModels.Plan plan,
                                          @NotNull UnmodifiableConfig tree, @NotNull SerdeContext serdeContext) {
@@ -87,7 +91,7 @@ final class DeserializationBackstop {
         if (type == null || !(holder instanceof UnmodifiableConfig section)) return path;
         for (final ModelValueWalker.Member member : plan.walker().members(type)) {
             final List<String> keyPath = Collections.singletonList(member.key());
-            if (!section.contains(keyPath)) continue;
+            if (!section.contains(keyPath) || ReadOverrides.alwaysSkippedOnRead(member.field())) continue;
             try {
                 serdeContext.deserialize(section.getRaw(keyPath), member.type());
             } catch (Exception e) {

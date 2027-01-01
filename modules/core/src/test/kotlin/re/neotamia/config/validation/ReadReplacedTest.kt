@@ -253,4 +253,63 @@ class ReadReplacedTest {
             }.report().errors().single()
         assertEquals("$.s.v", nested.path().toString(), nested.message())
     }
+
+    class SkippedSibling {
+        @SerdeSkipDeserializingIf(SkipDeIf.ALWAYS)
+        var a: Int = 1
+
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var b: Int = 2
+    }
+
+    @Test
+    fun aSiblingNightConfigSkipsIsNeverNamedForARefusal() {
+        val error =
+            assertFailsWith<re.neotamia.config.NTConfigValidationException> {
+                load("sibling.yml", "a: auto\nb: auto\n", SkippedSibling::class.java)
+            }.report().errors().single()
+
+        assertEquals("$.b", error.path().toString(), error.message())
+    }
+
+    /** A value whose adapter is never written: its conversion fails with an Error. */
+    class Gizmo
+
+    class GizmoAdapter : re.neotamia.nightconfig.core.serde.TypeAdapter<Gizmo, String> {
+        override fun canHandle(type: java.lang.reflect.Type): Boolean = type == Gizmo::class.java
+
+        override fun serialize(
+            value: Gizmo,
+            type: java.lang.reflect.Type,
+            ctx: re.neotamia.nightconfig.core.serde.SerializerContext,
+        ): String = "gizmo"
+
+        override fun deserialize(
+            value: String,
+            type: java.lang.reflect.Type,
+            ctx: re.neotamia.nightconfig.core.serde.DeserializerContext,
+        ): Gizmo = TODO("never converted")
+    }
+
+    class SkippedGizmo {
+        @SerdeSkipDeserializingIf(SkipDeIf.ALWAYS)
+        var gizmo: Gizmo = Gizmo()
+
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var b: Int = 2
+    }
+
+    @Test
+    fun theSearchOfTheKeyNeverConvertsASkippedMember() {
+        val ntConfig = validationNtConfig().also { it.registerTypeAdapter(GizmoAdapter()) }
+        val file = writeFile(tempDir, "gizmo.yml", "gizmo: x\nb: auto\n")
+
+        val error =
+            assertFailsWith<re.neotamia.config.NTConfigValidationException> { ntConfig.load(file, SkippedGizmo::class.java) }
+                .report()
+                .errors()
+                .single()
+
+        assertEquals("$.b", error.path().toString(), error.message())
+    }
 }
