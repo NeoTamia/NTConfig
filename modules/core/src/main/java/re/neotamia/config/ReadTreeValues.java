@@ -24,7 +24,8 @@ final class ReadTreeValues {
     private ReadTreeValues() {}
 
     /**
-     * Converts a read value: a section to a {@link LinkedHashMap} in the order of the file, a list to a list,
+     * Converts a read value: a section to a {@link LinkedHashMap} in the order of the file, a list or another
+     * collection to a list in its iteration order,
      * {@link NullObject} and {@code null} to {@code null}, a {@code Character} to a one-character text, the
      * native temporals of TOML to their ISO text with the seconds always written; every other value is kept.
      *
@@ -38,7 +39,8 @@ final class ReadTreeValues {
             for (final UnmodifiableConfig.Entry entry : section.entrySet()) entries.put(entry.getKey(), toJson(entry.getRawValue()));
             return entries;
         }
-        if (read instanceof List<?> items) {
+        // A parser gives a list; a tree changed in memory (a migration step) may hold another collection.
+        if (read instanceof java.util.Collection<?> items) {
             final List<Object> values = new ArrayList<>(items.size());
             for (final Object item : items) values.add(toJson(item));
             return values;

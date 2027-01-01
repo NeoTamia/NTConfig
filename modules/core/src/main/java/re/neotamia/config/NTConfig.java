@@ -478,7 +478,12 @@ public class NTConfig {
      * (a write assertion, a value night-config refuses) never refuses the model: the generation then runs as
      * for an occurrence with no rendered value, with no {@code default} metadata.
      *
-     * @param type     the model class
+     * <p>
+     * Never called for a {@code Saveable} or {@code SaveableCommented} root, which is not validated: the
+     * reserved root key decided here from a render that failed follows the declared fields, as for any model
+     * that is not a {@code Saveable}.
+     *
+     * @param type     the model class, not a {@code Saveable} root
      * @param defaults the default instance
      * @param format   the format of the files
      * @return the schema document

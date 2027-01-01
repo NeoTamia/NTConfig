@@ -210,6 +210,22 @@ class ModelValueWalkerTest {
         assertEquals(PortShadow::class.java.getDeclaredField("own"), visits.single().field())
     }
 
+    class Tagged {
+        var tags: Set<String> = setOf("a")
+    }
+
+    @Test
+    fun theItemsOfASetTheTreeHoldsAreVisited() {
+        // A parser gives a list; a tree changed in memory (a migration step) may hold any collection.
+        val tree = Config.inMemory()
+        tree.set<Any>("tags", linkedSetOf("a", "b"))
+
+        val visits = ModelValueWalker(NamingStrategy.KEBAB_CASE) { false }.walk(Tagged::class.java, tree)
+
+        assertEquals(listOf("$.tags", "$.tags[0]", "$.tags[1]"), visits.paths())
+        assertEquals("b", visits.at("$.tags[1]").value())
+    }
+
     @Test
     fun theRootIsNotVisited() {
         val visits = walk(Root::class.java, "")

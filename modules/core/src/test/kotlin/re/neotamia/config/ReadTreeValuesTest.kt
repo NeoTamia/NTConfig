@@ -62,6 +62,11 @@ class ReadTreeValuesTest {
     }
 
     @Test
+    fun anotherCollectionBecomesAListInItsOrder() {
+        assertEquals(listOf("a", "b"), ReadTreeValues.toJson(linkedSetOf("a", "b")))
+    }
+
+    @Test
     fun aCharacterBecomesAOneCharacterText() {
         assertEquals("x", ReadTreeValues.toJson('x'))
     }

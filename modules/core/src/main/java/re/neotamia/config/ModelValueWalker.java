@@ -200,6 +200,8 @@ final class ModelValueWalker {
 
     private static @NotNull List<?> items(@NotNull Object value) {
         if (value instanceof List<?> list) return list;
+        // A parser gives a list; a tree changed in memory (a migration step) may hold another collection.
+        if (value instanceof java.util.Collection<?> collection) return new ArrayList<>(collection);
         if (value.getClass().isArray()) {
             final List<Object> items = new ArrayList<>();
             for (int index = 0; index < Array.getLength(value); index++) items.add(Array.get(value, index));
