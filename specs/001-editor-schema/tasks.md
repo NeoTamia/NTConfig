@@ -351,7 +351,7 @@ the key-superset test passes for every test model.
   `./gradlew :modules:core:test --tests 'SchemaGenerationAddressTest' --tests 'SchemaGenerationTextFormatsTest'`
   and the whole `:modules:core:test` suite. **Commit (T074, T075)**: `feat(core): describe URL with the uri format` (the row itself comes with T031;
   this commit adds the elements test and the warning on a refused default).
-- [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
+- [x] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
   (FR-007, FR-009, R5, rule 4): a self-recursive and a mutually recursive model terminate; with a default
   instance that writes two levels of the recursive section, both levels are inlined with their own
   per-key defaults (two occurrences with different values keep different defaults); the levels the
@@ -366,7 +366,7 @@ the key-superset test passes for every test model.
   with an unresolved type variable and an `UNRESOLVED_TYPE` warning; the key-superset invariant holds; two recursive
   classes with the same simple name get distinct definition names, stable across runs. **Expected red**:
   `StackOverflowError` (or a timeout of 10 s set on the test).
-- [ ] T037 [US1] Implement the descent stack and the definitions, both keyed by resolved type (R5), in
+- [x] T037 [US1] Implement the descent stack and the definitions, both keyed by resolved type (R5), in
   `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationRecursionTest'`.
   **Commit (T036, T037)**: `feat(core): terminate on recursive models`.

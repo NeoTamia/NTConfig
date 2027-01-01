@@ -19,6 +19,7 @@ import re.neotamia.schema.validate.Validator;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.net.URL;
@@ -50,6 +51,14 @@ final class SchemaGenerator {
     private final Function<Object, UnmodifiableConfig> render;
     private final Predicate<Type> adapted;
     private final List<SchemaWarning> warnings = new ArrayList<>();
+    /** The resolved types being described, by type name, outermost first (research R5). */
+    private List<String> stack = new ArrayList<>();
+    /** The classes of {@link #stack}. */
+    private List<Class<?>> stackClasses = new ArrayList<>();
+    /** The definition name of each resolved type, by type name, in discovery order. */
+    private final Map<String, String> definitionNames = new LinkedHashMap<>();
+    /** The definitions, by name, in discovery order; null while one is being built. */
+    private final Map<String, ObjectSchema.Builder> definitions = new LinkedHashMap<>();
 
     /**
      * @param namingStrategy the naming strategy of the format
@@ -73,9 +82,13 @@ final class SchemaGenerator {
      */
     @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults) {
         final UnmodifiableConfig rendered = render.apply(defaults);
+        push(type);
         final ObjectSchema.Builder root = describeSection(type, SchemaTypes.NONE, rendered, defaults, Path.root());
-        final SchemaDocument document = SchemaDocument.builder().root(root).build();
-        return GeneratedSchema.of(document, null, warnings);
+        pop();
+        final SchemaDocument.Builder document = SchemaDocument.builder().root(root);
+        for (final Map.Entry<String, ObjectSchema.Builder> definition : definitions.entrySet())
+            document.define(definition.getKey(), definition.getValue());
+        return GeneratedSchema.of(document.build(), null, warnings);
     }
 
     /**
@@ -278,9 +291,78 @@ final class SchemaGenerator {
     private @NotNull SchemaBuilder<?, ?> modelSection(@NotNull Class<?> raw, @NotNull Type type, @Nullable Object renderedValue,
                                                       @Nullable Object fieldValue, @NotNull Path path) {
         final Map<TypeVariable<?>, Type> bindings = SchemaTypes.bindingsOf(type);
-        if (renderedValue instanceof UnmodifiableConfig section) return describeSection(raw, bindings, section, fieldValue, path);
+        // The rendered tree is finite: a section the default instance writes is always inlined (rule 4).
+        if (renderedValue instanceof UnmodifiableConfig section) {
+            push(type);
+            final ObjectSchema.Builder inlined = describeSection(raw, bindings, section, fieldValue, path);
+            pop();
+            return inlined;
+        }
+        // Below the written tree, a resolved type on the descent stack is referenced through its definition.
+        if (stack.contains(type.getTypeName())) return Schemas.ref(definitionOf(raw, type, path));
+        // A class on the stack under other type arguments (Node<T> holding a Node<List<T>>) would never
+        // repeat a resolved type: it references the definition of the class, its type variables unresolved.
+        if (stackClasses.contains(raw)) {
+            warn(path, type, SchemaWarning.Reason.UNRESOLVED_TYPE, "its class is already described above with other type arguments, so"
+                    + " it references the definition of " + raw.getName() + " with its type variables unresolved");
+            return Schemas.ref(definitionOf(raw, raw, path));
+        }
+        push(type);
+        final ObjectSchema.Builder inlined = freshSection(raw, bindings, path);
+        pop();
+        return inlined;
+    }
+
+    /** A section with no rendered value: the defaults of a rendered fresh instance, none without one (R4). */
+    private @NotNull ObjectSchema.Builder freshSection(@NotNull Class<?> raw, @NotNull Map<TypeVariable<?>, Type> bindings, @NotNull Path path) {
         final Object fresh = freshInstance(raw);
         return describeSection(raw, bindings, fresh == null ? null : render.apply(fresh), fresh, path);
+    }
+
+    /**
+     * The name of the definition of a resolved type, built on first use as an occurrence without a
+     * rendered value, with a descent stack of its own, so that it does not depend on where it is found
+     * (research R5). Names are the simple names of the class and of its arguments ({@code Node_String});
+     * a collision gets a numeric suffix, in discovery order.
+     */
+    private @NotNull String definitionOf(@NotNull Class<?> raw, @NotNull Type type, @NotNull Path path) {
+        final String key = type.getTypeName();
+        final String existing = definitionNames.get(key);
+        if (existing != null) return existing;
+        final String base = definitionName(type);
+        String name = base;
+        for (int suffix = 2; definitions.containsKey(name); suffix++) name = base + suffix;
+        definitionNames.put(key, name);
+        definitions.put(name, null);
+
+        final List<String> outerStack = stack;
+        final List<Class<?>> outerClasses = stackClasses;
+        stack = new ArrayList<>();
+        stackClasses = new ArrayList<>();
+        push(type);
+        definitions.put(name, freshSection(raw, SchemaTypes.bindingsOf(type), path));
+        stack = outerStack;
+        stackClasses = outerClasses;
+        return name;
+    }
+
+    private static @NotNull String definitionName(@NotNull Type type) {
+        final Class<?> raw = SchemaTypes.rawClass(type);
+        if (raw == null) return type.getTypeName().replaceAll("[^A-Za-z0-9_]", "_");
+        final StringBuilder name = new StringBuilder(raw.getSimpleName().replaceAll("[^A-Za-z0-9_]", "_"));
+        if (type instanceof ParameterizedType parameterized)
+            for (final Type argument : parameterized.getActualTypeArguments()) name.append('_').append(definitionName(argument));
+        return name.toString();
+    }
+
+    private void push(@NotNull Type type) {
+        stack.add(type.getTypeName());
+        stackClasses.add(SchemaTypes.rawClass(type));
+    }
+
+    private void pop() {
+        stack.removeLast();
+        stackClasses.removeLast();
     }
 
     /** A fresh instance through the public no-argument constructor of a public class, or null. */
