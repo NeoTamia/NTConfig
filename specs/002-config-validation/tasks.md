@@ -665,9 +665,8 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   names the field without backticks, R9) and keeps it;
   a model with one `@SerdeAssert` whose root type is claimed by a type adapter registered on NTConfig
   loads and validates as today (no evaluation of the read of the root, the adapter not called by C, the
-  first assertion through the backstop), with one `ntconfig:assertion` warning at `$` naming the adapter,
-  and its save still runs the write check (`evaluatesWrite`, R9, R23): an object with an early failed write
-  assertion and two later violated constraints is refused with all three;
+  first assertion through the backstop), with one `ntconfig:assertion` warning at `$` naming the adapter
+  (its save is tested in T050);
   an unversioned file whose `defaultVersion` equals the current version is evaluated without stopping on
   the version key (R27); a section built by a developer `ValueDeserializer` that violates a
   constraint, and a stopped read whose hooks recorded violations, give their violations at `$` with the
@@ -700,7 +699,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   one `ntconfig:assertion`; a section object shared by two fields and violating a `@SerdeMax` gives one
   anomaly at each of the two paths (004 E11), constraints before assertions in the report; an object with a
   failed write assertion on one field and two violated constraints on later fields gives all three (the
-  normal write of night-config would raise only part of them, 004 cd706e84, R23); a save into a loaded
+  normal write of night-config would raise only part of them, 004 cd706e84, R23), and the same for a model
+  whose root type is claimed by a type adapter registered on NTConfig (the write check still runs,
+  `evaluatesWrite`, R9); a save into a loaded
   `FileConfig` that is refused leaves its entries unchanged; the first save of `MinAboveMax` (no load
   before) throws the `NTConfigException` of R15 and writes nothing, and `migrateAndLoad` of a missing file
   of that model throws the same and creates no file; an object whose write stops on a conversion

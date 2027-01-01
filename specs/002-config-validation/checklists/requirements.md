@@ -105,3 +105,9 @@
   item of its container is replaced, else kept at the container; the record-root edge case excludes a
   record whose components are all skipped on read; `AssertedModel` uses a `CUSTOM` assertion so the
   backstop cases of T026 and T032 survive the export of `NOT_EMPTY`. All items pass.
+- Iteration 16 (2027-01-01, Fable re-check of fdc77f4 and a CodeRabbit follow-up): the save case of a
+  root claimed by a type adapter moves from T048 to T050 (it needs the write check of T051, which now
+  names `evaluatesWrite`); the Kotlin form of the `CUSTOM` assertion in T002; a one-item list in the
+  truncated-path case; the guarantee of a successful `validate` stated without the "conversion not
+  checked" warning, which `validate(path, instance)` of a model NTConfig cannot build carries instead. All
+  items pass.
