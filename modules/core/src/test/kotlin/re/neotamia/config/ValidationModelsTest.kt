@@ -12,6 +12,7 @@ import re.neotamia.schema.validate.Category
 import re.neotamia.schema.validate.Severity
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
@@ -188,6 +189,30 @@ class ValidationModelsTest {
 
         val nodes = sections.keys.filter { SchemaTypes.rawClass(it) == ModelValueWalkerTest.Node::class.java }
         assertEquals(setOf("re.neotamia.config.ModelValueWalkerTest\$Node<java.lang.String>", "re.neotamia.config.ModelValueWalkerTest\$Node"), nodes.map { it.typeName }.toSet())
+    }
+
+    /** A model whose constructor fails with an error of the virtual machine, as an endless reentry does. */
+    class OverflowingModel {
+        var name: String = "overflow"
+
+        init {
+            if (overflow) throw StackOverflowError("endless constructor")
+        }
+
+        companion object {
+            var overflow = false
+        }
+    }
+
+    @Test
+    fun anErrorOfAConstructorIsNeverTakenForAMissingConstructor() {
+        val ntConfig = ntConfig()
+        OverflowingModel.overflow = true
+        try {
+            assertFailsWith<StackOverflowError> { ntConfig.model(OverflowingModel::class.java) }
+        } finally {
+            OverflowingModel.overflow = false
+        }
     }
 
     @Test

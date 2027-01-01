@@ -1599,13 +1599,18 @@ public class NTConfig {
      * works without a scratch instance.
      *
      * @param clazz the class to instantiate
-     * @return the new instance, or null when there is no such constructor or it fails
+     * @return the new instance, or null when there is no such constructor or it fails with an exception
+     * @throws Error the error of a constructor that fails with one (an endless reentry, a linkage error): it is
+     *               never taken for a missing constructor
      */
     static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
         if (!Modifier.isPublic(clazz.getModifiers())) return null;
         try {
             final var constructor = clazz.getConstructor();
             return constructor.newInstance();
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            if (e.getCause() instanceof Error error) throw error;
+            return null;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
