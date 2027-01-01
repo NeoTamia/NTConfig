@@ -571,6 +571,14 @@ is underlined, `https://example.com/a%20b` is not. A default `URL` the format re
 warning, since a file saved from it would not load. A `URI` field is a plain text until NTSchema ships the
 `uri-reference` format (it may be relative).
 
+### Saveable models
+
+A `Saveable` (or `SaveableCommented`) model writes its keys itself, so it has no fields to describe: its
+schema is inferred from the tree its default instance writes. Texts, integers (with no bound), numbers,
+booleans and arbitrary-precision numbers get their kind, sections are closed, and the items of a list are
+the merge of all its items (two kinds at one place give any value). A key the default instance does not
+write is refused by the schema, and `warnings()` holds one `INFERRED_FROM_SAVEABLE` warning at the root.
+
 ### Traps
 
 - YAML 1.2 booleans: only `true` and `false` are booleans; `yes`, `on` are texts, underlined on a boolean

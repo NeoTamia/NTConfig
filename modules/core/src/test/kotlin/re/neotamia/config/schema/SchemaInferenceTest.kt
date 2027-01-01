@@ -1,6 +1,11 @@
 package re.neotamia.config.schema
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import re.neotamia.config.schemaJsonValue
+import re.neotamia.nightconfig.core.file.FileConfig
+import re.neotamia.nightconfig.toml.TomlFormat
+import re.neotamia.schema.validate.Validator
 import re.neotamia.config.NTConfig
 import re.neotamia.config.saveable.SaveableCommented
 import re.neotamia.nightconfig.core.CommentedConfig
@@ -46,6 +51,39 @@ class InferredSaveable : SaveableCommented {
         for ((key, value) in values) config.set<Any>(key, value)
         return config
     }
+}
+
+/** A Saveable that writes values with no JSON form of their own. */
+class OpaqueSaveable : SaveableCommented {
+    override fun save(config: CommentedConfig) {
+        config.set<Any>("mode", Mode.FAST)
+        config.set<Any>("date", java.time.LocalDate.of(2026, 1, 1))
+        config.set<Any>("at", java.time.OffsetDateTime.parse("2026-01-01T10:00:00+02:00"))
+        config.set<Any>("ints", intArrayOf(1, 2))
+        config.set<Any>("map", java.util.LinkedHashMap(mapOf("a" to 1)))
+        val section = Config.inMemory()
+        section.set<Any>("mode", Mode.SAFE)
+        config.set<Config>("section", section)
+        config.set<List<Any>>("list", listOf(Mode.FAST))
+        config.set<Double>("nan", Double.NaN)
+    }
+
+    override fun load(config: UnmodifiableCommentedConfig) = Unit
+}
+
+/** A Saveable that writes arbitrary-precision numbers, at the root, nested and in a list. */
+class BigNumberSaveable : SaveableCommented {
+    override fun save(config: CommentedConfig) {
+        config.set<Any>("dec", java.math.BigDecimal("1.50"))
+        config.set<Any>("big", java.math.BigInteger("123456789012345678901234567890"))
+        val section = CommentedConfig.inMemory()
+        section.set<Any>("dec", java.math.BigDecimal("2.25"))
+        section.setComment("dec", "A nested decimal")
+        config.set<Config>("nested", section)
+        config.set<List<Any>>("decs", listOf(java.math.BigDecimal("3.5")))
+    }
+
+    override fun load(config: UnmodifiableCommentedConfig) = Unit
 }
 
 class SchemaInferenceTest {
@@ -104,5 +142,42 @@ class SchemaInferenceTest {
         val owned = assertIs<ObjectSchema>(ntConfig.generateSchema(OwningSaveable::class.java, OwningSaveable(), json).document().root())
         assertTrue(owned.extraNames().isEmpty())
         assertTrue("\$schema" in owned.properties())
+    }
+
+    @Test
+    fun `values with no JSON form are any, with no default, and never a failure`() {
+        val schema = NTConfig().also { it.registerFormat(yaml, "yml") }.generateSchema(OpaqueSaveable::class.java, yaml)
+        val properties = assertIs<ObjectSchema>(schema.document().root()).properties()
+        for (key in listOf("mode", "date", "at", "ints", "map")) {
+            assertIs<AnySchema>(properties[key], key)
+            assertFalse(properties[key]!!.metadata().hasDefault(), key)
+        }
+        assertIs<AnySchema>(assertIs<ObjectSchema>(properties["section"]).properties()["mode"])
+        assertFalse(properties["section"]!!.metadata().hasDefault())
+        assertIs<AnySchema>(assertIs<ArraySchema>(properties["list"]).items())
+        assertIs<NumberSchema>(properties["nan"])
+        assertFalse(properties["nan"]!!.metadata().hasDefault())
+    }
+
+    @Test
+    fun `arbitrary-precision numbers accept their text, and the saved files validate`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        for ((format, extension) in listOf(yaml to "yml", JsonFormat.fancyInstance() to "json", TomlFormat.instance() to "toml")) {
+            val ntConfig = NTConfig().also { it.registerFormat(format, extension) }
+            val file = dir.resolve("big.$extension")
+            ntConfig.save(file, BigNumberSaveable()).close()
+            val document = ntConfig.generateSchema(BigNumberSaveable::class.java, format).document()
+            val read = FileConfig.builder(file, format).sync().build().also { it.load() }
+            assertEquals(emptyList(), Validator.of(document).validate(schemaJsonValue(read)).anomalies(), extension)
+            read.close()
+        }
+    }
+
+    @Test
+    fun `nested keys get their comments`() {
+        val schema = NTConfig().also { it.registerFormat(yaml, "yml") }.generateSchema(BigNumberSaveable::class.java, yaml)
+        val nested = assertIs<ObjectSchema>(assertIs<ObjectSchema>(schema.document().root()).properties()["nested"])
+        assertEquals("A nested decimal", nested.properties()["dec"]!!.metadata().description().get())
     }
 }

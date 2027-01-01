@@ -21,8 +21,10 @@ import java.util.Map;
  * instance renders (research R21): texts, integers with no bound, numbers, booleans, closed sections. The
  * item shape of a list is the merge of all its items: sections merge into one closed section holding the
  * union of their keys, each key merged the same way; an integer and a number merge into a number; two
- * other kinds at one place give {@code any()}, as does an empty list. Each key gets its rendered default
- * and comment.
+ * other kinds at one place give {@code any()}, as does an empty list; an arbitrary-precision number is a
+ * number or its text, as for a field. Each key of a section, at every depth outside lists, gets its rendered
+ * default and comment; a value with no JSON form (a non-finite number, or an object the Saveable wrote as
+ * it is: an enumeration, a date, an array, a map) gets no default, and such an object is {@code any()}.
  */
 final class SchemaInference {
     private SchemaInference() {}
@@ -36,6 +38,10 @@ final class SchemaInference {
         record Number() implements Kind {}
 
         record Bool() implements Kind {}
+
+        record BigInteger() implements Kind {}
+
+        record BigDecimal() implements Kind {}
 
         record Free() implements Kind {}
 
@@ -51,26 +57,41 @@ final class SchemaInference {
      * @return the builder of the root
      */
     static @NotNull ObjectSchema.Builder infer(@NotNull UnmodifiableConfig rendered) {
-        final ObjectSchema.Builder root = Schemas.object().closed();
+        final ObjectSchema.Builder section = Schemas.object().closed();
         for (final UnmodifiableConfig.Entry entry : rendered.entrySet()) {
-            final SchemaBuilder<?, ?> shape = shapeOf(kindOf(entry.getRawValue()));
+            final Object value = entry.getRawValue();
+            // A section keeps the comments and the defaults of its own keys; the items of a list merge.
+            final SchemaBuilder<?, ?> shape = value instanceof UnmodifiableConfig child ? infer(child) : shapeOf(kindOf(value));
             if (rendered instanceof UnmodifiableCommentedConfig commented)
                 SchemaComments.apply(shape, commented.getComment(Collections.singletonList(entry.getKey())));
-            final Object value = entry.getRawValue();
             if (value == null || value instanceof NullObject) shape.nullable(true);
-            final Object json = SchemaJsonValues.toJson(value);
+            final Object json = jsonOf(value);
             if (json != SchemaJsonValues.NO_VALUE) shape.defaultValue(json);
-            root.property(entry.getKey(), shape);
+            section.property(entry.getKey(), shape);
         }
-        return root;
+        return section;
+    }
+
+    /**
+     * The default of a key: its JSON value, or {@link SchemaJsonValues#NO_VALUE} when it has none (a
+     * non-finite number, as for a field; or an object a Saveable wrote as it is, an enumeration, a date, an
+     * array, a map, anywhere in the value).
+     */
+    private static @Nullable Object jsonOf(@Nullable Object value) {
+        try {
+            return SchemaJsonValues.toJson(value);
+        } catch (IllegalArgumentException e) {
+            return SchemaJsonValues.NO_VALUE;
+        }
     }
 
     private static @NotNull Kind kindOf(@Nullable Object value) {
         if (value instanceof String || value instanceof Character) return new Kind.Text();
-        if (value instanceof Byte || value instanceof Short || value instanceof java.lang.Integer || value instanceof Long
-                || value instanceof BigInteger)
-            return new Kind.Integer();
-        if (value instanceof Float || value instanceof Double || value instanceof BigDecimal) return new Kind.Number();
+        if (value instanceof Byte || value instanceof Short || value instanceof java.lang.Integer || value instanceof Long) return new Kind.Integer();
+        if (value instanceof Float || value instanceof Double) return new Kind.Number();
+        // Written as text by some formats (YAML): the same shape as a field of that type (research R6, R24).
+        if (value instanceof BigInteger) return new Kind.BigInteger();
+        if (value instanceof BigDecimal) return new Kind.BigDecimal();
         if (value instanceof Boolean) return new Kind.Bool();
         if (value instanceof UnmodifiableConfig section) {
             final Map<String, Kind> keys = new LinkedHashMap<>();
@@ -111,6 +132,8 @@ final class SchemaInference {
             case Kind.Integer ignored -> Schemas.integer();
             case Kind.Number ignored -> Schemas.number();
             case Kind.Bool ignored -> Schemas.bool();
+            case Kind.BigInteger ignored -> SchemaTypeShapes.leafOf(java.math.BigInteger.class).builder();
+            case Kind.BigDecimal ignored -> SchemaTypeShapes.leafOf(java.math.BigDecimal.class).builder();
             case Kind.Free ignored -> Schemas.any();
             case Kind.Section(final Map<String, Kind> keys) -> {
                 final ObjectSchema.Builder section = Schemas.object().closed();

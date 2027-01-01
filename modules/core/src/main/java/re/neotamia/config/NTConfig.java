@@ -439,9 +439,11 @@ public class NTConfig {
         Objects.requireNonNull(format, "format");
         final Conversion conversion = conversion(format);
         // The root key of a reference is allowed at the root, unless the model declares it (research R16).
-        final String reservedKey = reservedRootKey(format, defaults, conversion, null, defaults);
+        // Rendered once: the ownership of a root key and the generation read the same tree.
+        final Config rendered = renderModel(defaults, conversion);
+        final String reservedKey = reservedRootKey(format, defaults, conversion, rendered, defaults);
         return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
-                .generate(type, defaults);
+                .generate(type, defaults, rendered);
     }
 
     /**
@@ -522,7 +524,7 @@ public class NTConfig {
                                     @Nullable Config rendered, @Nullable Object defaults) {
         if (model instanceof Saveable || model instanceof SaveableCommented) {
             final List<String> keyPath = Collections.singletonList(key);
-            if (defaults != null) return renderModel(defaults, conversion).contains(keyPath);
+            if (defaults != null) return (defaults == model && rendered != null ? rendered : renderModel(defaults, conversion)).contains(keyPath);
             final Class<?> type = model.getClass();
             final List<Object> cacheKey = List.of(type, format.getClass(), key);
             final Boolean known = saveableRootKeys.get(cacheKey);

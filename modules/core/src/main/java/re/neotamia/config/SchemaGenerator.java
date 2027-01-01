@@ -129,7 +129,18 @@ final class SchemaGenerator {
      * @throws NTConfigException when the rendering fails
      */
     @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults) {
-        final UnmodifiableConfig rendered = render.apply(defaults);
+        return generate(type, defaults, render.apply(defaults));
+    }
+
+    /**
+     * Generates the schema of {@code type} from its default instance, already rendered.
+     *
+     * @param type     the model class
+     * @param defaults the default instance
+     * @param rendered the tree a save renders for {@code defaults}
+     * @return the generated schema
+     */
+    @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults, @NotNull UnmodifiableConfig rendered) {
         if (defaults instanceof Saveable || defaults instanceof SaveableCommented) return inferSaveable(rendered, defaults);
         observeNulls(type, rendered);
         try {
