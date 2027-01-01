@@ -62,7 +62,8 @@ final class ConfigValidation {
                               @NotNull DefaultFiller.Source source, @Nullable Object instance, boolean strict, boolean migrating) {
         final ValidationModels.Model validationModel = ntConfig.validationModels().get(model, format, instance);
         final DefaultFiller.Result fill = new DefaultFiller(validationModel.plan().walker(), ntConfig.getSerdeContext(format),
-                ntConfig.getNamingStrategy(format)).fill(model, tree, source, migrating);
+                ntConfig.getNamingStrategy(format)).fill(model, tree, source, migrating,
+                tree instanceof re.neotamia.nightconfig.core.file.FileConfig file ? file.getNioPath() : null);
         final Object json = ReadTreeValues.toJson(fill.tree());
         final ValidationReport base = validationModel.validator(strict).validate(json);
         final ValueChecks.Result checks = ValueChecks.check(model, validationModel, fill.tree(), json, base, strict, ntConfig.getSerdeContext(format));

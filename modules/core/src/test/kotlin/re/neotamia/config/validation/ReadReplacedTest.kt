@@ -1,0 +1,167 @@
+package re.neotamia.config.validation
+
+import org.junit.jupiter.api.io.TempDir
+import re.neotamia.config.NTConfigException
+import re.neotamia.config.NTConfigWarning
+import re.neotamia.config.annotation.ConfigVersion
+import re.neotamia.nightconfig.core.serde.annotations.SerdeDefault
+import re.neotamia.nightconfig.core.serde.annotations.SerdeSkipDeserializingIf
+import re.neotamia.nightconfig.core.serde.annotations.SerdeSkipDeserializingIf.SkipDeIf
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * A value night-config replaces or ignores on read is never refused by the validation (SC-004, research R28 of
+ * spec 002): the validation schema describes such a field permissively, and night-config's own read decides.
+ */
+class ReadReplacedTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val warnings = mutableListOf<NTConfigWarning>()
+
+    private fun <T> load(
+        name: String,
+        text: String,
+        type: Class<T>,
+    ): T {
+        val ntConfig = validationNtConfig().also { it.setWarningHandler { warning -> warnings.add(warning) } }
+        return ntConfig.load(writeFile(tempDir, name, text), type)
+    }
+
+    /** `{"key": value}` in the syntax of each format, the value given as YAML/JSON/TOML texts. */
+    private fun files(
+        key: String,
+        yaml: String,
+        json: String,
+        toml: String,
+    ): Map<String, String> = mapOf("yml" to "$key: $yaml\n", "json" to "{\"$key\": $json}", "toml" to "$key = $toml\n")
+
+    class Section {
+        var a: Int = 1
+    }
+
+    class CustomSkip {
+        @SerdeSkipDeserializingIf(SkipDeIf.CUSTOM, customCheck = "isAuto")
+        var v: Int = 3
+
+        fun isAuto(value: Any?): Boolean = value == "auto"
+    }
+
+    @Test
+    fun aValueACustomReadSkipIgnoresIsNotTypeChecked() {
+        for ((extension, text) in files("v", "auto", "\"auto\"", "\"auto\"")) {
+            assertEquals(3, load("custom.$extension", text, CustomSkip::class.java).v, extension)
+        }
+    }
+
+    class EmptyDefault {
+        @SerdeDefault(provider = "seven", whenValue = [SerdeDefault.WhenValue.IS_EMPTY])
+        var w: Int = 4
+
+        fun seven(): Int = 7
+    }
+
+    @Test
+    fun anEmptyValueAReadDefaultReplacesIsNotTypeChecked() {
+        val empties = listOf(Triple("\"\"", "\"\"", "\"\""), Triple("[]", "[]", "[]"), Triple("{}", "{}", "{}"))
+        for ((yaml, json, toml) in empties) {
+            for ((extension, text) in files("w", yaml, json, toml)) {
+                assertEquals(7, load("empty-default.$extension", text, EmptyDefault::class.java).w, "$extension: $yaml")
+            }
+        }
+    }
+
+    class EmptySkips {
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var count: Int = 5
+
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var names: List<String> = listOf("n")
+
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var section: Section = Section()
+    }
+
+    @Test
+    fun anEmptyValueOfAnotherKindAReadSkipIgnoresIsNotTypeChecked() {
+        val texts =
+            mapOf(
+                "yml" to "count: \"\"\nnames: {}\nsection: []\n",
+                "json" to """{"count": "", "names": {}, "section": []}""",
+                "toml" to "count = \"\"\nnames = {}\nsection = []\n",
+            )
+        for ((extension, text) in texts) {
+            val loaded = load("empty-skips.$extension", text, EmptySkips::class.java)
+            assertEquals(5, loaded.count, extension)
+            assertEquals(listOf("n"), loaded.names, extension)
+            assertEquals(1, loaded.section.a, extension)
+        }
+    }
+
+    class AlwaysSkips {
+        @SerdeSkipDeserializingIf(SkipDeIf.ALWAYS)
+        var text: String = "t"
+
+        @SerdeSkipDeserializingIf(SkipDeIf.ALWAYS)
+        var count: Int = 6
+
+        @SerdeSkipDeserializingIf(SkipDeIf.ALWAYS)
+        var section: Section = Section()
+    }
+
+    @Test
+    fun anyValueAReadSkipAlwaysIgnoresIsNotTypeChecked() {
+        val texts =
+            mapOf(
+                "yml" to "text: [1]\ncount: x\nsection: 3\n",
+                "json" to """{"text": [1], "count": "x", "section": 3}""",
+                "toml" to "text = [1]\ncount = \"x\"\nsection = 3\n",
+            )
+        for ((extension, text) in texts) {
+            val loaded = load("always.$extension", text, AlwaysSkips::class.java)
+            assertEquals("t", loaded.text, extension)
+            assertEquals(6, loaded.count, extension)
+            assertEquals(1, loaded.section.a, extension)
+        }
+        for ((extension, text) in mapOf("yml" to "text:\ncount:\nsection:\n", "json" to """{"text": null, "count": null, "section": null}""")) {
+            assertEquals(6, load("always-null.$extension", text, AlwaysSkips::class.java).count, extension)
+        }
+    }
+
+    class SectionDefault {
+        @SerdeDefault(provider = "provided", whenValue = [SerdeDefault.WhenValue.IS_EMPTY])
+        var v: Section = Section()
+
+        fun provided(): Section = Section().also { it.a = 77 }
+    }
+
+    @Test
+    fun anEmptySectionAReadDefaultReplacesTakesTheValueOfTheProvider() {
+        for ((extension, text) in files("v", "{}", "{}", "{}")) {
+            assertEquals(77, load("section-default.$extension", text, SectionDefault::class.java).v.a, extension)
+            assertTrue(warnings.none { it.kind() == NTConfigWarning.Kind.VALIDATION }, warnings.toString())
+        }
+    }
+
+    class DecimalDefaultVersion {
+        @ConfigVersion(defaultVersion = "1.0")
+        var version: String = "2.0.0"
+
+        var name: String = "n"
+    }
+
+    @Test
+    fun aDefaultVersionThatIsNoVersionNamesTheFileAndTheClass() {
+        val file = writeFile(tempDir, "no-version.yml", "name: a\n")
+
+        val exception =
+            assertFailsWith<NTConfigException> { validationNtConfig().load(file, DecimalDefaultVersion::class.java) }
+
+        assertTrue(exception.message!!.contains(file.toString()), exception.message)
+        assertTrue(exception.message!!.contains(DecimalDefaultVersion::class.java.name), exception.message)
+    }
+}

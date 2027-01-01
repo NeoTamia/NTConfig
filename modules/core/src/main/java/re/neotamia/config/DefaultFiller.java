@@ -53,6 +53,8 @@ final class DefaultFiller {
     private final NamingStrategy namingStrategy;
     private final List<Anomaly> anomalies = new ArrayList<>();
     private final List<ReportMessages.FilledKey> filled = new ArrayList<>();
+    /** The file of the tree, for the messages. */
+    private @Nullable java.nio.file.Path file;
 
     /**
      * Where the values of the absent keys come from.
@@ -116,11 +118,14 @@ final class DefaultFiller {
      * @param tree      the read tree, after the migrations if any; not modified
      * @param source    where the values of the absent keys come from
      * @param migrating whether the call is a migrating one: the version key then comes from the source
+     * @param file      the file of the tree, for the messages; null when unknown
      * @return the filled copy and its anomalies
      * @throws NTConfigException on a plain load, when several variants of the version key hold different
      *                           versions
      */
-    @NotNull Result fill(@NotNull Class<?> model, @NotNull UnmodifiableConfig tree, @NotNull Source source, boolean migrating) {
+    @NotNull Result fill(@NotNull Class<?> model, @NotNull UnmodifiableConfig tree, @NotNull Source source, boolean migrating,
+                         @Nullable java.nio.file.Path file) {
+        this.file = file;
         final Config copy = copy(tree);
         final Field versionField = VersionUtils.findVersionField(model);
         if (versionField != null && !migrating) fillVersion(model, versionField, copy);
@@ -139,7 +144,13 @@ final class DefaultFiller {
             VersionUtils.setVersion(copy, model, namingStrategy, VersionUtils.extractVersion(copy, model, namingStrategy));
             return;
         }
-        final MigrationVersion version = VersionUtils.getDefaultVersion(model);
+        final MigrationVersion version;
+        try {
+            version = VersionUtils.getDefaultVersion(model);
+        } catch (IllegalArgumentException e) {
+            throw new NTConfigException("Cannot load " + file + " as " + model.getName() + ": the file holds no version, and the default"
+                    + " version of the model (@ConfigVersion.defaultVersion) is not a version: " + e.getMessage(), e);
+        }
         VersionUtils.setVersion(copy, model, namingStrategy, version);
         final Object written = copy.getRaw(Collections.singletonList(key));
         report(Path.root().key(key), key, written, defaultsHint(model));
@@ -152,7 +163,9 @@ final class DefaultFiller {
             final List<String> keyPath = Collections.singletonList(member.key());
             final Path childPath = path.key(member.key());
             if (section.contains(keyPath)) {
-                fillValue(member.type(), section.getRaw(keyPath), source.child(member, this), childPath);
+                // A value night-config may replace on read (a default of an empty section) is not filled: the
+                // provider would not see it empty (research R28).
+                if (!ReadOverrides.mayReplace(member.field())) fillValue(member.type(), section.getRaw(keyPath), source.child(member, this), childPath);
                 continue;
             }
             if (leftToNightConfig(member.field(), source)) continue;

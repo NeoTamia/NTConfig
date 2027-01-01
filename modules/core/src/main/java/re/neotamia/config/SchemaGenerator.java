@@ -69,6 +69,8 @@ final class SchemaGenerator {
     private final Function<Object, UnmodifiableConfig> render;
     private final Predicate<Type> adapted;
     private final @Nullable String rootKey;
+    /** Whether a field night-config may replace or ignore on read is described as any value (spec 002). */
+    private boolean permissiveOnRead;
     private final List<SchemaWarning> warnings = new ArrayList<>();
     /** The resolved types being described, by type name, outermost first (research R5). */
     private List<String> stack = new ArrayList<>();
@@ -452,8 +454,25 @@ final class SchemaGenerator {
      * @param writtenNullItems the values of this key written elsewhere that hold a null item or map value,
      *                         at any depth: the items and values of this key see them too
      */
+    /**
+     * Describes a field whose read value night-config may replace or ignore ({@link ReadOverrides}) as any
+     * value, for the validation of spec 002 (research R28): its value is never refused by the validation,
+     * night-config's own read decides. The editor schema of {@code generateSchema} keeps the typed shape.
+     *
+     * @return this generator
+     */
+    @NotNull SchemaGenerator permissiveOnRead() {
+        this.permissiveOnRead = true;
+        return this;
+    }
+
     private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence, boolean writtenNull, @NotNull List<Object> writtenNullItems) {
         final int index = occurrenceIndex++;
+        if (permissiveOnRead && ReadOverrides.mayReplace(occurrence.field())) {
+            final SchemaBuilder<?, ?> any = Schemas.any();
+            SchemaComments.apply(any, occurrence.comment());
+            return any;
+        }
         final int refusedBefore = refusals;
         final SchemaBuilder<?, ?> shape = shapeOf(occurrence.field(), occurrence.type(), occurrence.field().getAnnotatedType(),
                 occurrence.renderedValue(), Samples.of(occurrence, writtenNullItems), occurrence.path());

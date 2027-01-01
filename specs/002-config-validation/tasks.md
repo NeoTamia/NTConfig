@@ -367,7 +367,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
 - [x] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
   edge case, SC-004 exception; after the review of phase 2, `LoadsTodayTest` also carries the `NULLABLE`
   override of R28 brought forward from T045 for a read-phase `@SerdeDefault(whenValue = IS_NULL)` and a
-  `@SerdeSkipDeserializingIf(IS_NULL)`, whose explicit null loads, primitives included):
+  `@SerdeSkipDeserializingIf(IS_NULL)`, whose explicit null loads, primitives included; and, after the
+  re-check of phase 2, `ReadReplacedTest` carries the permissive validation schema of R28: a field
+  night-config may replace or ignore on read (a read skip other than `IS_MISSING`, a conditional
+  `@SerdeSkip`, a read default other than `IS_MISSING`) is never type-checked, probed or filled inside):
   `explicit-null.yml` on `NullableModel` gives one `missing-value` error at
   `$.port` whose message contains `remove the key to use the default value`; a JSON `null` for an `int`
   gives `missing-value`; null for the `@Nullable` field and for the null-default field gives no anomaly;

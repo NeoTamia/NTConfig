@@ -913,7 +913,9 @@ whole value validates alone").
   `@SerdeAssert(NOT_NULL)` from phase 4 (R25), plus those whose read replaces or skips a null (a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip, R28; this wins over `NOT_NULL`); NTSchema reports
   `missing-value` for an explicit null elsewhere; the report is an error in every mode (no severity option
   for it), with the message of R19. SC-004 is tested on the corpus of the existing test fixtures
-  (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails.
+  (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails. A
+  field whose read value night-config may replace or ignore is never type-checked at all, a null included
+  (R28, the permissive fields of the validation schema).
 
 ## R22. Code layout
 
@@ -1148,6 +1150,19 @@ whole value validates alone").
   constructor, fills one load with the values of another instance).
 
 ## R28. Where the schema would be stricter than night-config, or blind: not exported, warned
+
+- **The validation schema is permissive where night-config decides** (decision of the owner after the
+  re-check of phase 2): in the schema the validation uses (`NTConfig.validationSchema`, not the editor
+  schema of `generateSchema`, which stays typed and advisory), a field whose read value night-config may
+  replace or ignore is described as `any()`: a read skip (`@SerdeSkipDeserializingIf`) of any condition
+  but `IS_MISSING` alone (`ALWAYS`, `CUSTOM`, `IS_EMPTY`, `IS_NULL`), a conditional `@SerdeSkip` (it
+  applies on read too), a read-phase `@SerdeDefault` of any condition but `IS_MISSING` alone, standalone or
+  in `@SerdeConfig` (`ReadOverrides`). Its value is neither type-checked nor probed (R8), and the fill does
+  not fill inside it (a provider of an empty section must still see it empty); night-config's own read
+  decides, and the backstop (R4) reports what it refuses. Before this, `v: auto` for an `int` skipped by a
+  `CUSTOM` predicate, `""` for an `int` a default replaces when empty, or any value of a field skipped
+  `ALWAYS`, were refused, although they load (SC-004). Phase 4 keeps this rule for the declared rules too:
+  what night-config replaces is not checked by the schema.
 
 - **Decision**: a constraint or a read-phase assertion is **not exported** when the schema cannot give the
   verdict of night-config; the generation then adds a `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at the

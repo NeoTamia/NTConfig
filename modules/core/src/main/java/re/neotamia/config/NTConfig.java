@@ -506,7 +506,7 @@ public class NTConfig {
         final String reservedKey = reservedRootKey(format, defaults, conversion, rendered, defaults);
         // Without a version: it names the schema files, never what the validation checks.
         return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
-                .document(type, defaults, rendered);
+                .permissiveOnRead().document(type, defaults, rendered);
     }
 
     /**

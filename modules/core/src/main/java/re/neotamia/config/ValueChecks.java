@@ -62,7 +62,12 @@ final class ValueChecks {
         final ValidationReport corrected = withoutReadableNonFinite(report, byPath);
         final Set<Path> conversionErrors = conversionErrors(corrected, validation, json, strict, byPath);
         final List<Anomaly> anomalies = new ArrayList<>();
+        // The values night-config may replace or ignore on read are its own business (research R28).
+        final Set<Path> replaced = new HashSet<>();
+        for (final ModelValueWalker.Visit visit : visits)
+            if (visit.field() != null && ReadOverrides.mayReplace(visit.field())) replaced.add(visit.path());
         for (final ModelValueWalker.Visit visit : visits) {
+            if (underError(visit.path(), replaced)) continue;
             // A null, as the tree holds it (NullObject) or not, is the business of the schema: a probe never converts it.
             if (visit.value() == null || visit.value() instanceof NullObject || underError(visit.path(), conversionErrors)) continue;
             final Anomaly anomaly = switch (plan.probeOf(visit.type())) {
