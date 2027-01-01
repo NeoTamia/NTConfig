@@ -601,12 +601,12 @@ it reports nothing and backs nothing up.
   `feat(core)!: write and reserve the root $schema key of JSON and TOML files`, with a
   `BREAKING CHANGE:` footer: the new `NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN` breaks an exhaustive
   `switch` over `Kind` (add the case or a `default`; contract java-api, "Compatibility").
-- [ ] T064 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
+- [x] T064 [US3] Write `modules/toml/src/test/kotlin/re/neotamia/config/toml/test/TomlSchemaDirectiveGuardTest.kt`
   (US3 scenario 4, R17): with a reference set, the first key of a saved TOML file is `"$schema"` (below the
   header comment, if any), and no line starts with `#:schema` nor `# :schema`. A guard: it passes on first run (no behaviour
   added), and fails the day the directive is written without its contract update. **Done when**:
   `./gradlew :modules:toml:test --tests 'TomlSchemaDirectiveGuardTest'`.
-- [ ] T065 [P] [US3] Document TOML in `docs/configuration.md`: the root `$schema` key (read by Taplo / Even
+- [x] T065 [P] [US3] Document TOML in `docs/configuration.md`: the root `$schema` key (read by Taplo / Even
   Better TOML "as an URL": use an absolute location), the association in the configuration of the tools
   that do not read it (`tombi.toml` `[[schemas]]`), and the `#:schema` directive to come (R17). **Done
   when**: `grep -n "tombi.toml" docs/configuration.md`. **Commit (T064, T065)**:

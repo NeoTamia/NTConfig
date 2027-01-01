@@ -452,3 +452,36 @@ Limitations:
   file, after the comment the key already has. They are not lost, but they no longer sit next to
   their element. The comment of TOML after the last `[[table]]` of the file is the footer of the
   last element, so it is folded the same way when that list changed size.
+
+## TOML and the schema reference
+
+With a schema reference set (`setSchemaReference`, see the editor schema), a TOML file registered through
+`TomlModule` carries the reference as its first root key, quoted since `$` is not allowed in a bare key:
+
+```toml
+"$schema" = "https://example.org/schemas/myplugin-v3.schema.json"
+name = "Config"
+version = 3
+
+[nested]
+count = 10
+```
+
+The key is reserved: a load does not pass it to the model nor reports it as unknown, and a save never
+reports nor backs it up. Without a reference, a `$schema` written by hand is kept.
+
+- **Taplo** (Even Better TOML, the usual VS Code extension) reads this key "as an URL": use an absolute
+  location (`https://...`) for TOML files; a relative one is not guaranteed to work through the key.
+- **Tombi** does not read the key. Associate the schema in the configuration of the tool instead, for
+  example a `tombi.toml` beside the configuration files:
+
+  ```toml
+  [[schemas]]
+  path = "https://example.org/schemas/myplugin-v3.schema.json"
+  include = ["config.toml"]
+  ```
+
+- The `#:schema <reference>` directive, which Taplo and Tombi both read (relative locations included), is
+  not written yet: the TOML writer of the night-config fork always writes `# ` before a header line, and
+  its reader turns a hand-written `#:schema` into `# :schema` on the next save. Once the fork writes a
+  header line verbatim (a spec of the night-config repository), the TOML module writes the directive too.
