@@ -475,7 +475,7 @@ fixtures with the NTSchema validator against the generated schema.
   `./gradlew :modules:core:test --tests 'YamlSchemaReferenceTest'` and the whole
   `:modules:core:test` and `:modules:yaml:test` suites. **Commit (T049, T050)**:
   `feat(core): write the schema reference on the first line of YAML files`.
-- [ ] T051 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
+- [x] T051 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/EditorProxyTest.kt` (package
   `re.neotamia.config`: it calls `SchemaJsonValues`; R22, US1
   scenarios 2, 4, 5, 7, 9; SC-001 automated part): the YAML file saved for `ExampleModel`, read back with
   night-config and converted with `SchemaJsonValues` (the saved file holds no non-finite number, so the
@@ -487,7 +487,7 @@ fixtures with the NTSchema validator against the generated schema.
   `anomalies()` only. **Expected red**: none expected: this test adds no behaviour, it checks the US1
   acceptance end to end (accepted exception to principle V, see Notes); it must pass on first run, and a
   failure is a bug of phases 3 or 4.
-- [ ] T052 [US1] Gate of phase 4. **Commit (T051)**: `test(core): check the editor behaviour of the example schema`.
+- [x] T052 [US1] Gate of phase 4. **Commit (T051)**: `test(core): check the editor behaviour of the example schema`.
 
 **Checkpoint**: User Story 1 is complete: MVP, to validate, not to release on its own: phase 5 must reach
 `dev` before the next NTConfig release (plan, "Release constraint", which covers phases 3, 4 and 5).
