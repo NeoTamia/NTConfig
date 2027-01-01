@@ -526,7 +526,7 @@ v3, with one reference line, and the saved file validates against the v3 schema.
 - [x] T056 [US2] Read the version of the default instance in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReleaseTest'`.
   **Commit (T055, T056)**: `feat(core): name the schema files after the version of the model`.
-- [ ] T057 [US2] Gate of phase 5.
+- [x] T057 [US2] Gate of phase 5.
 
 ---
 
