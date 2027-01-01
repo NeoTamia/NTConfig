@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The validation models of one {@link NTConfig} instance (research R14, R15 of spec 002): per model class
@@ -44,6 +45,8 @@ final class ValidationModels {
 
     private final NTConfig ntConfig;
     private final Map<Key, Model> models = new ConcurrentHashMap<>();
+    /** Bumped by every {@link #clear()}: a build that straddles a clear is not stored. */
+    private final AtomicLong generation = new AtomicLong();
 
     /**
      * @param ntConfig the instance whose models are cached
@@ -147,11 +150,26 @@ final class ValidationModels {
      *                           given
      */
     @NotNull Model get(@NotNull Class<?> model, @NotNull ConfigFormat<?> format, @Nullable Object instance) {
-        return models.computeIfAbsent(new Key(model, format.getClass()), key -> build(model, format, instance));
+        final Key key = new Key(model, format.getClass());
+        final Model existing = models.get(key);
+        if (existing != null) return existing;
+        // Built outside the map: the build runs code of the developer (constructors, adapters, serializers),
+        // which may ask this cache for another model, or change the state the generation reads.
+        final long built = generation.get();
+        final Model fresh = build(model, format, instance);
+        if (generation.get() != built) return fresh;
+        final Model raced = models.putIfAbsent(key, fresh);
+        if (generation.get() != built) {
+            // A clear ran between the check and the put: the entry may hold the old state.
+            models.remove(key, fresh);
+            return fresh;
+        }
+        return raced != null ? raced : fresh;
     }
 
-    /** Drops every entry: the state the generation reads changed. */
+    /** Drops every entry: the state the generation reads changed. A build running meanwhile is not stored. */
     void clear() {
+        generation.incrementAndGet();
         models.clear();
     }
 

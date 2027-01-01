@@ -102,6 +102,64 @@ class ValidationModelsTest {
         assertEquals(false, model.normal().validate(mapOf("name" to 1)).isSuccess)
     }
 
+    /** A model whose first construction asks the cache for its own model: the build reenters the cache. */
+    class ReentrantModel {
+        var name: String = "reentrant"
+
+        init {
+            val ntConfig = reentrantNtConfig
+            if (ntConfig != null) {
+                reentrantNtConfig = null
+                reentered = ntConfig.validationModels().get(ReentrantModel::class.java, YamlFormat.defaultInstance(), null)
+            }
+        }
+
+        companion object {
+            var reentrantNtConfig: NTConfig? = null
+            var reentered: Any? = null
+        }
+    }
+
+    /** A model whose first construction registers a type adapter: the state changes during the build. */
+    class ClearingModel {
+        var name: String = "clearing"
+
+        init {
+            val ntConfig = clearingNtConfig
+            if (ntConfig != null) {
+                clearingNtConfig = null
+                ntConfig.registerTypeAdapter(TokenAdapter())
+            }
+        }
+
+        companion object {
+            var clearingNtConfig: NTConfig? = null
+        }
+    }
+
+    @Test
+    fun aBuildThatReentersTheCacheGetsItsModel() {
+        val ntConfig = ntConfig()
+        ReentrantModel.reentrantNtConfig = ntConfig
+
+        val model = ntConfig.model(ReentrantModel::class.java)
+
+        assertSame(ReentrantModel.reentered, model)
+        assertSame(model, ntConfig.model(ReentrantModel::class.java))
+    }
+
+    @Test
+    fun aBuildDuringWhichTheStateChangesIsNotKept() {
+        val ntConfig = ntConfig()
+        ClearingModel.clearingNtConfig = ntConfig
+
+        val first = ntConfig.model(ClearingModel::class.java)
+        val second = ntConfig.model(ClearingModel::class.java)
+
+        assertNotSame(first, second)
+        assertSame(second, ntConfig.model(ClearingModel::class.java))
+    }
+
     @Test
     fun theModelKeepsTheSchemaOfSpecB() {
         val ntConfig = ntConfig()

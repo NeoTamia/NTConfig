@@ -693,7 +693,10 @@ whole value validates alone").
   (fields, keys, adapters, assertions, probes). It is filled on the first validation
   of a key (R15) and **cleared** by every method that changes what the generation reads (B R24):
   `registerTypeAdapter`, both `setNamingStrategy`, `clearNamingStrategy`, both `registerFormat` (the
-  reference style of a format). A `ConcurrentHashMap` with `computeIfAbsent`; the values are immutable.
+  reference style of a format). A `ConcurrentHashMap`, the values immutable; an entry is built **outside** the map
+  (the build runs code of the developer: constructors, adapters, serializers, which may ask the cache for
+  another model or change the state), then stored with `putIfAbsent`, unless a clear ran during the build
+  (a generation counter bumped by every clear), so a build that straddles a clear is never kept.
 - **Key and the state of B**: the plan of B (Performance Goals) states that the generation reads the state
   of the `NTConfig` instance (the naming strategy of the format, the type adapters, the reference style) as
   well as (model, defaults, format), and that a cache of C keys on that state or is dropped when it
