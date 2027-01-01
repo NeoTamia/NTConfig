@@ -59,7 +59,7 @@ Each version of the configuration model has its own schema. A file points to the
 3. **Given** a developer preparing a release, **When** they ask for the schema to be written, **Then** they get a file whose name includes the version, ready to be published.
 4. **Given** a model with no notion of version, **When** it is saved, **Then** the reference points to a schema with no version number.
 5. **Given** a configured publication location (relative path or web address), **When** the configuration is saved, **Then** the reference points to that location with the versioned name.
-6. **Given** a file at version 2 loaded without migration by a model at version 3, **When** it is saved, **Then** its reference points to the schema of version 3, which describes every key the save wrote, and the editor reports nothing on that file.
+6. **Given** a file at version 2 loaded without migration by a model at version 3, **When** it is saved, **Then** its reference points to the schema of version 3, which describes every key the save wrote, and the editor reports nothing on that file. (A plain `load` of an older file by a newer model succeeds only when the keys the newer model added can be skipped; filling the absent keys is `migrateAndLoad` or `loadAndUpdate`, and their validation is spec 002.)
 
 ---
 

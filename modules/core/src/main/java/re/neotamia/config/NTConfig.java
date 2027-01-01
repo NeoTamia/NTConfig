@@ -8,6 +8,7 @@ import re.neotamia.config.migration.core.ConfigMigrationManager;
 import re.neotamia.config.migration.core.ConfigTreeMerger;
 import re.neotamia.config.migration.core.MergeStrategy;
 import re.neotamia.config.migration.step.IConfigMigrationStep;
+import re.neotamia.config.migration.version.MigrationVersion;
 import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
 import re.neotamia.config.schema.GeneratedSchema;
@@ -333,8 +334,7 @@ public class NTConfig {
             if (fileTree != null) copyUserComments(fileTree, rendered);
             final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
             SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
-                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree, declaredHeader(config),
-                    modelComments);
+                    referenceSetting == null ? null : referenceSetting.resolve(), fileTree, declaredHeader(config), modelComments);
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
@@ -399,7 +399,11 @@ public class NTConfig {
      * @param defaults the default instance
      * @param format   the format of the files the schema describes
      * @return the generated schema
-     * @throws NTConfigException when the rendering of {@code defaults} fails, as a save would
+     * @throws NTConfigException when the rendering of {@code defaults} fails, as a save would, or when the
+     *                           version of {@code defaults} is invalid or negative. The version of the
+     *                           schema is the one of {@code defaults}: generate it with the default instance
+     *                           given to {@link #setSchemaReference(Class, Object, SchemaReference)}, so that
+     *                           the file it writes is the one the reference names
      */
     public <T> @NotNull GeneratedSchema generateSchema(@NotNull Class<T> type, @NotNull T defaults, @NotNull ConfigFormat<?> format) {
         Objects.requireNonNull(type, "type");
@@ -429,6 +433,28 @@ public class NTConfig {
             throw new NTConfigException("Cannot build a default instance of " + type.getName()
                     + ": it has no public no-argument constructor. Pass one to generateSchema(Class, Object, ConfigFormat).");
         return generateSchema(type, type.cast(defaults), format);
+    }
+
+    /**
+     * The version a schema of {@code defaults} names: the version of the default instance, as the file
+     * name and the reference write it (leading zeros kept).
+     *
+     * @param defaults the default instance
+     * @return the version, null for a model without a version field
+     * @throws NTConfigException when the version is neither an integer nor {@code major.minor.patch}, or
+     *                           is negative, naming the model class
+     */
+    static @Nullable MigrationVersion schemaVersion(@NotNull Object defaults) {
+        final MigrationVersion version;
+        try {
+            version = VersionUtils.extractVersion(defaults);
+        } catch (IllegalArgumentException e) {
+            throw new NTConfigException("The version of " + defaults.getClass().getName() + " cannot name a schema: " + e.getMessage(), e);
+        }
+        if (version != null && version.getVersion().startsWith("-"))
+            throw new NTConfigException("The version of " + defaults.getClass().getName() + " cannot name a schema: it is negative ("
+                    + version.getVersion() + ")");
+        return version;
     }
 
     /** The comments of the top-level keys of a rendered tree. */
@@ -934,9 +960,9 @@ public class NTConfig {
      * @param type      the model class
      * @param reference where the schemas of the model are published, or null to disable
      * @throws NTConfigException with a non-null reference, when {@code type} has no public no-argument
-     *                           constructor (use {@link #setSchemaReference(Class, Object, SchemaReference)}),
-     *                           (the key of a root-key style the model declares is checked by the save,
-     *                           for the format of the file)
+     *                           constructor (use {@link #setSchemaReference(Class, Object, SchemaReference)}), or
+     *                           when the version of the model is invalid or negative (the key of a root-key
+     *                           style the model declares is checked by the save, for the format of the file)
      */
     public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference) {
         Objects.requireNonNull(type, "type");
@@ -955,7 +981,9 @@ public class NTConfig {
      * Enables ({@code reference} not null) or disables (null) the schema reference of a model, as
      * {@link #setSchemaReference(Class, SchemaReference)} does, with the default instance given, for a model
      * without a public no-argument constructor. The reference applies to the saves of objects whose class
-     * is exactly {@code type}.
+     * is exactly {@code type}. Its version is read once, here, from {@code defaults}: a later change of the
+     * version field of that object is not followed. Generate the published schema with the same default
+     * instance, so that the reference names the file {@code writeTo} writes.
      *
      * @param <T>       the model type
      * @param type      the model class
@@ -963,6 +991,8 @@ public class NTConfig {
      * @param reference where the schemas of the model are published, or null to disable (which
      *                  {@link #setSchemaReference(Class, SchemaReference)} does without a default instance)
      * @throws IllegalArgumentException when {@code defaults} is not an instance of {@code type}
+     * @throws NTConfigException        with a non-null reference, when the version of the model is invalid or
+     *                                  negative
      */
     public synchronized <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference) {
         Objects.requireNonNull(type, "type");
@@ -974,7 +1004,8 @@ public class NTConfig {
             return;
         }
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
-        updated.put(type, new SchemaReferenceSetting(reference, defaults));
+        // The current version of the model, read once: every file a release writes names its schema (R19).
+        updated.put(type, new SchemaReferenceSetting(reference, defaults, schemaVersion(defaults)));
         this.schemaReferences = Collections.unmodifiableMap(updated);
     }
 
@@ -997,12 +1028,19 @@ public class NTConfig {
     }
 
     /**
-     * The schema reference of a model and the default instance it was set with.
+     * The schema reference of a model, the default instance it was set with, and the current version of
+     * the model read from it.
      *
      * @param reference where the schemas of the model are published
      * @param defaults  the default instance
+     * @param version   the version of the default instance, null for a model without a version
      */
-    private record SchemaReferenceSetting(@NotNull SchemaReference reference, @NotNull Object defaults) {}
+    private record SchemaReferenceSetting(@NotNull SchemaReference reference, @NotNull Object defaults, @Nullable MigrationVersion version) {
+        /** The reference a saved file carries: the schema of the current version of the model. */
+        @NotNull String resolve() {
+            return reference.resolve(version);
+        }
+    }
 
     /**
      * Sets the default naming strategy, which turns the field names into configuration keys for the

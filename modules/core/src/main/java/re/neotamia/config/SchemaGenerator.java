@@ -145,7 +145,8 @@ final class SchemaGenerator {
             resetPass();
             final SchemaDocument built = describeDocument(type, rendered, defaults);
             checkDescribes(built, rendered);
-            return GeneratedSchema.of(built, null, warnings);
+            // The version of the default instance names the schema file of this release (research R19).
+            return GeneratedSchema.of(built, NTConfig.schemaVersion(defaults), warnings);
         } catch (InvalidSchemaException e) {
             throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
                     + " report it with the model.", e);

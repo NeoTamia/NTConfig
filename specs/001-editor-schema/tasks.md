@@ -503,7 +503,7 @@ migration as without one (FR-023 to FR-025, R19, decision of the user).
 keeps its v2 reference; after `load` and `save` without migration, and after `migrateAndLoad`, it references
 v3, with one reference line, and the saved file validates against the v3 schema.
 
-- [ ] T053 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceVersionTest.kt`
+- [x] T053 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceVersionTest.kt`
   (FR-023, FR-024, US2 scenarios 1, 2, 4, 5, 6, SC-003, SC-004, R19): an `int` version 3 gives `-v3`, a
   `String` version `1.2.0` gives `-v1.2.0`, a model without version the unversioned name; with a v2 model
   class and a v3 model class of the same file: a file written by the v2 class (reference v2) and never
@@ -514,19 +514,20 @@ v3, with one reference line, and the saved file validates against the v3 schema.
   cycles leave exactly one reference line; a file without the version key references v3; an absolute and a
   relative location give the references of contract schema-reference "Reference value". **Expected red**:
   the reference always uses the unversioned name.
-- [ ] T054 [US2] Read, in `setSchemaReference`, the version of the default instance
-  (`VersionUtils.extractVersion`, once) and use it in `SchemaReferences.java`. **Done when**:
+- [x] T054 [US2] Read, in `setSchemaReference`, the version of the default instance
+  (`VersionUtils.extractVersion`, once) and use it for the reference (resolved by the
+  `SchemaReferenceSetting` record of `NTConfig.java`, which `SchemaReferences.java` receives as text). **Done when**:
   `./gradlew :modules:core:test --tests 'YamlSchemaReferenceVersionTest'`.
   **Commit (T053, T054)**: `feat(core): point the schema reference at the current version of the model`.
-- [ ] T055 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`
+- [x] T055 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`
   (FR-020, FR-024, FR-025, US2 scenario 3): `generateSchema(...).version()` is the version of the default
   instance; `writeTo(dir, reference)` writes `<base>-v3.schema.json`; writing v3 leaves an existing
   `<base>-v2.schema.json` of the same directory untouched. **Expected red**: `version()` is empty (the
   generator does not read it).
-- [ ] T056 [US2] Read the version of the default instance in `SchemaGenerator.java`. **Done when**:
+- [x] T056 [US2] Read the version of the default instance in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReleaseTest'`.
   **Commit (T055, T056)**: `feat(core): name the schema files after the version of the model`.
-- [ ] T057 [US2] Gate of phase 5.
+- [x] T057 [US2] Gate of phase 5.
 
 ---
 
