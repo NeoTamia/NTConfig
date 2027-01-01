@@ -763,12 +763,13 @@ public class NTConfig {
      * This method loads the configuration from the specified file path and
      * deserializes the loaded data into the fields of the given instance.
      * <p>
-     * The keys of the file that the model does not know are reported to the warning handler, as
-     * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
-     * strict mode they make the load fail with an {@link NTConfigException}. To know them, the load
-     * renders the loaded model in memory with the serializer. A {@link Saveable} or
-     * {@link SaveableCommented} model is not checked, since that would run its {@code save}: its
-     * unknown keys are reported by the next save.
+     * The file is validated against the schema of the model before anything is deserialized (spec 002):
+     * a report with an error throws an {@link NTConfigValidationException} holding every anomaly, and
+     * nothing is deserialized. The warnings of the report (the keys the model does not know, which the next
+     * save removes after a backup, and the implicit conversions) reach the warning handler once, as one
+     * {@code VALIDATION} warning; the file is left as it is. In strict mode the unknown keys are errors. A
+     * {@link Saveable} or {@link SaveableCommented} model is not validated: its unknown keys are reported
+     * by the next save.
      *
      * @param <T>      the type of the configuration object
      * @param path     the path to the configuration file; must not be null
@@ -784,11 +785,8 @@ public class NTConfig {
      * Loads and deserializes a configuration file into the provided instance, as
      * {@link #load(Path, Object)} does, with the strict mode chosen for this call.
      * <p>
-     * In strict mode the file is first checked on a scratch instance, created through the public
-     * no-argument constructor of the class, so that a refused load leaves {@code instance} as it
-     * was. A class without a public no-argument constructor is checked on {@code instance} itself,
-     * which is then already filled when the exception is thrown: NTConfig never opens a private
-     * constructor.
+     * The file is validated before anything is deserialized, so a refused load leaves {@code instance}
+     * as it was, in every mode.
      *
      * @param <T>        the type of the configuration object
      * @param path       the path to the configuration file; must not be null
@@ -797,9 +795,8 @@ public class NTConfig {
      * @param strictness the strict mode of this call, not null; {@link Strictness#DEFAULT} uses
      *                   the one of the instance, see {@link #setStrictMode(boolean)}
      * @return the provided instance populated with the deserialized configuration data
-     * @throws NTConfigException in strict mode, when the file has unknown keys; the instance is then
-     *                           left as it was when its class has a public no-argument
-     *                           constructor
+     * @throws NTConfigValidationException when the report of the file holds an error (in strict mode, an
+     *                                     unknown key); the instance is then left as it was
      * @throws RuntimeException  if any errors occur during the deserialization process
      */
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance, @NotNull Strictness strictness) throws RuntimeException {
@@ -807,20 +804,14 @@ public class NTConfig {
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             final Conversion conversion = conversion(fileConfig.configFormat());
             fileConfig.load();
-            if (detectsOnLoad(instance)) validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(), instance, strict);
-            if (strict && detectsOnLoad(instance)) {
-                // Checked on a scratch instance first, so that a refused load leaves the instance as
-                // it was. Without a public no-argument constructor the instance itself is checked.
-                final Object scratch = tryNewInstance(instance.getClass());
-                if (scratch != null) {
-                    loadFromConfig(fileConfig, scratch, conversion);
-                    reportUnknownKeysOnLoad(path, fileConfig, scratch, true, conversion);
-                    loadFromConfig(fileConfig, instance, conversion);
-                    return instance;
-                }
+            if (!detectsOnLoad(instance)) {
+                loadFromConfig(fileConfig, instance, conversion);
+                return instance;
             }
+            // Validated before anything is deserialized: a refused load leaves the instance as it was.
+            final ValidationReport report = validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(), instance, strict);
             loadFromConfig(fileConfig, instance, conversion);
-            reportUnknownKeysOnLoad(path, fileConfig, instance, strict, conversion);
+            warnValidation(path, report);
             return instance;
         }
     }
@@ -830,12 +821,13 @@ public class NTConfig {
      * This method creates a new instance of the given class, loads the configuration from the
      * provided file path, and deserializes the loaded data into the instance fields.
      * <p>
-     * The keys of the file that the model does not know are reported to the warning handler, as
-     * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
-     * strict mode they make the load fail with an {@link NTConfigException}. To know them, the load
-     * renders the loaded model in memory with the serializer. A {@link Saveable} or
-     * {@link SaveableCommented} model is not checked, since that would run its {@code save}: its
-     * unknown keys are reported by the next save.
+     * The file is validated against the schema of the model before anything is deserialized (spec 002):
+     * a report with an error throws an {@link NTConfigValidationException} holding every anomaly, and
+     * nothing is deserialized. The warnings of the report (the keys the model does not know, which the next
+     * save removes after a backup, and the implicit conversions) reach the warning handler once, as one
+     * {@code VALIDATION} warning; the file is left as it is. In strict mode the unknown keys are errors. A
+     * {@link Saveable} or {@link SaveableCommented} model is not validated: its unknown keys are reported
+     * by the next save.
      *
      * @param <T>   the type of the configuration object
      * @param path  the path to the configuration file; must not be null
@@ -857,7 +849,8 @@ public class NTConfig {
      * @param strictness the strict mode of this call, not null; {@link Strictness#DEFAULT} uses
      *                   the one of the instance, see {@link #setStrictMode(boolean)}
      * @return an instance of the specified class populated with the deserialized configuration data
-     * @throws NTConfigException in strict mode, when the file has unknown keys
+     * @throws NTConfigValidationException when the report of the file holds an error (in strict mode, an
+     *                                     unknown key)
      * @throws RuntimeException  if the instance of the class cannot be created, or any errors occur
      *                           during the deserialization process
      */
@@ -872,12 +865,13 @@ public class NTConfig {
      * This method creates a new instance of the given class, loads the configuration from the
      * provided file configuration, and deserializes the loaded data into the instance fields.
      * <p>
-     * The keys of the file that the model does not know are reported to the warning handler, as
-     * {@code UNKNOWN_KEYS} not removed: the file is left as it is and the next save removes them. In
-     * strict mode they make the load fail with an {@link NTConfigException}. To know them, the load
-     * renders the loaded model in memory with the serializer. A {@link Saveable} or
-     * {@link SaveableCommented} model is not checked, since that would run its {@code save}: its
-     * unknown keys are reported by the next save.
+     * The file is validated against the schema of the model before anything is deserialized (spec 002):
+     * a report with an error throws an {@link NTConfigValidationException} holding every anomaly, and
+     * nothing is deserialized. The warnings of the report (the keys the model does not know, which the next
+     * save removes after a backup, and the implicit conversions) reach the warning handler once, as one
+     * {@code VALIDATION} warning; the file is left as it is. In strict mode the unknown keys are errors. A
+     * {@link Saveable} or {@link SaveableCommented} model is not validated: its unknown keys are reported
+     * by the next save.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to load; must not be null
@@ -899,7 +893,8 @@ public class NTConfig {
      * @param strictness the strict mode of this call, not null; {@link Strictness#DEFAULT} uses
      *                   the one of the instance, see {@link #setStrictMode(boolean)}
      * @return an instance of the specified class populated with the deserialized configuration data
-     * @throws NTConfigException in strict mode, when the file has unknown keys
+     * @throws NTConfigValidationException when the report of the file holds an error (in strict mode, an
+     *                                     unknown key)
      * @throws RuntimeException  if the instance of the class cannot be created, or any errors occur
      *                           during the deserialization process
      */
@@ -914,9 +909,13 @@ public class NTConfig {
         }
         final Conversion conversion = conversion(fileConfig.configFormat());
         fileConfig.load();
-        if (detectsOnLoad(instance)) validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(), instance, strict);
+        if (!detectsOnLoad(instance)) {
+            loadFromConfig(fileConfig, instance, conversion);
+            return instance;
+        }
+        final ValidationReport report = validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(), instance, strict);
         loadFromConfig(fileConfig, instance, conversion);
-        reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, strict, conversion);
+        warnValidation(fileConfig.getNioPath(), report);
         return instance;
     }
 
@@ -1703,6 +1702,18 @@ public class NTConfig {
      */
     private void warn(@NotNull NTConfigWarning warning) {
         Warnings.deliver(warningHandler, warning);
+    }
+
+    /**
+     * Delivers the warnings of a successful load, once, as one {@code VALIDATION} warning; nothing when the
+     * report holds no warning.
+     *
+     * @param file   the loaded file
+     * @param report the report of the load
+     */
+    private void warnValidation(@NotNull Path file, @NotNull ValidationReport report) {
+        final NTConfigWarning warning = ConfigValidation.warningOf(file, report);
+        if (warning != null) warn(warning);
     }
 
     /**

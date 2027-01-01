@@ -4,9 +4,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
+import re.neotamia.schema.validate.Anomaly;
+import re.neotamia.schema.validate.Category;
 import re.neotamia.schema.validate.ValidationReport;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -56,5 +60,26 @@ final class ConfigValidation {
         final ValidationReport report = report(tree, model, format, instance, strict);
         if (!report.isSuccess()) throw new NTConfigValidationException(file, report, NTConfigValidationException.Operation.LOAD);
         return report;
+    }
+
+    /**
+     * The warning of a successful load (research R11 of spec 002): one {@code VALIDATION} warning holding
+     * every warning of the report, with the paths of its unknown keys; none when the report holds no
+     * warning.
+     *
+     * @param file   the loaded file
+     * @param report the report of the load, which holds no error
+     * @return the warning, or null when there is nothing to report
+     */
+    static @Nullable NTConfigWarning warningOf(@NotNull Path file, @NotNull ValidationReport report) {
+        final List<Anomaly> warnings = report.warnings();
+        if (warnings.isEmpty()) return null;
+        final List<String> unknownKeys = new ArrayList<>();
+        for (final Anomaly anomaly : warnings)
+            if (anomaly.category().equals(Category.UNKNOWN_KEY)) unknownKeys.add(anomaly.path().toString());
+        final ValidationReport held = ValidationReport.of(warnings);
+        return new NTConfigWarning(file, NTConfigWarning.Kind.VALIDATION, unknownKeys, null, false,
+                file + " was loaded with " + warnings.size() + " warning(s); the file was left unchanged" + (unknownKeys.isEmpty() ? ""
+                        : ", and the next save will remove its unknown key(s), after a backup of the file") + ":\n" + held.format(), null, held);
     }
 }

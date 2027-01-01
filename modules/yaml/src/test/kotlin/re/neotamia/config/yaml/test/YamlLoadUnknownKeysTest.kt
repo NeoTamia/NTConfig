@@ -51,9 +51,17 @@ class YamlLoadUnknownKeysTest {
         return path
     }
 
-    private fun assertReportedWithoutRemoval(path: Path, vararg keys: String) {
+    /**
+     * Spec 002: a load reports its unknown keys in a VALIDATION warning; a migrateAndLoad that does not
+     * write still sends UNKNOWN_KEYS until its migrated tree is validated (T031).
+     */
+    private fun assertReportedWithoutRemoval(
+        path: Path,
+        vararg keys: String,
+        kind: NTConfigWarning.Kind = NTConfigWarning.Kind.VALIDATION,
+    ) {
         val warning = warnings.single()
-        assertEquals(NTConfigWarning.Kind.UNKNOWN_KEYS, warning.kind())
+        assertEquals(kind, warning.kind())
         assertEquals(path, warning.file())
         assertEquals(keys.toList(), warning.unknownKeys())
         assertFalse(warning.removing())
@@ -105,7 +113,7 @@ class YamlLoadUnknownKeysTest {
 
         assertFalse(result.wasMigrated())
         assertEquals(listOf("$.nmae"), result.unknownKeys())
-        assertReportedWithoutRemoval(path, "$.nmae")
+        assertReportedWithoutRemoval(path, "$.nmae", kind = NTConfigWarning.Kind.UNKNOWN_KEYS)
         assertContentEquals(original, path.readBytes())
     }
 
