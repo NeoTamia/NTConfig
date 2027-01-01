@@ -170,8 +170,9 @@ the public value types.
   empty intersection (`[10, 5]`) throws `IllegalStateException` naming the field. **Expected red**: does
   not compile.
 - [x] T015 Create `modules/core/src/main/java/re/neotamia/config/NumericBounds.java` (package-private
-  value: optional `BigDecimal` minimum and maximum, `intersect`, `applyTo(IntegerSchema.Builder)` and
-  `applyTo(NumberSchema.Builder)`, which only set what is bounded) and
+  value: optional `BigDecimal` minimum and maximum, `intersect`, `applyTo(IntegerSchema.Builder, String owner)` (rounded
+  inwards, refusing bounds that hold no integer with the owner) and `applyTo(NumberSchema.Builder)`, which
+  only set what is bounded) and
   `modules/core/src/main/java/re/neotamia/config/SchemaFieldContributors.java` (internal contributor
   interface taking the field and the current `NumericBounds`, returning the narrowed ones; ordered list with
   the capacity contributor; the generator applies the final bounds to the builder once).
