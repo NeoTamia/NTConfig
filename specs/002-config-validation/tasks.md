@@ -765,7 +765,9 @@ constraint parts of T058 (quickstart steps on declared constraints). Each task b
   **Done when**: `./gradlew :modules:core:test --tests 'ValidationBudgetTest'` passes on first run; the 20
   validation times and the whole load times go in the PR description.
   **Commit**: `test(core): measure the validation of 1000 keys`.
-- [ ] T054 [P] Document in `docs/configuration.md` a "Validation" section (contract report): the report and
+- [x] T054 [P] (done in phase 5 before phase 4, see the reorder note; its constraints part, the night-config
+  004 annotations, exclusive bounds, allowed values, exported assertions, adapted fields and the refused save,
+  is left for phase 4) Document in `docs/configuration.md` a "Validation" section (contract report): the report and
   the filling of the absent keys with one `ntconfig:default-filled` warning each (R27: replace the sentence of
   the version key paragraph that says a plain `load` of a file without a key fails with \"Missing
   configuration entry\": a plain `load` now reads a version under a legacy variant, moves it and never
