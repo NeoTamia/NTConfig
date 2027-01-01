@@ -121,4 +121,39 @@ class LoadsTodayTest {
         assertEquals("given", loaded.name)
         assertTrue(Files.readString(file).contains("name: given"))
     }
+
+    class Sub {
+        var a: String = "a"
+        var b: String = "b"
+    }
+
+    class SubsModel {
+        @ConfigVersion
+        var version: Int = 1
+
+        var subs: List<Sub> = listOf(Sub())
+        var byName: Map<String, Sub> = mapOf("x" to Sub())
+    }
+
+    @Test
+    fun aMigratingLoadDeserializesTheItemsItFilled() {
+        val text = "version: 1\nsubs:\n  - a: z\nby-name:\n  y:\n    a: w\n"
+        for (update in listOf(false, true)) {
+            warnings.clear()
+            val file = writeFile(tempDir, "subs-$update.yml", text)
+            val ntConfig = ntConfig()
+
+            val result =
+                if (update) {
+                    ntConfig.loadAndUpdate(file, SubsModel::class.java, SubsModel())
+                } else {
+                    ntConfig.migrateAndLoad(file, SubsModel::class.java, SubsModel())
+                }
+
+            assertEquals("b", result.config().subs[0].b)
+            assertEquals("b", result.config().byName.getValue("y").b)
+            val filled = anomalies().filter { it.category() == NTConfigCategories.DEFAULT_FILLED }.map { it.path().toString() }
+            assertEquals(setOf("$.subs[0].b", "$['by-name'].y.b"), filled.toSet())
+        }
+    }
 }

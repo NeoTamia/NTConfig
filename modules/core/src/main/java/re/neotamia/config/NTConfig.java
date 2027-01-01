@@ -1646,8 +1646,8 @@ public class NTConfig {
 
             T instance = newInstance(clazz);
             if (outcome != null) {
-                validation.deserialize(path, new ConfigValidation.Outcome(mergedForLoad, outcome.report(), outcome.model(), outcome.validation(),
-                        outcome.filled()), instance, conversion.serdeContext());
+                // The tree the validation saw: the merge does not fill inside list items and map values.
+                validation.deserialize(path, outcome, instance, conversion.serdeContext());
             } else {
                 loadFromMergedConfig(fileConfig, mergedForLoad, instance, conversion);
             }
