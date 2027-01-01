@@ -2,21 +2,32 @@ package re.neotamia.config;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.config.saveable.Saveable;
+import re.neotamia.config.saveable.SaveableCommented;
 import re.neotamia.config.schema.GeneratedSchema;
 import re.neotamia.config.schema.SchemaWarning;
+import re.neotamia.nightconfig.core.NullObject;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.serde.NamingStrategy;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeComment;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig;
+import re.neotamia.schema.InvalidSchemaException;
 import re.neotamia.schema.ObjectSchema;
+import re.neotamia.schema.Schema;
 import re.neotamia.schema.SchemaBuilder;
 import re.neotamia.schema.SchemaDocument;
 import re.neotamia.schema.Schemas;
 import re.neotamia.schema.StringFormat;
+import re.neotamia.schema.validate.Anomaly;
 import re.neotamia.schema.validate.Path;
 import re.neotamia.schema.validate.Validator;
 
+import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedArrayType;
+import java.lang.reflect.AnnotatedParameterizedType;
+import java.lang.reflect.AnnotatedType;
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
@@ -43,11 +54,14 @@ import java.util.function.Predicate;
  * An instance generates one schema: it holds the warnings and the definitions of that generation.
  */
 final class SchemaGenerator {
-    /** The shape of an address, to check the defaults of the {@code URL} fields (research R25). */
+    /** The shape of an address, to name the refusal of a {@code URL} default (research R25). */
     private static final Validator ADDRESSES = Validator.of(SchemaDocument.of(Schemas.string().format(StringFormat.URI).build()));
 
     /** The value of a field with no instance to read it from: not a null default. */
     private static final Object NO_INSTANCE_VALUE = new Object();
+
+    /** The simple names of the runtime annotations that declare an element type non-null. */
+    private static final Set<String> NON_NULL = Set.of("NonNull", "NotNull");
 
     private final NamingStrategy namingStrategy;
     private final Function<Object, UnmodifiableConfig> render;
@@ -61,6 +75,8 @@ final class SchemaGenerator {
     private final Map<String, String> definitionNames = new LinkedHashMap<>();
     /** The definitions, by name, in discovery order; null while one is being built. */
     private final Map<String, ObjectSchema.Builder> definitions = new LinkedHashMap<>();
+    /** The built shapes of the finished definitions, to check the defaults that reference them. */
+    private final Map<String, Schema> builtDefinitions = new LinkedHashMap<>();
 
     /**
      * @param namingStrategy the naming strategy of the format
@@ -80,9 +96,12 @@ final class SchemaGenerator {
      * @param type     the model class
      * @param defaults the default instance
      * @return the generated schema
-     * @throws NTConfigException when the rendering fails
+     * @throws NTConfigException when the rendering fails, or for a {@code Saveable} root (not supported yet)
      */
     @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults) {
+        if (defaults instanceof Saveable || defaults instanceof SaveableCommented)
+            throw new NTConfigException("Cannot generate the schema of " + type.getName()
+                    + ": a Saveable root is not supported by the schema generation yet.");
         final UnmodifiableConfig rendered = render.apply(defaults);
         push(type);
         final ObjectSchema.Builder root = describeSection(type, SchemaTypes.NONE, rendered, defaults, Path.root());
@@ -90,7 +109,13 @@ final class SchemaGenerator {
         final SchemaDocument.Builder document = SchemaDocument.builder().root(root);
         for (final Map.Entry<String, ObjectSchema.Builder> definition : definitions.entrySet())
             document.define(definition.getKey(), definition.getValue());
-        final SchemaDocument built = document.build();
+        final SchemaDocument built;
+        try {
+            built = document.build();
+        } catch (InvalidSchemaException e) {
+            throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
+                    + " report it with the model.", e);
+        }
         checkDescribes(built, rendered);
         return GeneratedSchema.of(built, null, warnings);
     }
@@ -146,7 +171,7 @@ final class SchemaGenerator {
                 if (declared.containsKey(key)) continue;
                 final List<String> keyPath = Collections.singletonList(key);
                 final boolean written = rendered != null && rendered.contains(keyPath);
-                final String comment = written && rendered instanceof UnmodifiableCommentedConfig commented ? commented.getComment(keyPath)
+                final String comment = (written && rendered instanceof UnmodifiableCommentedConfig commented) ? commented.getComment(keyPath)
                         : declaredComment(field);
                 declared.put(key, new Occurrence(field, SchemaTypes.resolve(field.getGenericType(), current), key, path.key(key), written,
                         written ? rendered.getRaw(keyPath) : null, valueOf(field, instance), comment));
@@ -168,7 +193,8 @@ final class SchemaGenerator {
     }
 
     private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence) {
-        final SchemaBuilder<?, ?> shape = shapeOf(occurrence);
+        final SchemaBuilder<?, ?> shape = shapeOf(occurrence.field(), occurrence.type(), occurrence.field().getAnnotatedType(),
+                occurrence.renderedValue(), Samples.of(occurrence), occurrence.path());
         SchemaComments.apply(shape, occurrence.comment());
         // A skipped field has no rendered value: its nullability comes from its value in the instance.
         if (SchemaNullability.acceptsNull(occurrence.field(), occurrence.written() ? occurrence.renderedValue() : occurrence.fieldValue()))
@@ -176,29 +202,68 @@ final class SchemaGenerator {
         // A field skipped on a condition has no default (rule 3), nor a value JSON cannot hold (FR-007).
         if (occurrence.written()) {
             final Object json = SchemaJsonValues.toJson(occurrence.renderedValue());
-            if (json != SchemaJsonValues.NO_VALUE && acceptsAddresses(occurrence, json)) shape.defaultValue(json);
+            if (json != SchemaJsonValues.NO_VALUE && acceptsDefault(occurrence, shape, json)) shape.defaultValue(json);
         }
         return shape;
     }
 
     /**
-     * Checks the addresses a default holds against the {@code uri} format (research R25): the fork reads a
-     * {@code URL} with {@code new URI(value).toURL()}, which refuses what the format refuses, and NTSchema
-     * refuses a default its shape refuses. A refused default is left out, with one
-     * {@code ADDRESS_DEFAULT_REFUSED} warning naming the first refused value; an inlined section leaves the
-     * warning to the occurrence of its own field.
+     * NTSchema refuses a default its own shape refuses, and such a default could not be loaded back
+     * either: it is left out, with one {@code DEFAULT_REFUSED} warning naming the path, the first refused
+     * value and the reason (research R25 for addresses). An inlined section leaves the warning to its
+     * own keys, which are checked one by one.
      *
      * @return true when the default can be written
      */
-    private boolean acceptsAddresses(@NotNull Occurrence occurrence, @Nullable Object json) {
-        final String refused = refusedAddress(occurrence.type(), json);
-        if (refused == null) return true;
+    private boolean acceptsDefault(@NotNull Occurrence occurrence, @NotNull SchemaBuilder<?, ?> shape, @Nullable Object json) {
         final Class<?> raw = SchemaTypes.rawClass(occurrence.type());
-        if (raw == null || !ConfigKeys.isModelType(raw) || Iterable.class.isAssignableFrom(raw))
-            warn(occurrence.path(), occurrence.type(), SchemaWarning.Reason.ADDRESS_DEFAULT_REFUSED, "its default holds the address \""
-                    + refused + "\", which the uri format refuses, and so does the load (new URI(value).toURL()): a file saved from the"
-                    + " defaults is refused at load. The format is kept and the default left out");
+        final boolean section = raw != null && ConfigKeys.isModelType(raw) && !Iterable.class.isAssignableFrom(raw)
+                && occurrence.renderedValue() instanceof UnmodifiableConfig;
+        final String address = refusedAddress(occurrence.type(), json);
+        if (address != null) {
+            if (!section)
+                warn(occurrence.path(), occurrence.type(), SchemaWarning.Reason.DEFAULT_REFUSED, "its default holds the address \"" + address
+                        + "\", which the uri format refuses, and so does the load (new URI(value).toURL()): a file saved from the defaults is"
+                        + " refused at load. The format is kept and the default left out");
+            return false;
+        }
+        final Anomaly refusal = refusal(shape, json);
+        if (refusal == null) return true;
+        if (!section)
+            warn(occurrence.path(), occurrence.type(), SchemaWarning.Reason.DEFAULT_REFUSED, "its default is refused by its own shape"
+                    + (refusal.path().isRoot() ? "" : " at " + refusal.path()) + " (" + refusal.message() + "). The shape is kept and the"
+                    + " default left out");
         return false;
+    }
+
+    /**
+     * The first error a default gives against its shape, or null. The references of the shape resolve to
+     * the finished definitions, and to {@code any()} for a definition still being built.
+     */
+    private @Nullable Anomaly refusal(@NotNull SchemaBuilder<?, ?> shape, @Nullable Object json) {
+        final Schema built = shape.build();
+        try {
+            return firstError(document(built, true), json);
+        } catch (InvalidSchemaException e) {
+            return firstError(document(built, false), json);
+        }
+    }
+
+    private static @Nullable Anomaly firstError(@NotNull SchemaDocument document, @Nullable Object json) {
+        final List<Anomaly> errors = Validator.of(document).validate(json).errors();
+        return errors.isEmpty() ? null : errors.getFirst();
+    }
+
+    /** A document around one shape, its references resolved to the finished definitions, or to any(). */
+    private @NotNull SchemaDocument document(@NotNull Schema root, boolean finished) {
+        final SchemaDocument.Builder document = SchemaDocument.builder().root(root);
+        for (final Map.Entry<String, ObjectSchema.Builder> definition : definitions.entrySet()) {
+            final String name = definition.getKey();
+            if (finished && definition.getValue() != null)
+                document.define(name, builtDefinitions.computeIfAbsent(name, ignored -> definition.getValue().build()));
+            else document.define(name, Schemas.any().build());
+        }
+        return document.build();
     }
 
     /**
@@ -243,25 +308,23 @@ final class SchemaGenerator {
         return null;
     }
 
-    private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Occurrence occurrence) {
-        return shapeOf(occurrence.field(), occurrence.type(), occurrence.renderedValue(), occurrence.fieldValue(), occurrence.path());
-    }
-
     /**
      * The shape of a declared type: an adapter wins (research R10), then the scalar and text rows with the
      * bounds of the field contributors, written once (R7), then the containers, in the order of the
      * serializers of night-config (a map, then any iterable or array), then the model classes;
-     * {@code any()} for a type no row maps.
+     * {@code any()} with a warning for the permissive types and for a type no row maps (FR-009).
      *
      * @param field         the field the type belongs to (the bounds of its items too)
      * @param type          the resolved type
+     * @param annotated     the annotated declared type, when known, for the nullability of the items
      * @param renderedValue the rendered value of the occurrence, null for an item or a map value
-     * @param fieldValue    the value in the instance, {@link #NO_INSTANCE_VALUE} for an item or a map value
+     * @param samples       the values written and held at this position, to read the form of an adapted
+     *                      type, the null items and the runtime classes from
      * @param path          the path of the key; the items and the values of a map share it
      */
-    private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Field field, @NotNull Type type, @Nullable Object renderedValue,
-                                                 @Nullable Object fieldValue, @NotNull Path path) {
-        if (isAdapted(type)) return adaptedShape(type, renderedValue, path);
+    private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Field field, @NotNull Type type, @Nullable AnnotatedType annotated,
+                                                 @Nullable Object renderedValue, @NotNull Samples samples, @NotNull Path path) {
+        if (isAdapted(type)) return adaptedShape(type, samples, path);
         final Class<?> raw = SchemaTypes.rawClass(type);
         if (raw == null) {
             warn(path, type, SchemaWarning.Reason.UNRESOLVED_TYPE, "its type is not resolved, so it is described as any value");
@@ -269,62 +332,106 @@ final class SchemaGenerator {
         }
         final SchemaTypeShapes.Leaf leaf = SchemaTypeShapes.leafOf(raw);
         if (leaf != null) return bounded(leaf, field, raw);
-        if (Map.class.isAssignableFrom(raw)) return mapShape(field, type, path);
+        if (Map.class.isAssignableFrom(raw)) return mapShape(field, type, annotated, samples, path);
         if (Iterable.class.isAssignableFrom(raw) || raw.isArray()) {
             final Type element = raw.isArray() ? SchemaTypes.componentType(type) : SchemaTypes.typeArgument(type, Iterable.class, 0);
-            final SchemaBuilder<?, ?> items = element == null ? Schemas.any() : itemShape(field, element, path);
+            final SchemaBuilder<?, ?> items = element == null ? unresolvedItems(type, path, "items of a raw list")
+                    : itemShape(field, element, elementAnnotation(annotated, raw.isArray() ? -1 : 0), samples.items(), path);
             return Set.class.isAssignableFrom(raw) ? Schemas.set(items) : Schemas.list(items);
         }
-        if (ConfigKeys.isModelType(raw)) return modelSection(raw, type, renderedValue, fieldValue, path);
+        if (ConfigKeys.isModelType(raw)) {
+            final Class<?> runtime = samples.runtimeClassOtherThan(raw);
+            if (runtime != null) {
+                warn(path, type, SchemaWarning.Reason.RUNTIME_SUBTYPE, "the default instance holds a " + runtime.getName() + " where "
+                        + raw.getName() + " is declared, whose keys the declared class does not know, so it is described as any value");
+                return Schemas.any();
+            }
+            return modelSection(raw, type, renderedValue, samples.firstJava(), path);
+        }
         if (raw == Object.class || raw.isInterface() || Modifier.isAbstract(raw.getModifiers())) {
             warn(path, type, SchemaWarning.Reason.ABSTRACT_TYPE, "its concrete class is not known, so it is described as any value");
             return Schemas.any();
         }
+        warn(path, type, SchemaWarning.Reason.UNMAPPED_TYPE, "no row of the type mapping describes it, so it is described as any value");
         return Schemas.any();
     }
 
     /**
-     * A type an adapter writes is described by the written form of its rendered default (research R10): a
-     * text, an integer, a number, a boolean, a list of any value, or an open object, never with the bounds
-     * of the Java type; with no rendered value, or another form, {@code any()} with an
-     * {@code ADAPTER_FORM_UNKNOWN} warning.
+     * A type an adapter writes is described by the written form of its rendered default, or of the first
+     * written item or value of a collection or a map (research R10): a text, an integer, a number, a
+     * boolean, a list of any value, or an open object, never with the bounds of the Java type; with no
+     * written value, or another form, {@code any()} with an {@code ADAPTER_FORM_UNKNOWN} warning.
      */
-    private @NotNull SchemaBuilder<?, ?> adaptedShape(@NotNull Type type, @Nullable Object renderedValue, @NotNull Path path) {
-        if (renderedValue instanceof String || renderedValue instanceof Character) return Schemas.string();
-        if (renderedValue instanceof Byte || renderedValue instanceof Short || renderedValue instanceof Integer || renderedValue instanceof Long
-                || renderedValue instanceof BigInteger)
+    private @NotNull SchemaBuilder<?, ?> adaptedShape(@NotNull Type type, @NotNull Samples samples, @NotNull Path path) {
+        final Object written = samples.firstRendered();
+        if (written instanceof String || written instanceof Character) return Schemas.string();
+        if (written instanceof Byte || written instanceof Short || written instanceof Integer || written instanceof Long
+                || written instanceof BigInteger)
             return Schemas.integer();
-        if (renderedValue instanceof Float || renderedValue instanceof Double || renderedValue instanceof BigDecimal) return Schemas.number();
-        if (renderedValue instanceof Boolean) return Schemas.bool();
-        if (renderedValue instanceof List<?>) return Schemas.list(Schemas.any());
-        if (renderedValue instanceof UnmodifiableConfig) return Schemas.object().open();
-        warn(path, type, SchemaWarning.Reason.ADAPTER_FORM_UNKNOWN, "an adapter writes it and the default instance writes no value to"
-                + " read its form from, so it is described as any value");
+        if (written instanceof Float || written instanceof Double || written instanceof BigDecimal) return Schemas.number();
+        if (written instanceof Boolean) return Schemas.bool();
+        if (written instanceof List<?>) return Schemas.list(Schemas.any());
+        if (written instanceof UnmodifiableConfig) return Schemas.object().open();
+        warn(path, type, SchemaWarning.Reason.ADAPTER_FORM_UNKNOWN, written == null
+                ? "an adapter writes it and the default writes no value for it (a null or skipped default, or an empty collection) to read"
+                        + " its form from, so it is described as any value"
+                : "an adapter writes it as " + written.getClass().getName() + ", a form with no row, so it is described as any value");
         return Schemas.any();
     }
 
     /**
      * The shape of the items of a list or of the values of a map: one shape for every entry, with no
-     * rendered value of its own; a model class gets the defaults of a fresh instance (research R4, R5).
+     * rendered value of its own; a model class gets the defaults of a fresh instance (research R4, R5). A
+     * written null item makes the shape nullable, unless the element type is declared non-null.
      */
-    private @NotNull SchemaBuilder<?, ?> itemShape(@NotNull Field field, @NotNull Type element, @NotNull Path path) {
-        return shapeOf(field, element, null, NO_INSTANCE_VALUE, path);
+    private @NotNull SchemaBuilder<?, ?> itemShape(@NotNull Field field, @NotNull Type element, @Nullable AnnotatedType annotated,
+                                                   @NotNull Samples samples, @NotNull Path path) {
+        final SchemaBuilder<?, ?> shape = shapeOf(field, element, annotated, null, samples, path);
+        if (samples.hasNullRendered() && !declaresNonNull(annotated)) shape.nullable(true);
+        return shape;
+    }
+
+    private @NotNull SchemaBuilder<?, ?> unresolvedItems(@NotNull Type type, @NotNull Path path, @NotNull String what) {
+        warn(path, type, SchemaWarning.Reason.UNRESOLVED_TYPE, "the " + what + " have no declared type, so they are described as any value");
+        return Schemas.any();
     }
 
     /**
      * A map with text keys is a map of its values; with other keys the serializer refuses its entries, so
-     * only an empty or null default reaches here: {@code any()} with a {@code NON_TEXT_MAP_KEY} warning.
+     * only an empty or null default reaches here: {@code any()} with a {@code NON_TEXT_MAP_KEY} warning. A raw
+     * map, or an unresolved key type, is {@code UNRESOLVED_TYPE}.
      */
-    private @NotNull SchemaBuilder<?, ?> mapShape(@NotNull Field field, @NotNull Type type, @NotNull Path path) {
+    private @NotNull SchemaBuilder<?, ?> mapShape(@NotNull Field field, @NotNull Type type, @Nullable AnnotatedType annotated,
+                                                  @NotNull Samples samples, @NotNull Path path) {
         final Type key = SchemaTypes.typeArgument(type, Map.class, 0);
         final Type value = SchemaTypes.typeArgument(type, Map.class, 1);
-        if (key == null || value == null) return Schemas.any();
+        if (key == null || value == null) return unresolvedItems(type, path, "keys and values of a raw map");
+        if (SchemaTypes.rawClass(key) == null) return unresolvedItems(type, path, "keys of the map");
         if (key != String.class) {
             warn(path, type, SchemaWarning.Reason.NON_TEXT_MAP_KEY, "its keys are " + key.getTypeName()
                     + ", not texts: the serializer refuses such a map with entries, so it is described as any value");
             return Schemas.any();
         }
-        return Schemas.map(itemShape(field, value, path));
+        return Schemas.map(itemShape(field, value, elementAnnotation(annotated, 1), samples.values(), path));
+    }
+
+    /**
+     * The annotated type of an element of a declared type, when its structure is the declared one: the
+     * component of an array ({@code index} -1), an argument of a parameterized type.
+     */
+    private static @Nullable AnnotatedType elementAnnotation(@Nullable AnnotatedType annotated, int index) {
+        if (index < 0) return annotated instanceof AnnotatedArrayType array ? array.getAnnotatedGenericComponentType() : null;
+        if (!(annotated instanceof AnnotatedParameterizedType parameterized)) return null;
+        final AnnotatedType[] arguments = parameterized.getAnnotatedActualTypeArguments();
+        final int position = arguments.length == 1 ? 0 : index;
+        return position < arguments.length ? arguments[position] : null;
+    }
+
+    private static boolean declaresNonNull(@Nullable AnnotatedType annotated) {
+        if (annotated == null) return false;
+        for (final Annotation annotation : annotated.getAnnotations())
+            if (NON_NULL.contains(annotation.annotationType().getSimpleName())) return true;
+        return false;
     }
 
     private void warn(@NotNull Path path, @NotNull Type type, @NotNull SchemaWarning.Reason reason, @NotNull String detail) {
@@ -344,8 +451,9 @@ final class SchemaGenerator {
 
     /**
      * The model-class row: the section is inlined, with the per-key defaults of its own rendered value
-     * when it has one; otherwise (a null or skipped default) with those of a rendered fresh instance of
-     * the class when it has a public no-argument constructor, none otherwise (research R4).
+     * when it has one; otherwise (a null or skipped default, an item of a list) with those of a rendered
+     * fresh instance of the class when it has a public no-argument constructor, none otherwise (research
+     * R4), or through a definition when its resolved type is already being described (R5).
      */
     private @NotNull SchemaBuilder<?, ?> modelSection(@NotNull Class<?> raw, @NotNull Type type, @Nullable Object renderedValue,
                                                       @Nullable Object fieldValue, @NotNull Path path) {
@@ -367,22 +475,36 @@ final class SchemaGenerator {
             return Schemas.ref(definitionOf(raw, raw, path));
         }
         push(type);
-        final ObjectSchema.Builder inlined = freshSection(raw, bindings, path);
+        final ObjectSchema.Builder inlined = freshSection(raw, type, bindings, path);
         pop();
         return inlined;
     }
 
-    /** A section with no rendered value: the defaults of a rendered fresh instance, none without one (R4). */
-    private @NotNull ObjectSchema.Builder freshSection(@NotNull Class<?> raw, @NotNull Map<TypeVariable<?>, Type> bindings, @NotNull Path path) {
+    /**
+     * A section with no rendered value: the defaults of a rendered fresh instance, none without one (R4).
+     * A fresh instance the serializer cannot render gives no defaults either, with a warning.
+     */
+    private @NotNull ObjectSchema.Builder freshSection(@NotNull Class<?> raw, @NotNull Type type, @NotNull Map<TypeVariable<?>, Type> bindings,
+                                                       @NotNull Path path) {
         final Object fresh = freshInstance(raw);
-        return describeSection(raw, bindings, fresh == null ? null : render.apply(fresh), fresh, path);
+        UnmodifiableConfig rendered = null;
+        if (fresh != null) {
+            try {
+                rendered = render.apply(fresh);
+            } catch (NTConfigException e) {
+                warn(path, type, SchemaWarning.Reason.DEFAULT_REFUSED, "a fresh instance of " + raw.getName() + " cannot be rendered ("
+                        + e.getMessage() + "), so its keys get no default");
+            }
+        }
+        return describeSection(raw, bindings, rendered, fresh, path);
     }
 
     /**
      * The name of the definition of a resolved type, built on first use as an occurrence without a
      * rendered value, with a descent stack of its own, so that it does not depend on where it is found
      * (research R5). Names are the simple names of the class and of its arguments ({@code Node_String});
-     * a collision gets a numeric suffix, in discovery order.
+     * a collision gets a numeric suffix, in discovery order. The warnings inside a definition carry the
+     * path where it was first found.
      */
     private @NotNull String definitionOf(@NotNull Class<?> raw, @NotNull Type type, @NotNull Path path) {
         final String key = type.getTypeName();
@@ -399,7 +521,7 @@ final class SchemaGenerator {
         stack = new ArrayList<>();
         stackClasses = new ArrayList<>();
         push(type);
-        definitions.put(name, freshSection(raw, SchemaTypes.bindingsOf(type), path));
+        definitions.put(name, freshSection(raw, type, SchemaTypes.bindingsOf(type), path));
         stack = outerStack;
         stackClasses = outerClasses;
         return name;
@@ -470,6 +592,69 @@ final class SchemaGenerator {
         final List<String> lines = new ArrayList<>(comments.length);
         for (final SerdeComment comment : comments) lines.add(comment.value());
         return String.join("\n", lines);
+    }
+
+    /**
+     * The values a position holds: those the render writes there, and the Java objects they come from.
+     * For a key, its rendered value and its value in the instance; for the items of a list or the values
+     * of a map, those of every written entry.
+     *
+     * @param rendered the written values, {@code null} or {@link NullObject} for a null
+     * @param java     the Java objects, without the unknown ones
+     */
+    private record Samples(@NotNull List<Object> rendered, @NotNull List<Object> java) {
+        static @NotNull Samples of(@NotNull Occurrence occurrence) {
+            final List<Object> rendered = new ArrayList<>();
+            if (occurrence.written()) rendered.add(occurrence.renderedValue());
+            final List<Object> java = new ArrayList<>();
+            if (occurrence.fieldValue() != NO_INSTANCE_VALUE) java.add(occurrence.fieldValue());
+            return new Samples(rendered, java);
+        }
+
+        /** The items of the written lists and of the Java collections and arrays. */
+        @NotNull Samples items() {
+            final List<Object> items = new ArrayList<>();
+            for (final Object value : rendered) if (value instanceof List<?> list) items.addAll(list);
+            final List<Object> javaItems = new ArrayList<>();
+            for (final Object value : java) {
+                if (value instanceof Iterable<?> iterable) for (final Object item : iterable) javaItems.add(item);
+                else if (value != null && value.getClass().isArray())
+                    for (int index = 0; index < Array.getLength(value); index++) javaItems.add(Array.get(value, index));
+            }
+            return new Samples(items, javaItems);
+        }
+
+        /** The values of the written sections (a map is written as a section) and of the Java maps. */
+        @NotNull Samples values() {
+            final List<Object> values = new ArrayList<>();
+            for (final Object value : rendered)
+                if (value instanceof UnmodifiableConfig section) for (final UnmodifiableConfig.Entry entry : section.entrySet()) values.add(entry.getRawValue());
+            final List<Object> javaValues = new ArrayList<>();
+            for (final Object value : java) if (value instanceof Map<?, ?> map) javaValues.addAll(map.values());
+            return new Samples(values, javaValues);
+        }
+
+        /** The first written value that is not null. */
+        @Nullable Object firstRendered() {
+            for (final Object value : rendered) if (value != null && !(value instanceof NullObject)) return value;
+            return null;
+        }
+
+        boolean hasNullRendered() {
+            for (final Object value : rendered) if (value == null || value instanceof NullObject) return true;
+            return false;
+        }
+
+        /** The first Java object, for a key; {@link #NO_INSTANCE_VALUE} when none. */
+        @Nullable Object firstJava() {
+            return java.isEmpty() ? NO_INSTANCE_VALUE : java.getFirst();
+        }
+
+        /** The class of the first Java object that is not an instance of exactly {@code declared}, or null. */
+        @Nullable Class<?> runtimeClassOtherThan(@NotNull Class<?> declared) {
+            for (final Object value : java) if (value != null && value.getClass() != declared) return value.getClass();
+            return null;
+        }
     }
 
     /**

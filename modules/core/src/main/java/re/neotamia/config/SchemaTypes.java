@@ -143,19 +143,6 @@ final class SchemaTypes {
         return ((Class<?>) type).getComponentType();
     }
 
-    /**
-     * Returns whether a resolved type still holds a type variable or a wildcard.
-     *
-     * @param type the resolved type
-     * @return true when a part of it is unresolved
-     */
-    static boolean isUnresolved(@NotNull Type type) {
-        if (type instanceof TypeVariable<?> || type instanceof WildcardType) return true;
-        if (type instanceof ParameterizedType parameterized) return Arrays.stream(parameterized.getActualTypeArguments()).anyMatch(SchemaTypes::isUnresolved);
-        if (type instanceof GenericArrayType array) return isUnresolved(array.getGenericComponentType());
-        return false;
-    }
-
     /** A parameterized type with resolved arguments; equal to any {@link ParameterizedType} of the same parts. */
     private record Parameterized(@NotNull Class<?> raw, @NotNull Type[] arguments, @Nullable Type owner) implements ParameterizedType {
         @Override

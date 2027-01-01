@@ -257,7 +257,7 @@ the key-superset test passes for every test model.
   the rendered order, with the key of the naming strategy of the format
   (`setNamingStrategy(YamlFormat::class.java, SNAKE_CASE)` changes them) and of the renames (`@SerdeKey`,
   `@SerdeConfig(key)`); each property's `default` is the rendered value; the root is closed; no `required`
-  anywhere; a type no row maps yet is `any()` with **no** warning (the fallback that the later reds rely
+  anywhere; a type no row maps yet is `any()` (the fallback that the later reds rely
   on); `generateSchema(Class, format)` on a class without a public no-argument constructor throws
   `NTConfigException` naming the class. **Expected red**: does not compile (`generateSchema` absent).
 - [x] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaGenerator.java` (descent of
@@ -336,7 +336,7 @@ the key-superset test passes for every test model.
   - a `URI` field is a plain `string()` (a relative `URI` default validates; `uri-reference` is deferred);
   - refused default: a `URL` field whose default is `URL("https://example.com/a b")` keeps
     `string().format(URI)` and has no `default` (NTSchema refuses a default its shape refuses), with exactly
-    one `ADDRESS_DEFAULT_REFUSED` warning whose path is the field and whose message names the value and says
+    one `DEFAULT_REFUSED` warning (first named `ADDRESS_DEFAULT_REFUSED`) whose path is the field and whose message names the value and says
     the fork cannot load it back (`new URI(value).toURL()`) and the default is left out; the `Validator`
     refuses that value against the generated schema; a `List<URL>` whose default holds one or two such items
     gets one warning for the field, naming the first refused value, keeps the format on its items and has no
@@ -345,7 +345,7 @@ the key-superset test passes for every test model.
   **Expected red**: `generateSchema` throws NTSchema's `InvalidSchemaException` ("the default value does not
   conform to its shape"), since no check of the defaults exists; the format and element assertions already
   pass through T031 and T035, and pin them.
-- [x] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` to `SchemaWarning.Reason` (contract java-api, with its
+- [x] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` (renamed `DEFAULT_REFUSED` by the review of phase 3) to `SchemaWarning.Reason` (contract java-api, with its
   Javadoc), and in `SchemaGenerator.java` check the written default of each `URL` field (each element of a collection) with
   the NTSchema `Validator` and add the warning, keeping the format and leaving the default out. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationAddressTest' --tests 'SchemaGenerationTextFormatsTest'`
@@ -376,6 +376,13 @@ the key-superset test passes for every test model.
   one warning each with the path and the type; an adapter field is described by the form of its rendered
   default (text for `ResourceLocation`, integer, boolean, list, open object), never with type bounds; an
   adapter field with a null default is `any()` with `ADAPTER_FORM_UNKNOWN`; a precise model has no warning.
+  Added by the review of phase 3: the items and values of an adapted type take the form of the first written
+  one (`ADAPTER_FORM_UNKNOWN` only for an empty collection); a type no row maps (`kotlin.Pair`) warns
+  `UNMAPPED_TYPE`; raw containers and an unresolved map key warn `UNRESOLVED_TYPE`; and, in
+  `SchemaGenerationDefaultsTest`, a default its own shape refuses is left out with `DEFAULT_REFUSED`, null
+  items make the element nullable unless declared non-null, a subclass instance is `any()` with
+  `RUNTIME_SUBTYPE`, a fresh instance that cannot be rendered gives no defaults, a `Saveable` root is
+  refused with an explicit message until T068.
   **Expected red**: the fallback of T025 gives `any()` with no warning.
 - [x] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
@@ -612,7 +619,7 @@ it reports nothing and backs nothing up.
   over every item, R21), with one `INFERRED_FROM_SAVEABLE` warning at `$`, and passes the key-superset
   invariant; a list `[{"a": 1}, {"b": 2}]` gets one closed item section with `a` and `b`; a list mixing a
   text and a number gets `any()` items; an empty list gets `any()` items.
-  **Expected red**: `generateSchema` on a `Saveable` describes no key (the invariant throws).
+  **Expected red**: `generateSchema` on a `Saveable` throws `NTConfigException` ("a Saveable root is not supported by the schema generation yet", the interim refusal of phase 3).
 - [ ] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.

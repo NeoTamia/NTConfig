@@ -54,9 +54,9 @@ maximum) is an error naming the field. Applied to `IntegerSchema.Builder` (value
 
 | Field | Type | Rule |
 |---|---|---|
-| path | NTSchema `Path` | JSONPath of the key described permissively (`$.resource`, `$.servers` for a list) |
+| path | NTSchema `Path` | JSONPath of the key described permissively (`$.resource`, `$.servers` for a list); inside a definition, the path where the definition was first found |
 | javaType | `String` | the declared type as `Type.getTypeName()` |
-| reason | `SchemaWarning.Reason` | `UNRESOLVED_TYPE`, `ABSTRACT_TYPE`, `NON_TEXT_MAP_KEY`, `ADAPTER_FORM_UNKNOWN`, `INFERRED_FROM_SAVEABLE`, `ADDRESS_DEFAULT_REFUSED` (R25) |
+| reason | `SchemaWarning.Reason` | `UNRESOLVED_TYPE`, `ABSTRACT_TYPE`, `NON_TEXT_MAP_KEY`, `ADAPTER_FORM_UNKNOWN`, `INFERRED_FROM_SAVEABLE`, `DEFAULT_REFUSED` (a written default its own shape refuses, R25 for addresses, or a fresh instance that cannot be rendered), `RUNTIME_SUBTYPE` (a subclass instance in a key of a concrete model class), `UNMAPPED_TYPE` (a type no row maps) |
 | message | `String` | one English sentence with the path and the type; not contractual |
 
 ### SchemaReference (public)
@@ -104,17 +104,18 @@ section).
 | `Instant` | `string().format(DATE_TIME)` | |
 | other `Temporal` | `string()` | R6 |
 | `UUID` | `string().format(UUID)` | |
-| `URL` | `string().format(URI)`, always | also for the items of a collection and the values of a map; the fork reads it with `new URI(value).toURL()`, which refuses what the format refuses (R25); a default the format refuses keeps the format and leaves the `default` out (NTSchema refuses a default its shape refuses; for a collection or a map, the whole default of the key), with one `ADDRESS_DEFAULT_REFUSED` warning at the path of the field |
+| `URL` | `string().format(URI)`, always | also for the items of a collection and the values of a map; the fork reads it with `new URI(value).toURL()`, which refuses what the format refuses (R25); a default the format refuses keeps the format and leaves the `default` out (NTSchema refuses a default its shape refuses; for a collection or a map, the whole default of the key), with one `DEFAULT_REFUSED` warning at the path of the field |
 | `URI` | `string()` | may be relative (`relative/path`), which `format: uri` (absolute, scheme mandatory) refuses; NTSchema 0.1.0 has no `uri-reference`. Deferred (R25): `string().format(URI_REFERENCE)` once NTSchema ships it (the fork's `URI.create` refuses an unencoded space too) |
 | `Path`, `File` | `string()` | |
 | `Set<E>` | `set(<E>)` | |
-| `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included |
-| `Map<String, V>` | `map(<V>)` | free keys |
+| `Collection<E>`, `Iterable<E>`, `E[]` | `list(<E>)` | primitive arrays included; a written null item makes the item shape nullable unless the element type carries a runtime `NonNull`/`NotNull` type-use annotation (then the default is refused, `DEFAULT_REFUSED`); a raw `List` has `any()` items, warning `UNRESOLVED_TYPE` (`List<Any>` warns `ABSTRACT_TYPE`, `List<*>` `UNRESOLVED_TYPE`) |
+| `Map<String, V>` | `map(<V>)` | free keys; a written null value makes the value shape nullable, as for the items of a list; a raw `Map`, or an unresolved key type, is `any()` with `UNRESOLVED_TYPE` |
 | `Map<K, V>`, `K` not `String` | `any()` | warning `NON_TEXT_MAP_KEY`; only reachable with an empty or null default: with entries the render fails ("Map keys must be strings"), and so does the generation |
-| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per field not ignored by serde (`ConfigKeys.isIgnoredBySerde`), the fields of the class and of its superclasses up to `Object`, the class first, as the serializer walks them (`SerializerContext.serializeFields`, `UnknownKeyDetector`) | inlined where the occurrence has its own rendered value; below that, a resolved type on the descent stack is a definition plus `ref` (R5) |
+| model class (`ConfigKeys.isModelType`) | closed `object()` with one property per field not ignored by serde (`ConfigKeys.isIgnoredBySerde`), the fields of the class and of its superclasses up to `Object`, the class first, as the serializer walks them (`SerializerContext.serializeFields`, `UnknownKeyDetector`) | inlined where the occurrence has its own rendered value; below that, a resolved type on the descent stack is a definition plus `ref` (R5); when the default instance holds an instance of another class (a subclass) there, `any()` with a `RUNTIME_SUBTYPE` warning naming both classes; a fresh instance that cannot be rendered gives no defaults, with a `DEFAULT_REFUSED` warning |
 | interface, abstract class, `Object` | `any()` | warning `ABSTRACT_TYPE` |
 | type variable or wildcard left unresolved | `any()` | warning `UNRESOLVED_TYPE` |
-| type with an adapter | written form of the rendered default (R10) | warning `ADAPTER_FORM_UNKNOWN` when unknown |
+| type with an adapter | written form of the rendered default, or of the first written item or value for the elements of a collection or a map (R10) | warning `ADAPTER_FORM_UNKNOWN` when unknown (a null or skipped default, an empty collection) |
+| any other type (a concrete class of the JDK or of Kotlin that is not a model class, `kotlin.Pair`) | `any()` | warning `UNMAPPED_TYPE` |
 
 ## Metadata of an occurrence
 
@@ -122,7 +123,7 @@ section).
 |---|---|
 | `description` | the comment, line breaks kept (R9) |
 | `markdownDescription` | the comment, CommonMark punctuation escaped, hard line breaks (R9) |
-| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Byte`, `Short`, `Integer`, `Long`, `Double`, `Boolean` and `String` kept (NTSchema takes `Byte` and `Short` as integers), `Float` through `Float.toString`, `Character` to a one-character text; absent when the value holds an address the `uri` format refuses (a `URL`, or an element of a collection or of a map of `URL`: NTSchema refuses a default its shape refuses; one `ADDRESS_DEFAULT_REFUSED` warning, R25); absent when the value holds a `NaN` or an infinite number anywhere (JSON has no such number and NTSchema refuses it as a default; the conversion returns the sentinel `SchemaJsonValues.NO_VALUE`, distinct from `null`, which is the real default of a null value); absent when the occurrence has no rendered value and no fresh instance (R4); for a list or a map, the whole written collection on the key, and fresh-instance defaults inside its item shape (FR-007, R4); inside the definition of a recursive class, the defaults of a fresh instance, as for any occurrence without a rendered value (R5) |
+| `default` | the rendered value converted to a JSON value: `Config` to an ordered map, list to list, `NullObject` to `null`, `Byte`, `Short`, `Integer`, `Long`, `Double`, `Boolean` and `String` kept (NTSchema takes `Byte` and `Short` as integers), `Float` through `Float.toString`, `Character` to a one-character text; absent when the value is refused by its own shape (NTSchema refuses such a default): an address the `uri` format refuses (a `URL`, or an element of a collection or of a map of `URL`, R25), a date beyond four-digit years, duplicate items in a set, a null item of an element type declared non-null; one `DEFAULT_REFUSED` warning naming the path, the first refused value and the reason; absent when the value holds a `NaN` or an infinite number anywhere (JSON has no such number and NTSchema refuses it as a default; the conversion returns the sentinel `SchemaJsonValues.NO_VALUE`, distinct from `null`, which is the real default of a null value); absent when the occurrence has no rendered value and no fresh instance (R4); for a list or a map, the whole written collection on the key, and fresh-instance defaults inside its item shape (FR-007, R4); inside the definition of a recursive class, the defaults of a fresh instance, as for any occurrence without a rendered value (R5) |
 | `nullable` | rule R8 |
 
 No `required` anywhere (FR-004), no `const` and no `enum` on the version field (FR-005), no

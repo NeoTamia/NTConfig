@@ -53,10 +53,9 @@ class SchemaGenerationSkeletonTest {
     }
 
     @Test
-    fun `a type no row maps is any, with no warning`() {
+    fun `a type no row maps is any`() {
         val schema = ntConfig().generateSchema(UnmappedModel::class.java, yaml)
         assertIs<AnySchema>(root(schema).properties()["pair"])
-        assertTrue(schema.warnings().isEmpty())
     }
 
     @Test

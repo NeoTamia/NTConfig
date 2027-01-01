@@ -499,3 +499,72 @@ class InfiniteSection {
 class UnmappedModel {
     var pair: Pair<String, Int> = "a" to 1
 }
+
+/** Defaults their own shape refuses: RFC 3339 needs four-digit years. */
+class RefusedDefaultsModel {
+    var instant: Instant = Instant.MAX
+    var date: LocalDate = LocalDate.MAX
+    var instants: List<Instant> = listOf(Instant.EPOCH, Instant.MAX)
+}
+
+/** Null items and values in written defaults: Kotlin element types are nullable at runtime. */
+class NullItemsModel {
+    var names: List<String?> = listOf("a", null)
+    var values: Map<String, String?> = mapOf("a" to null)
+}
+
+/** A section class without `equals`: two equal sections in a set break `uniqueItems`. */
+class PlainItem {
+    var id: Int = 1
+}
+
+class UniqueItemsModel {
+    var items: Set<PlainItem> = setOf(PlainItem(), PlainItem())
+}
+
+/** A concrete declared class holding a subclass instance. */
+open class PolyBase {
+    var base: Int = 1
+}
+
+class PolySub : PolyBase() {
+    var extra: Int = 2
+}
+
+class RuntimeSubtypeModel {
+    var shape: PolyBase = PolySub()
+    var shapes: List<PolyBase> = listOf(PolySub())
+    var plain: PolyBase = PolyBase()
+}
+
+/** Items and values of an adapted type. */
+class AdaptedItemsModel {
+    var coords: List<Coords> = listOf(Coords(1, 2))
+    var named: Map<String, Coords> = mapOf("a" to Coords(3, 4))
+    var none: List<Coords> = emptyList()
+}
+
+/** A map whose key type is a type variable. */
+class GenericMapHolder<K> {
+    var map: Map<K, String> = emptyMap()
+}
+
+/** A section whose fresh instance cannot be rendered: the serializer refuses its map. */
+class BadFreshChild {
+    var map: Map<Int, String> = mapOf(1 to "a")
+}
+
+class BadFreshModel {
+    var child: BadFreshChild? = null
+}
+
+/** Every root test model with a default instance, for the tests that walk them all. */
+fun allRootModels(): List<Any> =
+    listOf(
+        PlainModel(), ScalarModel(), CharModel(), VersionedModel(), SemanticVersionedModel(), TextFormatsModel(), SectionsModel(),
+        DerivedModel(), HolderModel(), ContainersModel(), NonTextMapModel(), AddressModel(), RefusedAddressModel(),
+        RefusedAddressListModel(), PermissiveModel(), GenericRoot<String>(), SelfNode(), MutualA(), GenericNodesModel(),
+        GrowingModel(), SameNameModel(), AdaptedModel(), RenamedModel(), SkipModel(), MetadataModel(), NonFiniteModel(),
+        UnmappedModel(), ExampleModel(), RefusedDefaultsModel(), NullItemsModel(), UniqueItemsModel(), RuntimeSubtypeModel(),
+        AdaptedItemsModel(), GenericMapHolder<String>(), BadFreshModel(), NonNullItemsModel(), RawContainersModel(),
+    )

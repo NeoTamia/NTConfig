@@ -7,6 +7,7 @@ import re.neotamia.schema.AnySchema
 import re.neotamia.schema.ArraySchema
 import re.neotamia.schema.BooleanSchema
 import re.neotamia.schema.IntegerSchema
+import re.neotamia.schema.MapSchema
 import re.neotamia.schema.ObjectSchema
 import re.neotamia.schema.Schema
 import re.neotamia.schema.StringSchema
@@ -109,5 +110,42 @@ class SchemaGenerationPermissiveTest {
         assertTrue(ntConfig().generateSchema(ScalarModel::class.java, yaml).warnings().isEmpty())
         assertTrue(ntConfig().generateSchema(ContainersModel::class.java, yaml).warnings().isEmpty())
         assertTrue(ntConfig().generateSchema(SectionsModel::class.java, yaml).warnings().isEmpty())
+    }
+
+    @Test
+    fun `items and values of an adapted type take the form of the first written one`() {
+        val ntConfig = ntConfig().also { config -> adaptersOfAdaptedModel().forEach { config.registerTypeAdapter(it) } }
+        val schema = ntConfig.generateSchema(AdaptedItemsModel::class.java, yaml)
+        val properties = properties(schema)
+        assertIs<StringSchema>(assertIs<ArraySchema>(properties["coords"]).items())
+        assertIs<StringSchema>(assertIs<MapSchema>(properties["named"]).values())
+        assertIs<AnySchema>(assertIs<ArraySchema>(properties["none"]).items())
+        val warning = warningAt(schema, "none")
+        assertEquals(SchemaWarning.Reason.ADAPTER_FORM_UNKNOWN, warning.reason())
+        assertTrue(warning.message().contains("empty"), warning.message())
+        assertEquals(1, schema.warnings().size, schema.warnings().toString())
+    }
+
+    @Test
+    fun `a type no row maps is any, with an UNMAPPED_TYPE warning`() {
+        val schema = ntConfig().generateSchema(UnmappedModel::class.java, yaml)
+        assertIs<AnySchema>(properties(schema)["pair"])
+        val warning = warningAt(schema, "pair")
+        assertEquals(SchemaWarning.Reason.UNMAPPED_TYPE, warning.reason())
+        assertTrue(warning.javaType().startsWith("kotlin.Pair"), warning.javaType())
+    }
+
+    @Test
+    fun `the items and values of raw containers are unresolved`() {
+        val schema = ntConfig().generateSchema(RawContainersModel::class.java, yaml)
+        assertIs<AnySchema>(assertIs<ArraySchema>(properties(schema)["raw"]).items())
+        assertEquals(SchemaWarning.Reason.UNRESOLVED_TYPE, warningAt(schema, "raw").reason())
+        assertEquals(SchemaWarning.Reason.UNRESOLVED_TYPE, warningAt(schema, "raw-map").reason())
+    }
+
+    @Test
+    fun `a map whose key type is unresolved warns UNRESOLVED_TYPE, not NON_TEXT_MAP_KEY`() {
+        val schema = ntConfig().generateSchema(GenericMapHolder::class.java, yaml)
+        assertEquals(SchemaWarning.Reason.UNRESOLVED_TYPE, warningAt(schema, "map").reason())
     }
 }

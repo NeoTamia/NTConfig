@@ -34,6 +34,10 @@ import re.neotamia.config.schema.TextFormatsModel
 import re.neotamia.config.schema.UnmappedModel
 import re.neotamia.config.schema.VersionedModel
 import re.neotamia.config.schema.adaptersOfAdaptedModel
+import re.neotamia.config.schema.allRootModels
+import re.neotamia.config.schema.BadFreshModel
+import re.neotamia.config.schema.NonNullItemsModel
+import re.neotamia.config.schema.NullItemsModel
 import re.neotamia.nightconfig.core.Config
 import re.neotamia.nightconfig.core.ConfigFormat
 import re.neotamia.nightconfig.core.UnmodifiableConfig
@@ -59,14 +63,7 @@ class SchemaKeySupersetTest {
         private val toml = TomlFormat.instance()
 
         /** Every root test model, with a default instance. */
-        private fun models(): List<Any> =
-            listOf(
-                PlainModel(), ScalarModel(), CharModel(), VersionedModel(), SemanticVersionedModel(), TextFormatsModel(), SectionsModel(),
-                DerivedModel(), HolderModel(), ContainersModel(), NonTextMapModel(), AddressModel(), RefusedAddressModel(),
-                RefusedAddressListModel(), PermissiveModel(), GenericRoot<String>(), SelfNode(), MutualA(), GenericNodesModel(),
-                GrowingModel(), SameNameModel(), AdaptedModel(), RenamedModel(), SkipModel(), MetadataModel(), NonFiniteModel(),
-                UnmappedModel(), ExampleModel(),
-            )
+        private fun models(): List<Any> = allRootModels()
 
         /** The render keeps a Character, which the JSON and TOML writers refuse. */
         private val charModels = setOf<Class<*>>(CharModel::class.java)
@@ -75,7 +72,8 @@ class SchemaKeySupersetTest {
         private val nullModels =
             setOf<Class<*>>(
                 SectionsModel::class.java, GenericRoot::class.java, SelfNode::class.java, MutualA::class.java, GenericNodesModel::class.java,
-                GrowingModel::class.java, SameNameModel::class.java, MetadataModel::class.java,
+                GrowingModel::class.java, SameNameModel::class.java, MetadataModel::class.java, NullItemsModel::class.java,
+                BadFreshModel::class.java, NonNullItemsModel::class.java,
             )
 
         /** The JSON writer writes NaN and infinities as bare words, which its parser refuses. */

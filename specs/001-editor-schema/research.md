@@ -220,7 +220,8 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 ## R10. Fields converted by a type adapter
 
 - **Decision**: when `NTConfig.hasTypeAdapter(type)` is true, the field is described by the **written
-  form of its rendered default**: a text, an integer, a number, a boolean, a list of any value, or an open
+  form of its rendered default** (for the items of a collection or the values of a map, the first written
+  one): a text, an integer, a number, a boolean, a list of any value, or an open
   object. With no rendered value, or another form, it is permissive (`any`) and a warning is produced
   (R11). An adapter never gets the bounds of the Java type.
 - **Rationale**: US1 scenario 8 ("the form written in the file, or permissively, never the Java form").
@@ -240,8 +241,16 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   a file (`file` is mandatory). A test can assert that `warnings()` is empty.
 - **Alternatives considered**: a new `NTConfigWarning.Kind` (no file to give); throwing (a permissive
   field is legitimate, the spec asks for a warning).
-- **Addresses** (R25) add one reason, `ADDRESS_DEFAULT_REFUSED`: a default `URL` the `uri` format refuses,
-  which the fork could not load back either.
+- **Refused defaults, subtypes, unmapped types** (review of phase 3, decisions of the user, 2027-01-01):
+  `DEFAULT_REFUSED` for a written default its own shape refuses, left out since NTSchema refuses such a
+  default (a `URL` the `uri` format refuses, R25, which the fork could not load back either; a date beyond
+  four-digit years; duplicate items in a set; a null item of an element type declared non-null; a written
+  null item or value of another element type makes the element shape nullable instead), and for a fresh
+  instance that cannot be rendered (its keys get no default, R4); `RUNTIME_SUBTYPE` when the default
+  instance holds a subclass instance in a key of a concrete model class (described as `any()`, its keys
+  unknown to the declared class); `UNMAPPED_TYPE` for a type no row maps; the items and values of a raw
+  container, and an unresolved map key, are `UNRESOLVED_TYPE`. The elements of an adapted type take the
+  written form of the first written item or value (R10).
 
 ## R12. The sealed `Schema` hierarchy: a contained change
 
@@ -516,7 +525,7 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   `default` is left out (the whole default of the key for a collection or a map): NTSchema 0.1.0 refuses to
   build a shape whose default its own shape refuses, format included, and the schema stays true to what the
   fork can read (that default could not be loaded back either). The generation adds one `SchemaWarning` with
-  the new reason `ADDRESS_DEFAULT_REFUSED` at the path of the field, naming the first refused value, saying
+  the reason `DEFAULT_REFUSED` (first named `ADDRESS_DEFAULT_REFUSED`, generalised to every refused default) at the path of the field, naming the first refused value, saying
   that the fork cannot load it back (`new URI(value).toURL()` refuses it), that a file saved from the
   defaults will be refused at load, and that the default is left out. One warning per field, however many
   elements are refused; a section that holds such a field leaves its own default out too, and the warning to

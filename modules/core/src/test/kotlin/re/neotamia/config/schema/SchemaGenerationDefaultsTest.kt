@@ -1,0 +1,132 @@
+package re.neotamia.config.schema
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigException
+import re.neotamia.config.saveable.SaveableCommented
+import re.neotamia.nightconfig.core.CommentedConfig
+import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig
+import re.neotamia.nightconfig.yaml.YamlFormat
+import re.neotamia.schema.AnySchema
+import re.neotamia.schema.ArraySchema
+import re.neotamia.schema.MapSchema
+import re.neotamia.schema.ObjectSchema
+import re.neotamia.schema.Schema
+import re.neotamia.schema.StringSchema
+import re.neotamia.schema.validate.Path
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** A Saveable root: not supported by the generation before phase 7 of spec 001. */
+class SaveableRoot : SaveableCommented {
+    var name: String = "saveable"
+
+    override fun save(config: CommentedConfig) {
+        config.set<String>("name", name)
+    }
+
+    override fun load(config: UnmodifiableCommentedConfig) {
+        name = config.getOrElse("name", "saveable")
+    }
+}
+
+class SchemaGenerationDefaultsTest {
+    private val yaml: YamlFormat = YamlFormat.defaultInstance()
+
+    private fun ntConfig(): NTConfig =
+        NTConfig().also { config ->
+            config.registerFormat(yaml, "yml")
+            adaptersOfAdaptedModel().forEach { config.registerTypeAdapter(it) }
+        }
+
+    private fun generate(type: Class<*>): GeneratedSchema = ntConfig().generateSchema(type, yaml)
+
+    private fun properties(schema: GeneratedSchema): Map<String, Schema> = assertIs<ObjectSchema>(schema.document().root()).properties()
+
+    private fun warningsAt(
+        schema: GeneratedSchema,
+        vararg path: Any,
+    ): List<SchemaWarning> = schema.warnings().filter { it.path() == Path.of(*path) }
+
+    private fun assertRefused(
+        schema: GeneratedSchema,
+        key: String,
+        value: String,
+    ) {
+        assertFalse(properties(schema)[key]!!.metadata().hasDefault(), "$key keeps no default")
+        val warning = warningsAt(schema, key).single()
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warning.reason())
+        assertTrue(warning.message().contains(value), warning.message())
+        assertTrue(warning.message().contains(Path.of(key).toString()), warning.message())
+    }
+
+    @Test
+    fun `a default its own shape refuses is left out, with a DEFAULT_REFUSED warning`() {
+        val schema = generate(RefusedDefaultsModel::class.java)
+        assertRefused(schema, "instant", Instant.MAX.toString())
+        assertRefused(schema, "date", LocalDate.MAX.toString())
+        assertRefused(schema, "instants", Instant.MAX.toString())
+        assertEquals(3, schema.warnings().size, schema.warnings().toString())
+    }
+
+    @Test
+    fun `duplicate sections in a set refuse the default of the set`() {
+        val schema = generate(UniqueItemsModel::class.java)
+        assertTrue(assertIs<ArraySchema>(properties(schema)["items"]).unique())
+        assertFalse(properties(schema)["items"]!!.metadata().hasDefault())
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warningsAt(schema, "items").single().reason())
+    }
+
+    @Test
+    fun `null items and values of an element type not declared non-null make the element nullable`() {
+        val schema = generate(NullItemsModel::class.java)
+        val names = assertIs<ArraySchema>(properties(schema)["names"])
+        assertTrue(assertIs<StringSchema>(names.items()).nullable())
+        assertEquals(listOf("a", null), names.metadata().defaultValue())
+        val values = assertIs<MapSchema>(properties(schema)["values"])
+        assertTrue(assertIs<StringSchema>(values.values()).nullable())
+        assertEquals(mapOf("a" to null), values.metadata().defaultValue())
+        assertTrue(schema.warnings().isEmpty(), schema.warnings().toString())
+    }
+
+    @Test
+    fun `a null item of an element type declared non-null refuses the default`() {
+        val schema = generate(NonNullItemsModel::class.java)
+        val items = assertIs<ArraySchema>(properties(schema)["items"])
+        assertFalse(items.items().nullable())
+        assertFalse(items.metadata().hasDefault())
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warningsAt(schema, "items").single().reason())
+    }
+
+    @Test
+    fun `a subclass instance in a concrete declared class is any, with a RUNTIME_SUBTYPE warning`() {
+        val schema = generate(RuntimeSubtypeModel::class.java)
+        assertIs<AnySchema>(properties(schema)["shape"])
+        val shape = warningsAt(schema, "shape").single()
+        assertEquals(SchemaWarning.Reason.RUNTIME_SUBTYPE, shape.reason())
+        assertTrue(shape.message().contains(PolyBase::class.java.name) && shape.message().contains(PolySub::class.java.name), shape.message())
+        assertIs<AnySchema>(assertIs<ArraySchema>(properties(schema)["shapes"]).items())
+        assertEquals(SchemaWarning.Reason.RUNTIME_SUBTYPE, warningsAt(schema, "shapes").single().reason())
+        assertIs<ObjectSchema>(properties(schema)["plain"])
+        assertEquals(2, schema.warnings().size, schema.warnings().toString())
+    }
+
+    @Test
+    fun `a fresh instance that cannot be rendered gives no defaults, with a warning`() {
+        val schema = generate(BadFreshModel::class.java)
+        val child = assertIs<ObjectSchema>(properties(schema)["child"])
+        assertFalse(child.properties()["map"]!!.metadata().hasDefault())
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warningsAt(schema, "child").single().reason())
+    }
+
+    @Test
+    fun `a Saveable root is refused with an explicit message until its inference exists`() {
+        val error = assertThrows<NTConfigException> { generate(SaveableRoot::class.java) }
+        assertTrue(error.message!!.contains("not supported by the schema generation yet"), error.message)
+    }
+}

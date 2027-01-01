@@ -76,7 +76,7 @@ class SchemaGenerationAddressTest {
 
         assertEquals(1, schema.warnings().size)
         val warning = schema.warnings()[0]
-        assertEquals(SchemaWarning.Reason.ADDRESS_DEFAULT_REFUSED, warning.reason())
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warning.reason())
         assertEquals(Path.of("homepage"), warning.path())
         assertTrue(warning.message().contains("https://example.com/a b"), warning.message())
         assertTrue(warning.message().contains("new URI(value).toURL()"), warning.message())
@@ -94,7 +94,7 @@ class SchemaGenerationAddressTest {
         assertFalse(mirrors.metadata().hasDefault())
         assertEquals(1, schema.warnings().size)
         val warning = schema.warnings()[0]
-        assertEquals(SchemaWarning.Reason.ADDRESS_DEFAULT_REFUSED, warning.reason())
+        assertEquals(SchemaWarning.Reason.DEFAULT_REFUSED, warning.reason())
         assertEquals(Path.of("mirrors"), warning.path())
         assertTrue(warning.message().contains("https://example.com/a b"), warning.message())
         assertFalse(warning.message().contains("c d"), warning.message())
