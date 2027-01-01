@@ -5,7 +5,8 @@ anomaly, a path and a line of `format()` is the NTSchema contract
 ([report-format.md](https://github.com/NeoTamia/NTSchema/blob/dev/specs/001-schema-model-validation/contracts/report-format.md));
 this file only says which categories NTConfig produces, with which severity per mode, and what NTConfig
 adds to the messages. Contractual: the category, the severity per mode, the path, `expected` and `found`.
-Not contractual: the text of the messages. Decisions: [research.md](../research.md).
+Not contractual: the text of the messages. Decisions: [research.md](../research.md). A path is written as
+NTSchema writes it (`$['server-port']` for a key with a hyphen), on a load and on a save alike.
 
 ## Categories and severities
 

@@ -248,6 +248,10 @@ Strict mode now also makes `decimal-for-integer` and `ntconfig:precision-loss` e
   null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load; a save
   of an object that violates its constraints or assertions throws `NTConfigValidationException` instead of
   the `SerdeException` of night-config.
+- Notation: the unknown-key paths use the notation of the paths of NTSchema on a load (the report) and on
+  a save (`UNKNOWN_KEYS`, `UnknownKeyDetector`), one string per key: a key with a hyphen takes the
+  brackets, `$['server-port']`, where a save wrote `$.server-port` before C (a decision of the parent,
+  2027-01-01; 0.x).
 - Additions: everything else, `NTConfigValidationException.Operation`, `NTConfigCategories.DEFAULT_FILLED`
   and the `validate(Path, T)` overloads included.
 

@@ -146,7 +146,7 @@ class YamlSkipSerializingTest {
         // The model omits every section: they are dropped, the typos inside them are reported.
         ntConfig.save(path, OptionalSections()).close()
 
-        assertEquals(listOf(listOf("$.server.prot", "$.servers[1].nmae", "$.by-name.first.prot")), reports)
+        assertEquals(listOf(listOf("$.server.prot", "$.servers[1].nmae", "$['by-name'].first.prot")), reports)
         assertEquals(1, backups())
     }
 

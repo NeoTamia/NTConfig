@@ -14,8 +14,9 @@ import java.util.Objects;
  *
  * @param file        the configuration file concerned
  * @param kind        what happened
- * @param unknownKeys the unknown key paths, in JSONPath form ({@code $.server.prot},
- *                    {@code $.servers[2].nmae}, {@code $['my key']}); for {@link Kind#VALIDATION},
+ * @param unknownKeys the unknown key paths, in the JSONPath notation of NTSchema ({@code $.server.prot},
+ *                    {@code $.servers[2].nmae}, {@code $['my key']}, {@code $['server-port']}); for
+ *                    {@link Kind#VALIDATION},
  *                    the paths of the {@code unknown-key} anomalies of its report; empty for the other
  *                    kinds
  * @param backupPath  the backup that holds the file as it was before the change, or {@code null}

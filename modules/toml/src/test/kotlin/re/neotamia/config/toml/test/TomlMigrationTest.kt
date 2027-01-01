@@ -90,8 +90,8 @@ class TomlMigrationTest {
         assertTrue(result.wasMigrated())
         assertEquals(3, result.config.version)
         assertEquals("legacy", result.config.newName)
-        assertEquals(listOf(listOf("$.legacy-flag")), reported)
-        assertEquals(listOf("$.legacy-flag"), result.unknownKeys)
+        assertEquals(listOf(listOf("$['legacy-flag']")), reported)
+        assertEquals(listOf("$['legacy-flag']"), result.unknownKeys)
 
         val backups = tempDir.resolve("backups").listDirectoryEntries()
         assertEquals(1, backups.size)

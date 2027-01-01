@@ -125,7 +125,7 @@ class YamlDeclaredKeysTest {
 
         ntConfig.save(path, ntConfig.load(path, IgnoredFields::class.java)).close()
 
-        assertEquals(listOf(listOf("$.cache-dir", "$.secret")), reports)
+        assertEquals(listOf(listOf("$['cache-dir']", "$.secret")), reports)
         assertEquals(1, backups())
         assertFalse(path.readText().contains("secret"), path.readText())
     }
@@ -162,6 +162,6 @@ class YamlDeclaredKeysTest {
 
         ntConfig.save(path, ntConfig.load(path, ServiceByName::class.java)).close()
 
-        assertEquals(listOf(listOf("$.by-name.first.nmae")), reports)
+        assertEquals(listOf(listOf("$['by-name'].first.nmae")), reports)
     }
 }
