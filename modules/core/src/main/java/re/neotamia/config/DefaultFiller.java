@@ -351,9 +351,15 @@ final class DefaultFiller {
         };
     }
 
-    /** A deep copy of a tree, in the order of the file: sections and lists are copied, the other values kept. */
+    /**
+     * A deep copy of a tree, in the order of the file: sections and lists are copied, the other values kept.
+     * The sections are created by the tree itself ({@link Config#createSubConfig()}), so they keep the kind of
+     * configuration the file gives ({@code CommentedConfig} for YAML and TOML...): a {@code Config},
+     * {@code CommentedConfig} or {@code Object} field receives what a load without the fill gave it.
+     */
     static @NotNull Config copy(@NotNull UnmodifiableConfig tree) {
-        final Config copy = InMemoryFormat.withUniversalSupport().createConfig(LinkedHashMap::new);
+        final Config copy = tree instanceof Config config ? config.createSubConfig()
+                : InMemoryFormat.withUniversalSupport().createConfig(LinkedHashMap::new);
         for (final UnmodifiableConfig.Entry entry : tree.entrySet())
             copy.set(Collections.singletonList(entry.getKey()), copyValue(entry.getRawValue(), copy));
         return copy;

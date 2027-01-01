@@ -85,4 +85,21 @@ class LoadsTodayTest {
         assertNull(ntConfig.load(file, AdaptedNullable::class.java).v)
         assertTrue(anomalies().isEmpty(), anomalies().toString())
     }
+
+    class ConfigFields {
+        var extra: CommentedConfig = CommentedConfig.inMemory()
+        var plain: Config = Config.inMemory()
+        var free: Any? = null
+    }
+
+    @Test
+    fun aConfigFieldReceivesTheSectionOfTheFile() {
+        for ((extension, text) in mapOf("yml" to "extra:\n  a: 1\nplain:\n  b: 2\nfree:\n  c: 3\n", "toml" to "[extra]\na = 1\n[plain]\nb = 2\n[free]\nc = 3\n")) {
+            val loaded = ntConfig().load(writeFile(tempDir, "configs.$extension", text), ConfigFields::class.java)
+
+            assertEquals(1, loaded.extra.getInt("a"), extension)
+            assertEquals(2, loaded.plain.getInt("b"), extension)
+            assertEquals(3, (loaded.free as Config).getInt("c"), extension)
+        }
+    }
 }
