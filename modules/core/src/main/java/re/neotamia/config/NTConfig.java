@@ -27,6 +27,7 @@ import re.neotamia.nightconfig.core.io.ParsingException;
 import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
+import re.neotamia.schema.SchemaDocument;
 import re.neotamia.schema.validate.ValidationReport;
 
 import java.io.IOException;
@@ -71,6 +72,8 @@ public class NTConfig {
     /** The Saveable classes with no default instance to decide their root keys from. */
     private final Set<Class<?>> noDefaultInstance = ConcurrentHashMap.newKeySet();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
+    /** The validation models of this instance, dropped when the state the generation reads changes (spec 002, R14). */
+    private final ValidationModels validationModels = new ValidationModels(this);
     private volatile boolean strictMode;
 
     /**
@@ -467,6 +470,50 @@ public class NTConfig {
             throw new NTConfigException("Cannot build a default instance of " + type.getName()
                     + ": it has no public no-argument constructor. Pass one to generateSchema(Class, Object, ConfigFormat).");
         return generateSchema(type, type.cast(defaults), format);
+    }
+
+    /**
+     * The schema of the validation of {@code type} (research R15 of spec 002): the schema of
+     * {@link #generateSchema(Class, Object, ConfigFormat)}, except that a default instance whose render fails
+     * (a write assertion, a value night-config refuses) never refuses the model: the generation then runs as
+     * for an occurrence with no rendered value, with no {@code default} metadata.
+     *
+     * @param type     the model class
+     * @param defaults the default instance
+     * @param format   the format of the files
+     * @return the schema document
+     */
+    @NotNull SchemaDocument validationSchema(@NotNull Class<?> type, @NotNull Object defaults, @NotNull ConfigFormat<?> format) {
+        final Conversion conversion = conversion(format);
+        Config rendered;
+        try {
+            rendered = renderModel(defaults, conversion);
+        } catch (NTConfigException e) {
+            rendered = CommentedConfig.inMemory();
+        }
+        final String reservedKey = reservedRootKey(format, defaults, conversion, rendered, defaults);
+        return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
+                .generate(type, defaults, rendered).document();
+    }
+
+    /**
+     * The walker of the read trees of a format (research R7 of spec 002), with its naming strategy and the
+     * type adapters of this instance.
+     *
+     * @param format the format of the file
+     * @return the walker
+     */
+    @NotNull ModelValueWalker walker(@NotNull ConfigFormat<?> format) {
+        return new ModelValueWalker(getNamingStrategy(format), this::hasTypeAdapter);
+    }
+
+    /**
+     * The validation models of this instance.
+     *
+     * @return the cache
+     */
+    @NotNull ValidationModels validationModels() {
+        return validationModels;
     }
 
     /**
@@ -953,6 +1000,7 @@ public class NTConfig {
     public <T, R> void registerTypeAdapter(@NotNull TypeAdapter<T, R> adapter) {
         this.serdeContexts.registerTypeAdapter(adapter);
         this.typeAdapters.add(adapter);
+        validationModels.clear();
     }
 
     /**
@@ -1009,6 +1057,7 @@ public class NTConfig {
         Objects.requireNonNull(form, "form");
         if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
         formatRegistry.register(form, extensions);
+        validationModels.clear();
     }
 
     /**
@@ -1031,6 +1080,7 @@ public class NTConfig {
         final Map<Class<?>, SchemaReferenceStyle> updated = new LinkedHashMap<>(formatReferenceStyles);
         updated.put(styleClass(format), style);
         this.formatReferenceStyles = Collections.unmodifiableMap(updated);
+        validationModels.clear();
     }
 
     /**
@@ -1182,6 +1232,7 @@ public class NTConfig {
         }
         serdeContexts.defaultNamingStrategyChanged(strategy);
         this.namingStrategy = strategy;
+        validationModels.clear();
     }
 
     /**
@@ -1221,6 +1272,7 @@ public class NTConfig {
         final Map<Class<?>, NamingStrategy> updated = new LinkedHashMap<>(formatNamingStrategies);
         updated.put(formatType, strategy);
         this.formatNamingStrategies = Collections.unmodifiableMap(updated);
+        validationModels.clear();
     }
 
     /**
@@ -1237,6 +1289,7 @@ public class NTConfig {
         final Map<Class<?>, NamingStrategy> updated = new LinkedHashMap<>(formatNamingStrategies);
         updated.remove(formatType);
         this.formatNamingStrategies = Collections.unmodifiableMap(updated);
+        validationModels.clear();
         return true;
     }
 
@@ -1548,7 +1601,7 @@ public class NTConfig {
      * @param clazz the class to instantiate
      * @return the new instance, or null when there is no such constructor or it fails
      */
-    private static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
+    static @Nullable Object tryNewInstance(@NotNull Class<?> clazz) {
         if (!Modifier.isPublic(clazz.getModifiers())) return null;
         try {
             final var constructor = clazz.getConstructor();

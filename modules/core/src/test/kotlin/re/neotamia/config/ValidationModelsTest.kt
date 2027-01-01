@@ -1,0 +1,111 @@
+package re.neotamia.config
+
+import re.neotamia.config.schema.SchemaReferenceStyle
+import re.neotamia.config.validation.BadDefaultModel
+import re.neotamia.config.validation.Root
+import re.neotamia.config.validation.TokenAdapter
+import re.neotamia.nightconfig.core.serde.NamingStrategy
+import re.neotamia.nightconfig.core.serde.annotations.SerdeAssert
+import re.neotamia.nightconfig.json.JsonFormat
+import re.neotamia.nightconfig.yaml.YamlFormat
+import re.neotamia.schema.validate.Category
+import re.neotamia.schema.validate.Severity
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+
+/** The cache of the validation models of an NTConfig instance (research R14, R15 of spec 002). */
+class ValidationModelsTest {
+    private val yaml = YamlFormat.defaultInstance()
+    private val json = JsonFormat.fancyInstance()
+
+    private fun ntConfig(): NTConfig {
+        val ntConfig = NTConfig()
+        ntConfig.registerFormat(yaml, "yml")
+        ntConfig.registerFormat(json, "json")
+        return ntConfig
+    }
+
+    private fun NTConfig.model(
+        type: Class<*> = Root::class.java,
+        format: re.neotamia.nightconfig.core.ConfigFormat<*> = yaml,
+    ): ValidationModels.Model = validationModels().get(type, format, null)
+
+    @Test
+    fun twoGetsOfTheSameClassAndFormatReturnTheSameEntry() {
+        val ntConfig = ntConfig()
+
+        assertSame(ntConfig.model(), ntConfig.model())
+    }
+
+    @Test
+    fun anotherFormatGetsAnotherEntry() {
+        val ntConfig = ntConfig()
+
+        assertNotSame(ntConfig.model(), ntConfig.model(format = json))
+    }
+
+    @Test
+    fun everyChangeOfWhatTheGenerationReadsDropsTheEntries() {
+        val changes: List<Pair<String, (NTConfig) -> Unit>> =
+            listOf(
+                "registerTypeAdapter" to { it.registerTypeAdapter(TokenAdapter()) },
+                "setNamingStrategy" to { it.setNamingStrategy(NamingStrategy.KEBAB_CASE) },
+                "setNamingStrategy(format)" to { it.setNamingStrategy(YamlFormat::class.java, NamingStrategy.KEBAB_CASE) },
+                "clearNamingStrategy" to { it.clearNamingStrategy(YamlFormat::class.java) },
+                "registerFormat" to { it.registerFormat(yaml, "yaml") },
+                "registerFormat(style)" to { it.registerFormat(yaml, SchemaReferenceStyle.none(), "yaml") },
+            )
+        for ((name, change) in changes) {
+            val ntConfig = ntConfig()
+            // clearNamingStrategy changes something only when a strategy was set.
+            if (name == "clearNamingStrategy") ntConfig.setNamingStrategy(YamlFormat::class.java, NamingStrategy.IDENTITY)
+            val before = ntConfig.model()
+
+            change(ntConfig)
+
+            assertNotSame(before, ntConfig.model(), name)
+        }
+    }
+
+    @Test
+    fun theNormalValidatorWarnsOnAnUnknownKeyAndTheStrictOneRefusesIt() {
+        val model = ntConfig().model()
+        val tree = mapOf("prot" to 25565)
+
+        val normal = model.normal().validate(tree).anomalies().single { it.category() == Category.UNKNOWN_KEY }
+        val strict = model.strict().validate(tree).anomalies().single { it.category() == Category.UNKNOWN_KEY }
+
+        assertEquals(Severity.WARNING, normal.severity())
+        assertEquals(Severity.ERROR, strict.severity())
+    }
+
+    @Test
+    fun aDefaultTheSchemaRefusesDoesNotRefuseTheModel() {
+        val model = ntConfig().model(BadDefaultModel::class.java)
+
+        assertEquals(true, model.normal().validate(mapOf("names" to listOf("a"))).isSuccess)
+    }
+
+    /** A default the render refuses: an empty name under a `NOT_EMPTY` assertion of both phases. */
+    class EmptyNameModel {
+        @SerdeAssert(SerdeAssert.AssertThat.NOT_EMPTY)
+        var name: String = ""
+    }
+
+    @Test
+    fun aDefaultTheRenderRefusesDoesNotRefuseTheModel() {
+        val model = ntConfig().model(EmptyNameModel::class.java)
+
+        assertEquals(true, model.normal().validate(mapOf("name" to "x")).isSuccess)
+        assertEquals(false, model.normal().validate(mapOf("name" to 1)).isSuccess)
+    }
+
+    @Test
+    fun theModelKeepsTheSchemaOfSpecB() {
+        val ntConfig = ntConfig()
+
+        assertEquals(ntConfig.generateSchema(Root::class.java, yaml).document(), ntConfig.model().schema())
+    }
+}
