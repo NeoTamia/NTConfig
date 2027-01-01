@@ -230,7 +230,7 @@ its description (FR-001 to FR-011).
 sections, lists, dictionaries, multi-line comments, adapter field) and compare it with its golden files;
 the key-superset test passes for every test model.
 
-- [ ] T023 [P] [US1] Write the test models in
+- [x] T023 [P] [US1] Write the test models in
   `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaModels.kt`: one class per row group of
   data-model "Type mapping" (scalars with every integer width, a `char` field in a model of its own (T040
   leaves that model out of the JSON and TOML legs, so the other scalars keep them), text formats, containers, maps with text
@@ -251,16 +251,16 @@ the key-superset test passes for every test model.
   (`@SerdeSkipSerializingIf(SkipSerIf.IS_NULL) val motd: String? = null`: nullable for the editor, and
   savable in TOML, whose format refuses a null value), which T069 adds to the demo too so that the two stay
   identical. **Done when**: `./gradlew :modules:core:compileTestKotlin`.
-- [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSkeletonTest.kt`
+- [x] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSkeletonTest.kt`
   (FR-001, FR-003, FR-004, FR-007; data-model.md `Generation input.default instance`,
   `Generation input.format`, `Field occurrence.key`): on a model of plain fields, one property per key in
   the rendered order, with the key of the naming strategy of the format
   (`setNamingStrategy(YamlFormat::class.java, SNAKE_CASE)` changes them) and of the renames (`@SerdeKey`,
   `@SerdeConfig(key)`); each property's `default` is the rendered value; the root is closed; no `required`
-  anywhere; a type no row maps yet is `any()` with **no** warning (the fallback that the later reds rely
+  anywhere; a type no row maps yet is `any()` (the fallback that the later reds rely
   on); `generateSchema(Class, format)` on a class without a public no-argument constructor throws
   `NTConfigException` naming the class. **Expected red**: does not compile (`generateSchema` absent).
-- [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaGenerator.java` (descent of
+- [x] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaGenerator.java` (descent of
   the root class, occurrences of data-model "Field occurrence", rendering through the same path as `save`'s
   `renderModel`, keys from the rendered tree else `ConfigKeys.keyOf`, defaults of T009) and
   `modules/core/src/main/java/re/neotamia/config/SchemaTypeShapes.java` with **only** the fallback: every
@@ -268,16 +268,16 @@ the key-superset test passes for every test model.
   java-api). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationSkeletonTest'` and the
   whole `:modules:core:test` suite. **Commit (T024, T025)**: `feat(core): generate the skeleton of the schema of a model`.
-- [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationScalarsTest.kt`
+- [x] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationScalarsTest.kt`
   (FR-002, FR-005, FR-011; type mapping rows `boolean` to enum): each scalar gets its shape and the bounds
   of its type (through the contributors of T015); a `char` is a one-character text (`string().minLength(1).maxLength(1)`); an enumeration lists
   its constant names; the version field has its type and no `const` nor `enum`. **Expected red**: every
   scalar is `any()` (the fallback of T025).
-- [ ] T027 [US1] Add the scalar rows to `SchemaTypeShapes.java`, and apply the final `NumericBounds` of the
+- [x] T027 [US1] Add the scalar rows to `SchemaTypeShapes.java`, and apply the final `NumericBounds` of the
   contributors once per numeric key in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationScalarsTest'`.
   **Commit (T026, T027)**: `feat(core): describe the scalar keys with the bounds of their type`.
-- [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationMetadataTest.kt`
+- [x] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationMetadataTest.kt`
   (FR-004, FR-006, FR-007; data-model.md `Field occurrence.comment`, `Field occurrence.nullable`, rule 3):
   the comments of `@SerdeComment` and `@SerdeConfig(comments)` give both descriptions, line breaks kept; a
   field with a null default or a runtime `@Nullable` is nullable, a primitive never; the `transient` and
@@ -287,11 +287,11 @@ the key-superset test passes for every test model.
   whose default is `Double.NaN` (and one whose default is a section holding `Double.POSITIVE_INFINITY`) has
   no `default` keyword, not `"default": null` (data-model "Metadata of an occurrence", `default`).
   **Expected red**: no description, nothing nullable, the conditionally skipped fields absent.
-- [ ] T029 [US1] Apply comments (T011), nullability (T013), the skip rules (rule 3) and the omission of a
+- [x] T029 [US1] Apply comments (T011), nullability (T013), the skip rules (rule 3) and the omission of a
   default for which `SchemaJsonValues.toJson` returns `NO_VALUE` in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationMetadataTest'`.
   **Commit (T028, T029)**: `feat(core): describe comments, missing values and skipped keys`.
-- [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
+- [x] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationTextFormatsTest.kt`
   (FR-002; type mapping rows `BigInteger` to `Path`): `LocalDate` `date`, `LocalTime` and `LocalDateTime`
   the local formats (written as a pattern), `Instant` `date-time`, `OffsetDateTime` and `ZonedDateTime`
   plain texts, `UUID` `uuid`, `URL` `uri` with an absolute default (T074 covers the elements and a refused
@@ -299,21 +299,21 @@ the key-superset test passes for every test model.
   default validates against its own shape; `uri-reference` is deferred, R25), `Path`/`File` plain texts, `BigInteger` and `BigDecimal`
   the `anyOf` of R6 with the text default; the default of a `LocalTime` of `10:00` validates against its
   own shape (NTSchema `Validator`). **Expected red**: the shapes are `any()` (the fallback of T025).
-- [ ] T031 [US1] Add the text-format rows to `SchemaTypeShapes.java`. **Done when**:
+- [x] T031 [US1] Add the text-format rows to `SchemaTypeShapes.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationTextFormatsTest'`.
   **Commit (T030, T031)**: `feat(core): describe dates, identifiers and big numbers`.
-- [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
+- [x] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationSectionsTest.kt`
   (FR-002, FR-003, FR-007, R5): a nested class is inlined and closed; two fields of the same class keep
   their own defaults; a record is described from its components; the subclass model of T023 describes the keys of its base
   class with their defaults; a section whose default is null is nullable, and its nested keys get the defaults of a fresh instance
   when its class has a public no-argument constructor, none otherwise (R4; both cases tested); `Holder<String>` resolves its type variable.
   **Expected red**: nested sections are `any()` (the fallback of T025).
-- [ ] T033 [US1] Implement the model-class row (inlining, the fresh-instance defaults of R4 for a section
+- [x] T033 [US1] Implement the model-class row (inlining, the fresh-instance defaults of R4 for a section
   without a rendered value, type-variable
   resolution) in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationSectionsTest'`.
   **Commit (T032, T033)**: `feat(core): describe nested sections`.
-- [ ] T034 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationContainersTest.kt`
+- [x] T034 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationContainersTest.kt`
   (FR-002; type mapping rows `Set` to `Map<K, V>`): sets are unique lists, lists, iterables and arrays
   (primitive ones too, with the bounds on the items) are lists, nested lists, `Map<String, V>` a map of
   `V`, `Map<Int, V>` `any()` with a `NON_TEXT_MAP_KEY` warning at its path (data-model.md
@@ -323,10 +323,10 @@ the key-superset test passes for every test model.
   class (empty or not: the written items are the default of the list key) with a public no-argument
   constructor get the per-key defaults of a fresh instance, none otherwise (FR-007, R4; moved here from
   T032, since lists are `any()` until T035). **Expected red**: containers are `any()` (the fallback of T025).
-- [ ] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
+- [x] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
-- [ ] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressTest.kt`
+- [x] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressTest.kt`
   (FR-012, R25; type mapping rows `URL` and `URI`; data-model.md `SchemaWarning.path`,
   `SchemaWarning.reason`), on the address models of T023:
   - a `URL` field is `string().format(URI)`; the NTSchema `Validator` refuses `https://example.com/a b`
@@ -335,21 +335,23 @@ the key-superset test passes for every test model.
     and the `URL` field of a nested section all have items or values `string().format(URI)`;
   - a `URI` field is a plain `string()` (a relative `URI` default validates; `uri-reference` is deferred);
   - refused default: a `URL` field whose default is `URL("https://example.com/a b")` keeps
-    `string().format(URI)` and its `default` as written, with exactly one `ADDRESS_DEFAULT_REFUSED` warning
-    whose path is the field and whose message names the value and says the fork cannot load it back
-    (`new URI(value).toURL()`); the `Validator` refuses that default against the generated schema; a
-    `List<URL>` whose default holds one or two such items gets one warning for the field, naming the first
-    refused value, and keeps the format on its items; `generateSchema` does not throw in either case.
+    `string().format(URI)` and has no `default` (NTSchema refuses a default its shape refuses), with exactly
+    one `DEFAULT_REFUSED` warning (first named `ADDRESS_DEFAULT_REFUSED`) whose path is the field and whose message names the value and says
+    the fork cannot load it back (`new URI(value).toURL()`) and the default is left out; the `Validator`
+    refuses that value against the generated schema; a `List<URL>` whose default holds one or two such items
+    gets one warning for the field, naming the first refused value, keeps the format on its items and has no
+    `default`; `generateSchema` does not throw in either case.
 
-  **Expected red**: no `ADDRESS_DEFAULT_REFUSED` warning is produced (no check of the defaults exists; the
-  format and element assertions already pass through T031 and T035, and pin them).
-- [ ] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` to `SchemaWarning.Reason` (contract java-api, with its
+  **Expected red**: `generateSchema` throws NTSchema's `InvalidSchemaException` ("the default value does not
+  conform to its shape"), since no check of the defaults exists; the format and element assertions already
+  pass through T031 and T035, and pin them.
+- [x] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` (renamed `DEFAULT_REFUSED` by the review of phase 3) to `SchemaWarning.Reason` (contract java-api, with its
   Javadoc), and in `SchemaGenerator.java` check the written default of each `URL` field (each element of a collection) with
-  the NTSchema `Validator` and add the warning, keeping the format and the default. **Done when**:
+  the NTSchema `Validator` and add the warning, keeping the format and leaving the default out. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationAddressTest' --tests 'SchemaGenerationTextFormatsTest'`
   and the whole `:modules:core:test` suite. **Commit (T074, T075)**: `feat(core): describe URL with the uri format` (the row itself comes with T031;
   this commit adds the elements test and the warning on a refused default).
-- [ ] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
+- [x] T036 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationRecursionTest.kt`
   (FR-007, FR-009, R5, rule 4): a self-recursive and a mutually recursive model terminate; with a default
   instance that writes two levels of the recursive section, both levels are inlined with their own
   per-key defaults (two occurrences with different values keep different defaults); the levels the
@@ -364,22 +366,32 @@ the key-superset test passes for every test model.
   with an unresolved type variable and an `UNRESOLVED_TYPE` warning; the key-superset invariant holds; two recursive
   classes with the same simple name get distinct definition names, stable across runs. **Expected red**:
   `StackOverflowError` (or a timeout of 10 s set on the test).
-- [ ] T037 [US1] Implement the descent stack and the definitions, both keyed by resolved type (R5), in
+- [x] T037 [US1] Implement the descent stack and the definitions, both keyed by resolved type (R5), in
   `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationRecursionTest'`.
   **Commit (T036, T037)**: `feat(core): terminate on recursive models`.
-- [ ] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationPermissiveTest.kt`
+- [x] T038 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationPermissiveTest.kt`
   (FR-009, R10, R11; data-model.md `SchemaWarning.path`, `SchemaWarning.javaType`, `SchemaWarning.reason`):
   `Object`, an interface, an abstract class, an unresolved type variable and a wildcard give `any()` and
   one warning each with the path and the type; an adapter field is described by the form of its rendered
   default (text for `ResourceLocation`, integer, boolean, list, open object), never with type bounds; an
   adapter field with a null default is `any()` with `ADAPTER_FORM_UNKNOWN`; a precise model has no warning.
+  Added by the review of phase 3: the items and values of an adapted type take the form of the first written
+  one (`ADAPTER_FORM_UNKNOWN` only for an empty collection); a type no row maps (`kotlin.Pair`) warns
+  `UNMAPPED_TYPE`; raw containers and an unresolved map key warn `UNRESOLVED_TYPE`; and, in
+  `SchemaGenerationDefaultsTest`, a default its own shape refuses is left out with `DEFAULT_REFUSED`, null
+  items make the element nullable unless declared non-null, a subclass instance is `any()` with
+  `RUNTIME_SUBTYPE`, a fresh instance that cannot be rendered gives no defaults, a `Saveable` root is
+  refused with an explicit message until T068. Second review: the defaults are checked in a second pass
+  (recursive `Menu`, `MenuHolder`, `TimedMenu` with `Instant.MAX` in a written child), a written null in a
+  field of an item section makes that key nullable (`ServersModel`), and the element annotation of a
+  container is resolved through its supertype (`RegistryModel`).
   **Expected red**: the fallback of T025 gives `any()` with no warning.
-- [ ] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
+- [x] T039 [US1] Implement the permissive rows and the adapter row (`NTConfig.hasTypeAdapter`) in
   `SchemaTypeShapes.java` and `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationPermissiveTest'`.
   **Commit (T038, T039)**: `feat(core): describe adapters and unknown types permissively, with warnings`.
-- [ ] T040 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaKeySupersetTest.kt` (package
+- [x] T040 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/SchemaKeySupersetTest.kt` (package
   `re.neotamia.config`: it calls `SchemaShapes` and the invariant check of `SchemaGenerator`)
   (FR-008, SC-002, rule 2): for every model of `SchemaModels.kt` and `ExampleModel`, in YAML, JSON and TOML
   and with the kebab, snake and identity naming strategies (the TOML leg leaves out the models that render
@@ -390,17 +402,17 @@ the key-superset test passes for every test model.
   invariant check of `SchemaGenerator`, given a hand-built document missing one key of a rendered tree,
   throws `NTConfigException` whose message holds that JSONPath. **Expected red**: the invariant check does
   not exist (does not compile).
-- [ ] T041 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
+- [x] T041 [US1] Add the invariant check at the end of every generation in `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaKeySupersetTest'`.
   **Commit (T040, T041)**: `feat(core): check that the schema covers every saved key`.
-- [ ] T042 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
+- [x] T042 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/ExampleModelSchemaGoldenTest.kt`
   (FR-010, R13): the schema of `ExampleModel` for YAML, written in draft-07 and in 2020-12, equals
   `modules/core/src/test/resources/schema/example-model.draft-07.json` and `example-model.2020-12.json` byte
   for byte; a missing or different golden fails with a message naming
   `-Dntconfig.golden.update=true`, and with that flag the test rewrites the golden and still fails; every
   model of `SchemaModels.kt` is written in both dialects without `DialectException`. **Expected red**: the
   golden files do not exist: the test fails with the regeneration hint.
-- [ ] T043 [US1] Forward `ntconfig.golden.update` to the test JVM in `modules/core/build.gradle.kts` (only
+- [x] T043 [US1] Forward `ntconfig.golden.update` to the test JVM in `modules/core/build.gradle.kts` (only
   when given), generate the two golden files with
   `./gradlew :modules:core:test --tests 'ExampleModelSchemaGoldenTest' -Dntconfig.golden.update=true`,
   then review them line by line against data-model "Type mapping", "Metadata of an occurrence" and
@@ -408,7 +420,7 @@ the key-superset test passes for every test model.
   by editing the golden. **Done when**:
   `./gradlew :modules:core:test --tests 'ExampleModelSchemaGoldenTest'`.
   **Commit (T042, T043)**: `test(core): pin the schema of the example model`.
-- [ ] T044 [US1] Gate of phase 3.
+- [x] T044 [US1] Gate of phase 3.
 
 **Checkpoint**: the schema of any model can be generated and written; no file references it yet. Not to
 release before phase 5 (plan, "Release constraint").
@@ -610,7 +622,7 @@ it reports nothing and backs nothing up.
   over every item, R21), with one `INFERRED_FROM_SAVEABLE` warning at `$`, and passes the key-superset
   invariant; a list `[{"a": 1}, {"b": 2}]` gets one closed item section with `a` and `b`; a list mixing a
   text and a number gets `any()` items; an empty list gets `any()` items.
-  **Expected red**: `generateSchema` on a `Saveable` describes no key (the invariant throws).
+  **Expected red**: `generateSchema` on a `Saveable` throws `NTConfigException` ("a Saveable root is not supported by the schema generation yet", the interim refusal of phase 3).
 - [ ] T068 Create `modules/core/src/main/java/re/neotamia/config/SchemaInference.java` and route `Saveable`
   roots to it in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaInferenceTest'`.

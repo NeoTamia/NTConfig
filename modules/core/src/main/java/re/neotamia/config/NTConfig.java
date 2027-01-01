@@ -10,6 +10,7 @@ import re.neotamia.config.migration.core.MergeStrategy;
 import re.neotamia.config.migration.step.IConfigMigrationStep;
 import re.neotamia.config.migration.version.VersionUtils;
 import re.neotamia.config.registry.FormatRegistry;
+import re.neotamia.config.schema.GeneratedSchema;
 import re.neotamia.config.saveable.Saveable;
 import re.neotamia.config.saveable.SaveableCommented;
 import re.neotamia.nightconfig.core.CommentLayout;
@@ -372,6 +373,49 @@ public class NTConfig {
             all.addAll(inMemoryOnly);
             return List.copyOf(all);
         }
+    }
+
+    /**
+     * Generates the schema of {@code type} for the files of {@code format}, from {@code defaults}: the
+     * shapes come from the declared Java types, the keys, the defaults and the comments from the tree a
+     * save renders for {@code defaults} with the naming strategy of {@code format}. A schema describes
+     * the files of the format it is generated for (research R18 of spec 001).
+     *
+     * @param <T>      the model type
+     * @param type     the model class
+     * @param defaults the default instance
+     * @param format   the format of the files the schema describes
+     * @return the generated schema
+     * @throws NTConfigException when the rendering of {@code defaults} fails, as a save would
+     */
+    public <T> @NotNull GeneratedSchema generateSchema(@NotNull Class<T> type, @NotNull T defaults, @NotNull ConfigFormat<?> format) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(defaults, "defaults");
+        Objects.requireNonNull(format, "format");
+        final Conversion conversion = conversion(format);
+        return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter)
+                .generate(type, defaults);
+    }
+
+    /**
+     * Generates the schema of {@code type} for the files of {@code format}, as
+     * {@link #generateSchema(Class, Object, ConfigFormat)} does, with a default instance built through
+     * the public no-argument constructor of {@code type}.
+     *
+     * @param <T>    the model type
+     * @param type   the model class
+     * @param format the format of the files the schema describes
+     * @return the generated schema
+     * @throws NTConfigException when {@code type} has no public no-argument constructor, or when the
+     *                           rendering of the default instance fails
+     */
+    public <T> @NotNull GeneratedSchema generateSchema(@NotNull Class<T> type, @NotNull ConfigFormat<?> format) {
+        Objects.requireNonNull(type, "type");
+        final Object defaults = tryNewInstance(type);
+        if (defaults == null)
+            throw new NTConfigException("Cannot build a default instance of " + type.getName()
+                    + ": it has no public no-argument constructor. Pass one to generateSchema(Class, Object, ConfigFormat).");
+        return generateSchema(type, type.cast(defaults), format);
     }
 
     /**

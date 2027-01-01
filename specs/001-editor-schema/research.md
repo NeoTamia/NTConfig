@@ -204,6 +204,10 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   `-Xemit-jvm-type-annotations` is set, so JSpecify's type-use `@Nullable` is not seen on a Kotlin
   model: a Kotlin field needs a null default, a runtime annotation targeting the field
   (`@field:Nullable`), or that compiler flag.
+- **Written nulls** (review of phase 3, decision of the user): a key of a section, inlined, an item or a
+  definition, also accepts a missing value when any written default value of that class holds a null there
+  (`servers = listOf(Server(alias = null))` while a fresh `Server` writes `alias = "main"`), unless its
+  field is declared non-null: the load accepts what the save writes, and spec C reports the same.
 - **Alternatives considered**: every reference field nullable (an empty `port:` on an `Integer` would not
   be underlined); a dedicated NTConfig annotation (duplicates the standard ones).
 
@@ -220,7 +224,8 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 ## R10. Fields converted by a type adapter
 
 - **Decision**: when `NTConfig.hasTypeAdapter(type)` is true, the field is described by the **written
-  form of its rendered default**: a text, an integer, a number, a boolean, a list of any value, or an open
+  form of its rendered default** (for the items of a collection or the values of a map, the first written
+  one): a text, an integer, a number, a boolean, a list of any value, or an open
   object. With no rendered value, or another form, it is permissive (`any`) and a warning is produced
   (R11). An adapter never gets the bounds of the Java type.
 - **Rationale**: US1 scenario 8 ("the form written in the file, or permissively, never the Java form").
@@ -240,8 +245,24 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   a file (`file` is mandatory). A test can assert that `warnings()` is empty.
 - **Alternatives considered**: a new `NTConfigWarning.Kind` (no file to give); throwing (a permissive
   field is legitimate, the spec asks for a warning).
-- **Addresses** (R25) add one reason, `ADDRESS_DEFAULT_REFUSED`: a default `URL` the `uri` format refuses,
-  which the fork could not load back either.
+- **Refused defaults, subtypes, unmapped types** (review of phase 3, decisions of the user, 2027-01-01):
+  `DEFAULT_REFUSED` for a written default its own shape refuses, left out since NTSchema refuses such a
+  default (a `URL` the `uri` format refuses, R25, which the fork could not load back either; a date beyond
+  four-digit years; duplicate items in a set; a null item of an element type declared non-null; a written
+  null item or value of another element type makes the element shape nullable instead), and for a fresh
+  instance that cannot be rendered (its keys get no default, R4); `RUNTIME_SUBTYPE` when the default
+  instance holds a subclass instance in a key of a concrete model class (described as `any()`, its keys
+  unknown to the declared class); `UNMAPPED_TYPE` for a type no row maps; the defaults are checked in a
+  second pass, against the shapes and the finished definitions of a first pass (defaults do not change
+  shapes), once per key, so a default that reaches a definition still being built is not accepted by
+  mistake; the fresh instance of each class is built and rendered once per generation, so that both passes
+  describe the same tree (a constructor may give another object each time), and a key the two passes
+  disagree on gets no default (`DEFAULT_REFUSED`); the check document nests the recorded shapes by the
+  digits of their index, so checking every default stays linear in the number of keys; the written nulls
+  of fresh renders, and the null items and values of written lists and maps, are recorded as the keys'
+  ones (R8); the items and values of a raw
+  container, and an unresolved map key, are `UNRESOLVED_TYPE`. The elements of an adapted type take the
+  written form of the first written item or value (R10).
 
 ## R12. The sealed `Schema` hierarchy: a contained change
 
@@ -513,11 +534,15 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 - **Refused default**: for each `URL` field, the generator checks the address its default instance writes
   (each element of a collection) with NTSchema's `Validator` against the `uri` shape (the validate API, not
   an inspection of the shape, R12). When one is refused, the field keeps `string().format(URI)` and its
-  `default` stays as written (the schema stays true to what the fork can read: that default could not be
-  loaded back either), and the generation adds one `SchemaWarning` with the new reason
-  `ADDRESS_DEFAULT_REFUSED` at the path of the field, naming the first refused value, saying that the fork
-  cannot load it back (`new URI(value).toURL()` refuses it) and that a file saved from the defaults will be
-  refused at load. One warning per field, however many elements are refused.
+  `default` is left out (the whole default of the key for a collection or a map): NTSchema 0.1.0 refuses to
+  build a shape whose default its own shape refuses, format included, and the schema stays true to what the
+  fork can read (that default could not be loaded back either). The generation adds one `SchemaWarning` with
+  the reason `DEFAULT_REFUSED` (first named `ADDRESS_DEFAULT_REFUSED`, generalised to every refused default) at the path of the field, naming the first refused value, saying
+  that the fork cannot load it back (`new URI(value).toURL()` refuses it), that a file saved from the
+  defaults will be refused at load, and that the default is left out. One warning per field, however many
+  elements are refused; a section that holds such a field leaves its own default out too, and the warning to
+  the field (decision of the user, 2027-01-01, after the implementation met the NTSchema check; keeping the
+  default was the first wording).
 - **Alternatives considered**:
   - a plain text for `URL` (the first choice of this research, on the leniency of `java.net.URL`): lets the
     editor accept values the load refuses;

@@ -85,8 +85,11 @@ Errors:
   bug of NTConfig, with the path). A model that declares a root key `$schema` is not refused: the schema
   describes that key like any other (research R16). A default holding a `NaN` or an infinite number is not
   an error either: its `default` keyword is left out (data-model "Metadata of an occurrence"). Nor is a
-  default `URL` the `uri` format refuses: the field keeps the format and its default, with an
-  `ADDRESS_DEFAULT_REFUSED` warning (research R25).
+  default `URL` the `uri` format refuses: the field keeps the format, its `default` keyword is left out
+  (NTSchema refuses a default its shape refuses), with a `DEFAULT_REFUSED` warning (research R25); the
+  same holds for any written default its own shape refuses (data-model "Metadata of an occurrence"):
+  `generateSchema` never lets NTSchema's `InvalidSchemaException` out. A `Saveable` root is refused with an
+  `NTConfigException` ("not supported by the schema generation yet") until its inference (phase 7, R21).
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
 - `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has, as its
@@ -177,11 +180,17 @@ public record SchemaWarning(@NotNull JsonPath path, @NotNull String javaType, @N
     public enum Reason {
         UNRESOLVED_TYPE, ABSTRACT_TYPE, NON_TEXT_MAP_KEY, ADAPTER_FORM_UNKNOWN, INFERRED_FROM_SAVEABLE,
         /**
-         * The {@code uri} format refuses the default of a {@code URL} field (or of one of its elements): the
-         * fork cannot load it back, so a file saved from the defaults is refused at load. The field keeps
-         * the format and its default (research R25).
+         * A written default its own shape refuses, left out (NTSchema refuses such a default): a {@code URL}
+         * the {@code uri} format refuses (the fork cannot load it back, so a file saved from the defaults is
+         * refused at load; research R25), a date beyond four-digit years, duplicate items in a set, a null
+         * item of an element type declared non-null; or a fresh instance that cannot be rendered, whose keys
+         * then get no default. The shape is kept.
          */
-        ADDRESS_DEFAULT_REFUSED
+        DEFAULT_REFUSED,
+        /** A subclass instance in a key of a concrete model class: described as any value. */
+        RUNTIME_SUBTYPE,
+        /** A type no row of the mapping knows (a concrete JDK or Kotlin class that is not a model class). */
+        UNMAPPED_TYPE
     }
 }
 ```
