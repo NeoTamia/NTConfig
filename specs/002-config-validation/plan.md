@@ -142,7 +142,9 @@ assume no release of B in between.
 | 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 4 |
 
 If night-config 004 is late, phase 5 can be rebased below phase 4 (it touches no constraint code but its
-documentation section on constraints, which then waits for phase 4).
+documentation section on constraints, which then waits for phase 4). **Applied** (decision of the owner,
+2027-01-01): phase 4 waits for a real release of night-config 004 (no local override, no snapshot), and
+phase 5 comes before it, on `feature/002-config-validation-5` stacked on phase 3, see [tasks.md](tasks.md).
 
 ## Post-design Constitution Check
 
@@ -169,9 +171,8 @@ report without redefining it, and isolates the API of night-config 004 in one cl
    of the migrated content. Revisit if a migrating `validate` is asked for.
 5. **Save without migration** (B plan, open point 7): unchanged by C.
 6. **Huge integers in JSON and TOML** (R8): their parsers wrap an integer beyond a signed 64-bit integer
-   silently (`18446744073709551617` becomes `1`, `9223372036854775808` becomes `Long.MIN_VALUE`). A
-   night-config issue is to be opened once the owner decides; C pins the behaviour in T024 and has no task
-   for the fix.
+   silently (`18446744073709551617` becomes `1`, `9223372036854775808` becomes `Long.MIN_VALUE`): reported
+   as NeoTamia/night-config#67; C pins the behaviour in T024 and has no task for the fix.
 7. **Record roots** (R11): no load fills a record root today (`load(path, Class)` needs a no-argument
    constructor, `deserializeFields` cannot set the final fields of a record); `validate` reports such a
    root as an error (decision of the parent, to confirm with the owner). A load path for records is out of

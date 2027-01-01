@@ -750,6 +750,13 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 **Purpose**: the budget, the documentation, the demo, the roadmap, the quickstart run.
 
+**Reorder** (decision of the owner, 2027-01-01): phase 4 waits for a real release of night-config 004 (no
+local override, no snapshot), so phase 5 is delivered **before** phase 4, on `feature/002-config-validation-5`
+stacked on `feature/002-config-validation-3`. What needs the constraints waits for phase 4 and is done
+there: the constraints section of T054 (the six kinds, exclusive bounds, allowed values, the assertions
+exported, adapted fields, the save of an invalid object), T057 (C is delivered only with phase 4), and the
+constraint parts of T058 (quickstart steps on declared constraints). Each task below says what it leaves.
+
 - [ ] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
   (SC-005, R14; accepted exception, plan Complexity Tracking: no red): a model of 1,000 keys (10 sections of
   90 keys, a list of 10 sections of 10 keys), its saved file loaded once (the first load, outside the
@@ -842,7 +849,7 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 | 5 Polish | T053 to T059 | `feature/002-config-validation-4` | everything |
 
 If night-config 004 is late, phase 5 may be rebased under phase 4 (`gh stack`), its documentation of the
-constraints moved to phase 4.
+constraints moved to phase 4. Applied: see the reorder note of phase 5.
 
 ### Within each phase
 

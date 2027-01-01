@@ -332,8 +332,8 @@ whole value validates alone").
   only **YAML** reads an integer beyond a signed 64-bit integer as a `BigInteger` (`9223372036854775808`,
   2^63, already is one; `18446744073709551617`, `10^400`). **JSON and TOML wrap it silently** (their parser
   reads `18446744073709551617` as the `Integer` `1` through `Utils.parseLong`), so such a file loads `1.0`
-  with no anomaly: a known gap, a bug of the night-config parsers that C cannot see (an issue to be opened
-  on night-config, once the owner decides; plan open point 6, no task in C). No parser of the three
+  with no anomaly: a known gap, a bug of the night-config parsers that C cannot see (NeoTamia/night-config#67;
+  plan open point 6, no task in C). No parser of the three
   formats produces a `BigDecimal` (a long YAML decimal is a `Double`): a `BigDecimal` at a floating field
   arises only from a tree changed in memory (a migration step), and is reported the same way. C reports it
   with the probe of the floating fields (the `FLOATING` probe of the data model: `float` and `double`
