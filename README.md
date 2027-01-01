@@ -57,6 +57,23 @@ JsonModule.register(ntConfig);
 YamlModule.register(ntConfig);
 ```
 
+## Validation
+
+Every load checks the file against the schema of the model before it fills anything, and reports every
+problem at once, with its path. A file with errors is refused with an `NTConfigValidationException`;
+warnings (an unknown key, a key filled with its default value, an implicit conversion) reach the warning
+handler in one report:
+
+```text
+config.yml is not a valid configuration: 3 error(s)
+ERROR $.servers[2].port [wrong-type] Expected integer, found "abc".
+ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "easy"; did you mean "EASY"?
+ERROR $.port [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+```
+
+`ntConfig.validate(path, MyConfig.class)` gives the same report without loading. See
+[docs/configuration.md](docs/configuration.md#validation).
+
 ## Kotlin extensions (optional)
 
 The format modules ship optional Kotlin extensions for projects written in Kotlin:

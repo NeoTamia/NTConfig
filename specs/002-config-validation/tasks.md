@@ -786,7 +786,7 @@ constraint parts of T058 (quickstart steps on declared constraints). Each task b
   update "Unknown keys", "Strict mode" and "Warnings" (`VALIDATION`, no `UNKNOWN_KEYS` on a load). **Done
   when**: `grep -n "NTConfigValidationException\|ntconfig:precision-loss\|BigDecimal" docs/configuration.md`
   shows the three. **Commit**: `docs(configuration): describe the validation report`.
-- [ ] T055 [P] Add a short "Validation" paragraph with the console example of contract report to
+- [x] T055 [P] Add a short "Validation" paragraph with the console example of contract report to
   `README.md`. **Done when**: `grep -c "is not a valid configuration" README.md` prints at least `1`.
   **Commit**: `docs: show the validation report in the README`.
 - [ ] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
