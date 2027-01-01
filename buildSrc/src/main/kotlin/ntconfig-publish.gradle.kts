@@ -8,13 +8,13 @@ import org.gradle.internal.extensions.stdlib.capitalized
 // and keeps the publishing machinery away from the modules that are not published.
 //
 // Everything below is registered from `withPlugin`, and the artifact id is computed from the
-// project path, so this plugin no longer depends on being applied after `ntconfig-kotlin`:
-// `plugins { id("ntconfig-publish"); id("ntconfig-kotlin") }` works as well.
+// project path, so this plugin no longer depends on being applied after `ntconfig-kotlin-provided`:
+// `plugins { id("ntconfig-publish"); id("ntconfig-kotlin-provided") }` works as well.
 plugins {
     `maven-publish`
 }
 
-// Path-based, so it does not matter whether `ntconfig-kotlin` was applied before this plugin.
+// Path-based, so it does not matter whether `ntconfig-kotlin-provided` was applied before this plugin.
 val publishedArtifactId = moduleArtifactId()
 
 // No module may publish while another one leaks the Kotlin runtime, so every publication also

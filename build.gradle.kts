@@ -1,5 +1,5 @@
 plugins {
-    id("ntconfig-kotlin")
+    id("ntconfig-kotlin-provided")
 }
 
 dependencies {
@@ -10,7 +10,7 @@ dependencies {
 
     implementation(libs.bundles.nightConfigModule)
 
-    // This project is the non-published demo: `ntconfig-kotlin` only puts the Kotlin stdlib on
+    // This project is the non-published demo: `ntconfig-kotlin-provided` only puts the Kotlin stdlib on
     // the compile classpath, while `Main.kt` needs it to run.
     runtimeOnly(libs.kotlinStdlib)
 }

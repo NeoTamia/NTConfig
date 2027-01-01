@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 // Kotlin convention plugin for modules with production Kotlin, such as the optional extensions
-// shipped by the format modules.
+// shipped by the format modules. `-provided` because the consuming project provides the stdlib, as
+// in the template's `<prefix>-kotlin-provided`; NTConfig has no convention that ships it.
 // Order matters: `kotlin("jvm")` is applied before `ntconfig-java`, otherwise `withSourcesJar()`
 // runs before the Kotlin source directories exist, which produces a `-sources.jar` with
 // `main/`-prefixed paths and without resources.

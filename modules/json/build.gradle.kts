@@ -1,5 +1,5 @@
 plugins {
-    id("ntconfig-kotlin")
+    id("ntconfig-kotlin-provided")
     id("ntconfig-publish")
 }
 
