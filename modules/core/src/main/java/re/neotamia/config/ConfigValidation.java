@@ -158,7 +158,8 @@ final class ConfigValidation {
         } catch (Exception e) {
             final List<Anomaly> anomalies = new ArrayList<>(outcome.report().anomalies());
             // Only the new anomaly gets its source: the others already have their hints.
-            final Anomaly refusal = DeserializationBackstop.anomalyOf(e, outcome.model(), outcome.validation().plan(), outcome.tree());
+            final Anomaly refusal = DeserializationBackstop.anomalyOf(e, outcome.model(), outcome.validation().plan(), outcome.tree(),
+                    serdeContext);
             anomalies.addAll(ReportMessages.withSources(ValidationReport.of(List.of(refusal)), outcome.filled()).anomalies());
             final ValidationReport report = ValidationReport.of(anomalies);
             final NTConfigValidationException refused = new NTConfigValidationException(file, report, NTConfigValidationException.Operation.LOAD);

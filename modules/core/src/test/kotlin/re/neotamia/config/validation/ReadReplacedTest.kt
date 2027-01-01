@@ -164,4 +164,93 @@ class ReadReplacedTest {
         assertTrue(exception.message!!.contains(file.toString()), exception.message)
         assertTrue(exception.message!!.contains(DecimalDefaultVersion::class.java.name), exception.message)
     }
+
+    class Inner {
+        var a: Int = 1
+        var b: Int = 2
+    }
+
+    class MissingOrNullDefault {
+        @SerdeDefault(provider = "provided", whenValue = [SerdeDefault.WhenValue.IS_MISSING, SerdeDefault.WhenValue.IS_NULL])
+        var v: Inner = Inner()
+
+        fun provided(): Inner = Inner().also { it.a = 77 }
+    }
+
+    class NullSkip {
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_NULL)
+        var v: Inner = Inner()
+    }
+
+    class EmptySkip {
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var v: Inner = Inner()
+    }
+
+    class EmptyDefaultSection {
+        @SerdeDefault(provider = "provided", whenValue = [SerdeDefault.WhenValue.IS_EMPTY])
+        var v: Inner = Inner()
+
+        fun provided(): Inner = Inner().also { it.a = 77 }
+    }
+
+    class EmptySkipList {
+        @SerdeSkipDeserializingIf(SkipDeIf.IS_EMPTY)
+        var v: List<Inner> = listOf()
+    }
+
+    class EmptyDefaultList {
+        @SerdeDefault(provider = "provided", whenValue = [SerdeDefault.WhenValue.IS_EMPTY])
+        var v: List<Inner> = listOf()
+
+        fun provided(): List<Inner> = listOf()
+    }
+
+    @Test
+    fun aValueNightConfigKeepsIsFilledAsUsual() {
+        val sections = files("v", "{a: 5}", "{\"a\": 5}", "{a = 5}")
+        val models = listOf(MissingOrNullDefault::class.java, NullSkip::class.java, EmptySkip::class.java, EmptyDefaultSection::class.java)
+        for (model in models) {
+            for ((extension, text) in sections) {
+                val loaded = load("kept-${model.simpleName}.$extension", text, model)
+                val inner = model.getMethod("getV").invoke(loaded) as Inner
+                assertEquals(5, inner.a, "${model.simpleName} $extension")
+                assertEquals(2, inner.b, "${model.simpleName} $extension")
+            }
+        }
+        val lists = files("v", "[{a: 5}]", "[{\"a\": 5}]", "[{a = 5}]")
+        for (model in listOf(EmptySkipList::class.java, EmptyDefaultList::class.java)) {
+            for ((extension, text) in lists) {
+                @Suppress("UNCHECKED_CAST")
+                val items = model.getMethod("getV").invoke(load("kept-list-${model.simpleName}.$extension", text, model)) as List<Inner>
+                assertEquals(listOf(5 to 2), items.map { it.a to it.b }, "${model.simpleName} $extension")
+            }
+        }
+    }
+
+    class NeverSkip {
+        @SerdeSkipDeserializingIf(SkipDeIf.CUSTOM, customCheck = "never")
+        var v: Int = 3
+
+        fun never(value: Any?): Boolean = false
+    }
+
+    class NeverSkipHolder {
+        var s: NeverSkip = NeverSkip()
+    }
+
+    @Test
+    fun aValueNightConfigRefusesInAPermissiveFieldIsReportedAtItsKey() {
+        val root =
+            assertFailsWith<re.neotamia.config.NTConfigValidationException> {
+                load("never.yml", "v: auto\n", NeverSkip::class.java)
+            }.report().errors().single()
+        assertEquals("$.v", root.path().toString(), root.message())
+
+        val nested =
+            assertFailsWith<re.neotamia.config.NTConfigValidationException> {
+                load("never-nested.yml", "s:\n  v: auto\n", NeverSkipHolder::class.java)
+            }.report().errors().single()
+        assertEquals("$.s.v", nested.path().toString(), nested.message())
+    }
 }

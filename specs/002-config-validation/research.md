@@ -1157,9 +1157,14 @@ whole value validates alone").
   replace or ignore is described as `any()`: a read skip (`@SerdeSkipDeserializingIf`) of any condition
   but `IS_MISSING` alone (`ALWAYS`, `CUSTOM`, `IS_EMPTY`, `IS_NULL`), a conditional `@SerdeSkip` (it
   applies on read too), a read-phase `@SerdeDefault` of any condition but `IS_MISSING` alone, standalone or
-  in `@SerdeConfig` (`ReadOverrides`). Its value is neither type-checked nor probed (R8), and the fill does
-  not fill inside it (a provider of an empty section must still see it empty); night-config's own read
-  decides, and the backstop (R4) reports what it refuses. Before this, `v: auto` for an `int` skipped by a
+  in `@SerdeConfig` (`ReadOverrides`). Its value is neither type-checked nor probed (R8). The fill skips
+  only a present value night-config may replace itself: a null under `IS_NULL`, an empty text, list or
+  section under `IS_EMPTY`, any value under `ALWAYS` or `CUSTOM` (a provider of an empty section must still
+  see it empty); a value it keeps (a non-empty section under `IS_NULL` or `IS_EMPTY`) is filled as usual
+  (FR-009). Night-config's own read decides, and the backstop (R4) reports what it refuses, at the key of
+  the value: when night-config's message names no field (a missing deserializer is raised outside its
+  field loop), the backstop names the member of the section whose value, converted alone, fails the same
+  way. Before this, `v: auto` for an `int` skipped by a
   `CUSTOM` predicate, `""` for an `int` a default replaces when empty, or any value of a field skipped
   `ALWAYS`, were refused, although they load (SC-004). Phase 4 keeps this rule for the declared rules too:
   what night-config replaces is not checked by the schema.

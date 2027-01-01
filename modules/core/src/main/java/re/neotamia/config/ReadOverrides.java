@@ -1,6 +1,9 @@
 package re.neotamia.config;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import re.neotamia.nightconfig.core.NullObject;
+import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeConfig;
 import re.neotamia.nightconfig.core.serde.annotations.SerdeDefault;
 import re.neotamia.nightconfig.core.serde.annotations.SerdePhase;
@@ -9,7 +12,10 @@ import re.neotamia.nightconfig.core.serde.annotations.SerdeSkipDeserializingIf;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Tells which fields night-config may replace or ignore on read (research R28 of spec 002): the value the
@@ -29,6 +35,47 @@ final class ReadOverrides {
      * @return true when the value of the file may not be the value of the field
      */
     static boolean mayReplace(@NotNull Field field) {
+        return !conditions(field).isEmpty();
+    }
+
+    /**
+     * Whether night-config may replace or ignore this present value of a field on read: a condition
+     * {@code ALWAYS} or {@code CUSTOM} may apply to any value, {@code IS_NULL} to a null, {@code IS_EMPTY} to an
+     * empty text, list or section. The fill does not fill inside such a value (a provider of an empty section
+     * must still see it empty), and fills a value night-config keeps as usual.
+     *
+     * @param field the model field
+     * @param value the value the file gives, {@code NullObject} for a null
+     * @return true when night-config may replace or ignore the value
+     */
+    static boolean mayReplaceValue(@NotNull Field field, @Nullable Object value) {
+        for (final String condition : conditions(field)) {
+            switch (condition) {
+                case "ALWAYS", "CUSTOM" -> {
+                    return true;
+                }
+                case "IS_NULL" -> {
+                    if (value == null || value instanceof NullObject) return true;
+                }
+                case "IS_EMPTY" -> {
+                    if (isEmpty(value)) return true;
+                }
+                default -> {
+                    // another condition never replaces a present value
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isEmpty(@Nullable Object value) {
+        return value instanceof CharSequence text && text.isEmpty() || value instanceof Collection<?> items && items.isEmpty()
+                || value instanceof UnmodifiableConfig section && section.isEmpty();
+    }
+
+    /** The names of the conditions under which night-config may replace or ignore a read value. */
+    private static @NotNull Set<String> conditions(@NotNull Field field) {
+        final Set<String> conditions = new LinkedHashSet<>();
         final List<SerdeSkipDeserializingIf> readSkips = new ArrayList<>();
         final List<SerdeSkip> skips = new ArrayList<>();
         final List<SerdeDefault> defaults = new ArrayList<>(List.of(field.getAnnotationsByType(SerdeDefault.class)));
@@ -44,13 +91,13 @@ final class ReadOverrides {
         }
         for (final SerdeSkipDeserializingIf each : readSkips)
             for (final SerdeSkipDeserializingIf.SkipDeIf condition : each.value())
-                if (condition != SerdeSkipDeserializingIf.SkipDeIf.IS_MISSING) return true;
+                if (condition != SerdeSkipDeserializingIf.SkipDeIf.IS_MISSING) conditions.add(condition.name());
         for (final SerdeSkip each : skips)
-            for (final SerdeSkip.SkipIf condition : each.value()) if (condition != SerdeSkip.SkipIf.ALWAYS) return true;
+            for (final SerdeSkip.SkipIf condition : each.value()) if (condition != SerdeSkip.SkipIf.ALWAYS) conditions.add(condition.name());
         for (final SerdeDefault each : defaults) {
             if (each.phase() == SerdePhase.SERIALIZING) continue;
-            for (final SerdeDefault.WhenValue when : each.whenValue()) if (when != SerdeDefault.WhenValue.IS_MISSING) return true;
+            for (final SerdeDefault.WhenValue when : each.whenValue()) if (when != SerdeDefault.WhenValue.IS_MISSING) conditions.add(when.name());
         }
-        return false;
+        return conditions;
     }
 }

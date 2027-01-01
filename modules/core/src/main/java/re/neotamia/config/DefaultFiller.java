@@ -163,9 +163,10 @@ final class DefaultFiller {
             final List<String> keyPath = Collections.singletonList(member.key());
             final Path childPath = path.key(member.key());
             if (section.contains(keyPath)) {
-                // A value night-config may replace on read (a default of an empty section) is not filled: the
-                // provider would not see it empty (research R28).
-                if (!ReadOverrides.mayReplace(member.field())) fillValue(member.type(), section.getRaw(keyPath), source.child(member, this), childPath);
+                // A value night-config may replace on read (an empty section a default replaces) is not filled:
+                // the provider would not see it empty (research R28). A value it keeps is filled as usual.
+                final Object present = section.getRaw(keyPath);
+                if (!ReadOverrides.mayReplaceValue(member.field(), present)) fillValue(member.type(), present, source.child(member, this), childPath);
                 continue;
             }
             if (leftToNightConfig(member.field(), source)) continue;
