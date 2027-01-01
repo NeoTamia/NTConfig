@@ -805,7 +805,7 @@ constraint parts of T058 (quickstart steps on declared constraints). Each task b
   on its ten files and record in the PR description how many were fixed on the first attempt. **Done
   when**: every expected outcome of the quickstart is observed, and at least 9 of the 10 files were fixed
   (otherwise improve the messages, R19, and run it again).
-- [ ] T059 Gate of phase 5 (see Conventions).
+- [x] T059 Gate of phase 5 (see Conventions).
 
 ---
 
