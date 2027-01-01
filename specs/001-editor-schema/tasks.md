@@ -649,7 +649,7 @@ it reports nothing and backs nothing up.
   for SC-005. Add the NTSchema artifact and its repository to `README.md` "Installation". **Done when**:
   `grep -n "Editor schema" docs/configuration.md` and `grep -n "NTSchema" README.md`. **Commit**:
   `docs: document the editor schema`.
-- [ ] T071 [P] Update `docs/roadmap.md`: row B "delivered" with its PRs, and under "Contract changes
+- [x] T071 [P] Update `docs/roadmap.md`: row B "delivered" with its PRs, and under "Contract changes
   announced to NTConfig" nothing to add; add to the open points of C the two items of plan.md (open points
   3 and 4) if C is not planned yet. **Done when**: `grep -n "001-editor-schema" docs/roadmap.md` shows the
   updated row. **Commit**: `docs(roadmap): mark spec B as delivered`.
