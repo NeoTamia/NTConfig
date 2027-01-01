@@ -757,7 +757,7 @@ there: the constraints section of T054 (the six kinds, exclusive bounds, allowed
 exported, adapted fields, the save of an invalid object), T057 (C is delivered only with phase 4), and the
 constraint parts of T058 (quickstart steps on declared constraints). Each task below says what it leaves.
 
-- [ ] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
+- [x] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
   (SC-005, R14; accepted exception, plan Complexity Tracking: no red): a model of 1,000 keys (10 sections of
   90 keys, a list of 10 sections of 10 keys), its saved file loaded once (the first load, outside the
   budget), then loaded 20 more times with `load(Path, Class)`; for **each** of the 20 loads, the time spent

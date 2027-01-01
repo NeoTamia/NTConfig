@@ -16,3 +16,6 @@ fun schemaDescribes(
     document: SchemaDocument,
     keyPath: Path,
 ): Boolean = SchemaShapes.describes(document, keyPath)
+
+/** The time the last validation of [ntConfig] took, in nanoseconds (the timing hook of spec 002, R14). */
+fun lastValidationNanos(ntConfig: NTConfig): Long = ntConfig.configValidation().lastNanos()

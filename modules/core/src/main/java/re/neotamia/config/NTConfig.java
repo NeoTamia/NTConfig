@@ -530,6 +530,15 @@ public class NTConfig {
     }
 
     /**
+     * The validation of the read trees of this instance, for its timing hook in tests.
+     *
+     * @return the validation
+     */
+    @NotNull ConfigValidation configValidation() {
+        return validation;
+    }
+
+    /**
      * The version a schema of {@code defaults} names: the version of the default instance, as the file
      * name and the reference write it (leading zeros kept).
      *
