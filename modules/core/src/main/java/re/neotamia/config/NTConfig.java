@@ -28,7 +28,6 @@ import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
@@ -329,10 +328,13 @@ public class NTConfig {
                 warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, fileLosesKeys ? backupPath : null,
                         fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null));
             }
+            // The comments the model gives its top-level keys, before the comments of the file replace them.
+            final Map<String, String> modelComments = topLevelComments(rendered);
             if (fileTree != null) copyUserComments(fileTree, rendered);
             final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
             SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
-                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree, declaredHeader(config));
+                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree, declaredHeader(config),
+                    modelComments);
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
@@ -429,6 +431,22 @@ public class NTConfig {
         return generateSchema(type, type.cast(defaults), format);
     }
 
+    /** The comments of the top-level keys of a rendered tree. */
+    private static @NotNull Map<String, String> topLevelComments(@NotNull Config rendered) {
+        final Map<String, String> comments = new LinkedHashMap<>();
+        if (rendered instanceof UnmodifiableCommentedConfig commented) {
+            for (final UnmodifiableCommentedConfig.Entry entry : commented.entrySet())
+                if (entry.getComment() != null) comments.put(entry.getKey(), entry.getComment());
+        }
+        return comments;
+    }
+
+    /** The header the model declares ({@code @ConfigHeader}), or null. */
+    private static @Nullable String declaredHeader(@NotNull Object config) {
+        final ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
+        return header == null || header.value().isEmpty() ? null : header.value();
+    }
+
     /**
      * Renders the model in memory, so that the comparison, the strict check and the backup happen
      * before anything is written. A {@link Saveable} fills that in-memory tree too: it never sees a
@@ -439,12 +457,6 @@ public class NTConfig {
      * @param <T>        the configuration type
      * @return the rendered tree, in memory
      */
-    /** The header the model declares ({@code @ConfigHeader}), or null. */
-    private static @Nullable String declaredHeader(@NotNull Object config) {
-        final ConfigHeader header = config.getClass().getAnnotation(ConfigHeader.class);
-        return header == null || header.value().isEmpty() ? null : header.value();
-    }
-
     private <T> @NotNull Config renderModel(@NotNull T config, @NotNull Conversion conversion) {
         final CommentedConfig rendered = CommentedConfig.inMemory();
         writeModel(rendered, config, conversion);
@@ -923,8 +935,8 @@ public class NTConfig {
      * @param reference where the schemas of the model are published, or null to disable
      * @throws NTConfigException with a non-null reference, when {@code type} has no public no-argument
      *                           constructor (use {@link #setSchemaReference(Class, Object, SchemaReference)}),
-     *                           or when a root field of the model has, as its fixed key, the key of a
-     *                           root-key style registered on this instance (the model owns that key)
+     *                           (the key of a root-key style the model declares is checked by the save,
+     *                           for the format of the file)
      */
     public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference) {
         Objects.requireNonNull(type, "type");
@@ -951,9 +963,6 @@ public class NTConfig {
      * @param reference where the schemas of the model are published, or null to disable (which
      *                  {@link #setSchemaReference(Class, SchemaReference)} does without a default instance)
      * @throws IllegalArgumentException when {@code defaults} is not an instance of {@code type}
-     * @throws NTConfigException        with a non-null reference, when a root field of the model has, as its
-     *                                  fixed key ({@code @SerdeKey}, {@code @SerdeConfig(key)}), the key of a
-     *                                  root-key style registered on this instance, and serde does not ignore it
      */
     public synchronized <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference) {
         Objects.requireNonNull(type, "type");
@@ -964,7 +973,6 @@ public class NTConfig {
             removeSchemaReference(type);
             return;
         }
-        checkNoDeclaredRootKey(type);
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
         updated.put(type, new SchemaReferenceSetting(reference, defaults));
         this.schemaReferences = Collections.unmodifiableMap(updated);
@@ -986,27 +994,6 @@ public class NTConfig {
         Objects.requireNonNull(type, "type");
         final SchemaReferenceSetting setting = schemaReferences.get(type);
         return setting == null ? Optional.empty() : Optional.of(setting.reference());
-    }
-
-    /**
-     * Refuses a model whose root field has, as its fixed key, the key of a root-key style registered on
-     * this instance: the model owns that key, so a reference cannot be written there (research R16).
-     */
-    private void checkNoDeclaredRootKey(@NotNull Class<?> type) {
-        final Set<String> rootKeys = new LinkedHashSet<>();
-        for (final SchemaReferenceStyle style : formatReferenceStyles.values())
-            if (style instanceof SchemaReferenceStyle.RootKey rootKey) rootKeys.add(rootKey.key());
-        if (rootKeys.isEmpty()) return;
-        for (Class<?> owner = type; owner != null && owner != Object.class; owner = owner.getSuperclass()) {
-            for (final Field field : owner.getDeclaredFields()) {
-                if (ConfigKeys.isIgnoredBySerde(field) || !ConfigKeys.hasFixedKey(field)) continue;
-                final String key = ConfigKeys.keyOf(field, NamingStrategy.IDENTITY);
-                if (rootKeys.contains(key))
-                    throw new NTConfigException("The model " + type.getName() + " declares the root key \"" + key + "\" (field "
-                            + field.getName() + "), which a registered format uses for its schema reference: the model owns that key,"
-                            + " so it cannot have a schema reference.");
-            }
-        }
     }
 
     /**

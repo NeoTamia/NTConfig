@@ -115,23 +115,15 @@ class SchemaReferenceStyleRegistrationTest {
     }
 
     @Test
-    fun `a model that declares the root key of a registered style cannot have a reference`() {
+    fun `setSchemaReference checks no root key, the format of the files being unknown there`() {
         val ntConfig = NTConfig()
         ntConfig.registerFormat(JsonFormat.fancyInstance(), SchemaReferenceStyle.rootKey("\$schema"), "json")
-        assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
-        assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresSchemaConfigKeyModel::class.java, reference) }
-        assertFalse(ntConfig.getSchemaReference(DeclaresSchemaKeyModel::class.java).isPresent)
-        assertDoesNotThrow { ntConfig.setSchemaReference(TransientSchemaKeyModel::class.java, reference) }
-        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, null) }
-    }
-
-    @Test
-    fun `only the keys of the registered root-key styles collide`() {
-        val ntConfig = NTConfig()
-        ntConfig.registerFormat(JsonFormat.fancyInstance(), SchemaReferenceStyle.rootKey("meta"), "meta")
+        ntConfig.registerFormat(JsonFormat.minimalInstance(), SchemaReferenceStyle.rootKey("meta"), "meta")
+        // The save of a root-key format checks the key of its own style (phase 6 of spec 001).
         assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
-        val error = assertThrows<NTConfigException> { ntConfig.setSchemaReference(DeclaresMetaKeyModel::class.java, reference) }
-        assertTrue(error.message!!.contains("meta"), error.message)
+        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaConfigKeyModel::class.java, reference) }
+        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresMetaKeyModel::class.java, reference) }
+        assertEquals(reference, ntConfig.getSchemaReference(DeclaresSchemaKeyModel::class.java).get())
     }
 
     @Test
@@ -152,7 +144,5 @@ class SchemaReferenceStyleRegistrationTest {
         assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(YamlFormat.defaultInstance()))
         assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(JsonFormat.fancyInstance()))
         assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(TomlFormat.instance()))
-        // Its key is not a collision for a model saved in another format either.
-        assertDoesNotThrow { ntConfig.setSchemaReference(DeclaresSchemaKeyModel::class.java, reference) }
     }
 }

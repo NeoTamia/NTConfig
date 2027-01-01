@@ -329,11 +329,11 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
   `@SerdeSkip(ALWAYS)` field declares no key, whatever its annotations):
   - **A model that declares it** owns it, in every format and whether a reference is set or not: it is
     loaded into the field, written from it, and described by the schema like any other key (no
-    `allowExtra`). Such a model cannot have a reference: `setSchemaReference` refuses it when the key is
-    fixed (`@SerdeKey`, `@SerdeConfig(key)`, `ConfigKeys.hasFixedKey`) and is the key of a root-key style
-    registered on the instance at that time; a save with a reference into a root-key format whose key the
-    model declares otherwise (a naming strategy, a `Saveable`, or a style registered later) fails with
-    nothing written.
+    `allowExtra`). Such a model cannot have a reference in the files of that format: a save with a
+    reference into a root-key format whose key the model declares (a fixed key, a naming strategy, a
+    `Saveable`) fails with nothing written. Only the format being saved counts (`setSchemaReference`,
+    which does not know the format, checks no key: decision of the user at the review of phase 4), so the
+    same model can have a reference in YAML.
   - **A `Saveable` or `SaveableCommented`** has no fields to read: it reads and writes the configuration
     by key, and `load` hands it the whole tree today (`fileConfig.unmodifiable()` or the commented view).
     It keeps that behaviour: on load it sees the root `$schema` like any other key, and reads it or not.

@@ -103,17 +103,14 @@ Errors:
   `NTConfigException` ("not supported by the schema generation yet") until its inference (phase 7, R21).
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
-- `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has, as its
-  fixed key (`@SerdeKey`, `@SerdeConfig(key)`), the key of a root-key style registered on the instance at
-  that time (`$schema` for JSON and TOML; `meta` for a format registered with `rootKey("meta")`), and serde
-  does not ignore it (`ConfigKeys.isIgnoredBySerde`: static, synthetic, `transient`, `@SerdeSkip(ALWAYS)`):
-  the model owns that key (research R16). A fixed key that no registered style uses is no collision (a
-  `$schema` field when the only root-key style is `meta`), nor is an ignored field. A style registered
-  after `setSchemaReference` is checked at the save (next item).
 - A save with a reference into a root-key format fails with `NTConfigException`, nothing written, when the
-  model declares the key of that style in a way `setSchemaReference` could not see: a naming strategy that
-  turns a root field into it, a `Saveable` whose default instance writes it, or a style registered after
-  `setSchemaReference` (research R16).
+  model declares the key of the style of that format (`$schema` for JSON and TOML; `meta` for a format
+  registered with `rootKey("meta")`): a root field serde does not ignore (`ConfigKeys.isIgnoredBySerde`:
+  static, synthetic, `transient`, `@SerdeSkip(ALWAYS)`) whose key in that format is the key of the style
+  (`@SerdeKey`, `@SerdeConfig(key)`, a naming strategy), or a `Saveable` whose default instance writes it:
+  the model owns that key (research R16). Only the style of the format being saved counts:
+  `setSchemaReference` checks no key, since it does not know the format of the files (review of phase 4,
+  decision of the user), so a model that declares `$schema` can have a reference for its YAML files.
 - A generated schema describes the files of the format it was generated for (research R18): publish, under
   a base name, the schema generated for the format of the files that reference that base name.
 

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,13 +31,14 @@ final class SchemaReferences {
      * @param reference the reference to write, or null when the model has none: the tree is left as it is
      * @param fileTree  the tree read from the file, or null when there is none
      * @param declared  the header the model declares ({@code @ConfigHeader}), or null
+     * @param declaredComments the comments the model gives its top-level keys, by key
      */
     static void splice(@NotNull Config rendered, @NotNull SchemaReferenceStyle style, @Nullable String reference,
-                       @Nullable UnmodifiableConfig fileTree, @Nullable String declared) {
+                       @Nullable UnmodifiableConfig fileTree, @Nullable String declared, @NotNull Map<String, String> declaredComments) {
         switch (style) {
             case SchemaReferenceStyle.HeaderLine headerLine -> {
                 if (reference != null && rendered instanceof CommentedConfig commented)
-                    spliceHeaderLine(commented, headerLine.prefix(), reference, fileTree, declared);
+                    spliceHeaderLine(commented, headerLine.prefix(), reference, fileTree, declared, declaredComments);
             }
             case SchemaReferenceStyle.RootKey ignored -> {
                 // Written by phase 6 of spec 001.
@@ -57,14 +59,17 @@ final class SchemaReferences {
      * so is replaced by the header the model declares.
      */
     private static void spliceHeaderLine(@NotNull CommentedConfig rendered, @NotNull String prefix, @NotNull String reference,
-                                         @Nullable UnmodifiableConfig fileTree, @Nullable String declared) {
+                                         @Nullable UnmodifiableConfig fileTree, @Nullable String declared,
+                                         @NotNull Map<String, String> declaredComments) {
         final String trimmedPrefix = prefix.trim();
         for (final String key : firstKeys(rendered, fileTree)) {
             final List<String> keyPath = Collections.singletonList(key);
             final List<String> kept = withoutReferenceLines(rendered.getComment(keyPath), trimmedPrefix);
             if (kept == null) continue;
-            if (allBlank(kept)) rendered.removeComment(keyPath);
-            else rendered.setComment(keyPath, String.join("\n", kept));
+            if (!allBlank(kept)) rendered.setComment(keyPath, String.join("\n", kept));
+            // A comment made only of a reference is no comment: the key gets the one the model declares.
+            else if (declaredComments.containsKey(key)) rendered.setComment(keyPath, declaredComments.get(key));
+            else rendered.removeComment(keyPath);
         }
         if (fileTree != null && fileTree.isEmpty()) {
             final CommentLayout layout = rendered.getCommentLayout();
