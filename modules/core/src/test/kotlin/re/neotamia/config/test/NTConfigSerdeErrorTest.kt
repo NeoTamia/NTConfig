@@ -2,8 +2,10 @@ package re.neotamia.config.test
 
 import re.neotamia.config.NTConfig
 import re.neotamia.config.NTConfigException
+import re.neotamia.config.NTConfigValidationException
 import re.neotamia.config.SerdeErrorFormatter
 import re.neotamia.nightconfig.toml.TomlFormat
+import re.neotamia.schema.validate.Category
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.AfterTest
@@ -38,14 +40,15 @@ class NTConfigSerdeErrorTest {
         val path = tempDir.resolve("error.toml")
         Files.writeString(path, "count = \"not-an-number\"")
 
-        val exception = assertFailsWith<NTConfigException> {
+        // Spec 002: the validation reports the wrong type at its path before anything is deserialized.
+        val exception = assertFailsWith<NTConfigValidationException> {
             ntConfig.load(path, SimpleConfig())
         }
 
-        assertTrue(exception.message!!.contains("Failed to deserialize configuration class"), "Message should contain 'Failed to deserialize'")
-        assertTrue(exception.message!!.contains("SimpleConfig"), "Message should contain class name")
-        // Check if field path is correctly identified if night-config provides it
-        println("Exception message: ${exception.message}")
+        val error = exception.report().errors().single()
+        assertEquals(Category.WRONG_TYPE, error.category())
+        assertEquals("$.count", error.path().toString())
+        assertTrue(exception.message!!.contains("is not a valid configuration"), exception.message)
     }
 
     class NestedConfig {
@@ -57,21 +60,13 @@ class NTConfigSerdeErrorTest {
         val path = tempDir.resolve("nested-error.toml")
         Files.writeString(path, "[nested]\ncount = \"not-an-number\"")
 
-        val exception = assertFailsWith<NTConfigException> {
+        val exception = assertFailsWith<NTConfigValidationException> {
             ntConfig.load(path, NestedConfig())
         }
 
-        println("Nested exception message: ${exception.message}")
-
-        // Debugging causes
-        var current: Throwable? = exception
-        while (current != null) {
-            println("Cause: ${current.javaClass.name}: ${current.message}")
-            current = current.cause
-        }
-
-        assertTrue(exception.message!!.contains("Failed to deserialize configuration class"), "Message should contain 'Failed to deserialize'")
-        // assertTrue(exception.message!!.contains("count"), "Message should contain field name 'count'")
+        val error = exception.report().errors().single()
+        assertEquals(Category.WRONG_TYPE, error.category())
+        assertEquals("$.nested.count", error.path().toString())
     }
 
     class SerializationErrorConfig {
@@ -133,13 +128,13 @@ class NTConfigSerdeErrorTest {
         val path = tempDir.resolve("deep-error.toml")
         Files.writeString(path, "[middle.simple]\ncount = \"not-an-number\"")
 
-        val exception = assertFailsWith<NTConfigException> {
+        val exception = assertFailsWith<NTConfigValidationException> {
             ntConfig.load(path, DeepConfig())
         }
 
-        println("Deep exception message: ${exception.message}")
-        assertTrue(exception.message!!.contains("Failed to deserialize"), "Message should contain 'Failed to deserialize'")
-        assertTrue(exception.message!!.contains("middle"), "Message should contain field 'middle'")
+        val error = exception.report().errors().single()
+        assertEquals(Category.WRONG_TYPE, error.category())
+        assertEquals("$.middle.simple.count", error.path().toString())
     }
 
     @Test

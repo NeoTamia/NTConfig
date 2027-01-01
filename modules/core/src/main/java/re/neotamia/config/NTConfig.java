@@ -74,6 +74,8 @@ public class NTConfig {
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     /** The validation models of this instance, dropped when the state the generation reads changes (spec 002, R14). */
     private final ValidationModels validationModels = new ValidationModels(this);
+    /** The validation of the read trees of this instance (spec 002, research R2). */
+    private final ConfigValidation validation = new ConfigValidation(this);
     private volatile boolean strictMode;
 
     /**
@@ -805,6 +807,7 @@ public class NTConfig {
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             final Conversion conversion = conversion(fileConfig.configFormat());
             fileConfig.load();
+            if (detectsOnLoad(instance)) validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(), instance, strict);
             if (strict && detectsOnLoad(instance)) {
                 // Checked on a scratch instance first, so that a refused load leaves the instance as
                 // it was. Without a public no-argument constructor the instance itself is checked.
@@ -911,6 +914,7 @@ public class NTConfig {
         }
         final Conversion conversion = conversion(fileConfig.configFormat());
         fileConfig.load();
+        if (detectsOnLoad(instance)) validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(), instance, strict);
         loadFromConfig(fileConfig, instance, conversion);
         reportUnknownKeysOnLoad(fileConfig.getNioPath(), fileConfig, instance, strict, conversion);
         return instance;
