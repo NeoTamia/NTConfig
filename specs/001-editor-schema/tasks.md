@@ -552,7 +552,7 @@ it reports nothing and backs nothing up.
 - [x] T061 [US3] Register the style in `modules/toml/src/main/java/re/neotamia/config/toml/TomlModule.java`.
   **Done when**: `./gradlew :modules:toml:test --tests 'TomlModuleSchemaStyleTest'`.
   **Commit (T060, T061)**: `feat(toml): write schema references as a root $schema key`.
-- [ ] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
+- [x] T062 [US3] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/RootKeySchemaReferenceTest.kt`
   (FR-026, FR-027, R16, contract schema-reference "JSON" and "TOML"), parameterized over JSON and TOML, each
   registered with `rootKey("\$schema")`:
   - save: a saved file has `$schema` as its first key (TOML: `"$schema" = ...`, before the tables), with the
@@ -585,7 +585,7 @@ it reports nothing and backs nothing up.
     with nothing written.
 
   **Expected red**: no `$schema` is written, and a save or a load reports it as unknown.
-- [ ] T063 [US3] Implement the root-key style (data-model "Reference on save"), always with the key the style
+- [x] T063 [US3] Implement the root-key style (data-model "Reference on save"), always with the key the style
   registered (`RootKey.key()`), never a literal `$schema` (R16, "The key of the style"): the root key added to
   the `ignoredKeys` given to `UnknownKeyDetector.findUnknownPaths` by `findUnknownKeys` and
   `reportUnknownKeysOnLoad` in `NTConfig.java` (root-key formats only, beside the version keys, for the

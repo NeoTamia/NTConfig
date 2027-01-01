@@ -10,9 +10,11 @@ import re.neotamia.nightconfig.core.UnmodifiableConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -41,7 +43,7 @@ final class SchemaReferences {
                     spliceHeaderLine(commented, headerLine.prefix(), reference, fileTree, declared, declaredComments);
             }
             case SchemaReferenceStyle.RootKey ignored -> {
-                // Written by phase 6 of spec 001.
+                // Written by spliceRootKey, which needs the value the caller's target holds.
             }
             case SchemaReferenceStyle.None ignored -> {
                 // No reference in the files of this format.
@@ -121,5 +123,73 @@ final class SchemaReferences {
             }
         }
         return keys;
+    }
+
+    /**
+     * A root-key reference the caller held in memory and the save did not write.
+     *
+     * @param written  the value written, the one of the file
+     * @param inMemory the value the caller's target held
+     */
+    record NotWritten(@Nullable Object written, @Nullable Object inMemory) {}
+
+    /**
+     * The root-key style (research R16): the key is put first in the rendered tree, with the reference
+     * when the model has one (it replaces any value, without a report, FR-027); else the value of the
+     * file; else the value the caller's target holds in memory; else the key is left out (a value a
+     * Saveable that does not own the key wrote there is replaced the same way).
+     *
+     * @param rendered     the rendered tree
+     * @param key          the root key of the style
+     * @param reference    the reference, or null when the model has none
+     * @param fileTree     the tree read from the file, or null
+     * @param inMemory     the value the caller's target holds in memory
+     * @param holdsInMemory whether the target holds the key in memory
+     * @return the value the target held and the save did not write, or null
+     */
+    static @Nullable NotWritten spliceRootKey(@NotNull Config rendered, @NotNull String key, @Nullable String reference,
+                                              @Nullable UnmodifiableConfig fileTree, @Nullable Object inMemory, boolean holdsInMemory) {
+        final List<String> keyPath = Collections.singletonList(key);
+        NotWritten notWritten = null;
+        final Object value;
+        if (reference != null) {
+            value = reference;
+        } else if (fileTree != null && fileTree.contains(keyPath)) {
+            value = fileTree.getRaw(keyPath);
+            if (holdsInMemory && !Objects.equals(value, inMemory)) notWritten = new NotWritten(value, inMemory);
+        } else if (holdsInMemory) {
+            value = inMemory;
+        } else {
+            rendered.remove(keyPath);
+            return null;
+        }
+        putFirst(rendered, key, value);
+        return notWritten;
+    }
+
+    /** Sets a root key as the first entry of a tree: the other entries are set again after it, comments kept. */
+    private static void putFirst(@NotNull Config tree, @NotNull String key, @Nullable Object value) {
+        final List<String> keyPath = Collections.singletonList(key);
+        final Map<String, Object> others = new LinkedHashMap<>();
+        final Map<String, String> comments = new LinkedHashMap<>();
+        for (final UnmodifiableConfig.Entry entry : tree.entrySet()) {
+            if (entry.getKey().equals(key)) continue;
+            others.put(entry.getKey(), entry.getRawValue());
+            if (tree instanceof CommentedConfig commented) {
+                final String comment = commented.getComment(Collections.singletonList(entry.getKey()));
+                if (comment != null) comments.put(entry.getKey(), comment);
+            }
+        }
+        final String keyComment = tree instanceof CommentedConfig commented ? commented.getComment(keyPath) : null;
+        for (final String other : others.keySet()) tree.remove(Collections.singletonList(other));
+        tree.remove(keyPath);
+        tree.set(keyPath, value);
+        if (keyComment != null) ((CommentedConfig) tree).setComment(keyPath, keyComment);
+        for (final Map.Entry<String, Object> entry : others.entrySet()) {
+            final List<String> path = Collections.singletonList(entry.getKey());
+            tree.set(path, entry.getValue());
+            final String comment = comments.get(entry.getKey());
+            if (comment != null) ((CommentedConfig) tree).setComment(path, comment);
+        }
     }
 }

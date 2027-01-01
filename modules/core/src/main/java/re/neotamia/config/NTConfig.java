@@ -29,6 +29,7 @@ import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
@@ -63,6 +64,8 @@ public class NTConfig {
     private volatile @NotNull Map<Class<?>, SchemaReferenceStyle> formatReferenceStyles = Map.of();
     /** The schema reference of each model class, with its default instance, replaced whole on each change. */
     private volatile @NotNull Map<Class<?>, SchemaReferenceSetting> schemaReferences = Map.of();
+    /** Whether a Saveable class owns a root key, decided once from its default instance (research R16). */
+    private final Map<List<Object>, Boolean> saveableRootKeys = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictMode;
 
@@ -307,8 +310,15 @@ public class NTConfig {
         }
 
         try {
+            final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
+            final SchemaReferenceStyle style = getSchemaReferenceStyle(fileConfig.configFormat());
+            final String reservedKey = reservedRootKey(style, config, conversion);
+            if (style instanceof SchemaReferenceStyle.RootKey rootKey && reservedKey == null && referenceSetting != null)
+                throw new NTConfigException("Cannot save " + config.getClass().getName() + " to " + path + " with a schema reference: the model"
+                        + " declares the root key \"" + rootKey.key() + "\" that the format uses for the reference, so it owns that key."
+                        + " Nothing was written.");
             final Config rendered = renderModel(config, conversion);
-            final UnknownKeys found = findUnknownKeys(fileTree, fileConfig, rendered, config, conversion.namingStrategy());
+            final UnknownKeys found = findUnknownKeys(fileTree, fileConfig, rendered, config, conversion.namingStrategy(), reservedKey);
             final List<String> unknownKeys = found.all();
             final boolean unreadable = fileTree == null && parseError != null;
             if (strict && !unknownKeys.isEmpty()) throw new NTConfigException(strictUnknownKeysMessage(path, unknownKeys));
@@ -332,12 +342,25 @@ public class NTConfig {
             // The comments the model gives its top-level keys, before the comments of the file replace them.
             final Map<String, String> modelComments = topLevelComments(rendered);
             if (fileTree != null) copyUserComments(fileTree, rendered);
-            final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
-            SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
-                    referenceSetting == null ? null : referenceSetting.resolve(), fileTree, declaredHeader(config), modelComments);
+            final String reference = referenceSetting == null ? null : referenceSetting.resolve();
+            if (style instanceof SchemaReferenceStyle.RootKey) {
+                if (reservedKey != null) {
+                    final List<String> keyPath = Collections.singletonList(reservedKey);
+                    final Object inMemory = fileConfig != fileTree && fileConfig.contains(keyPath) ? fileConfig.getRaw(keyPath) : NO_ROOT_VALUE;
+                    final SchemaReferences.NotWritten notWritten = SchemaReferences.spliceRootKey(rendered, reservedKey, reference, fileTree,
+                            inMemory == NO_ROOT_VALUE ? null : inMemory, inMemory != NO_ROOT_VALUE);
+                    if (notWritten != null)
+                        warn(new NTConfigWarning(path, NTConfigWarning.Kind.SCHEMA_REFERENCE_NOT_WRITTEN, List.of(), null, false,
+                                "The schema reference " + bracketPath(reservedKey) + " set in memory for "
+                                        + path + " (" + notWritten.inMemory() + ") is not written: the file holds another one ("
+                                        + notWritten.written() + "), which the save keeps.", null));
+                }
+            } else {
+                SchemaReferences.splice(rendered, style, reference, fileTree, declaredHeader(config), modelComments);
+            }
 
             fileConfig.setSerdeContext(conversion.serdeContext());
-            writeTree(rendered, fileConfig);
+            writeTree(rendered, fileConfig, reservedKey);
             try {
                 fileConfig.save();
             } catch (WritingException e) {
@@ -362,13 +385,15 @@ public class NTConfig {
      * @return the unknown key paths of the file and of the memory only
      */
     private @NotNull UnknownKeys findUnknownKeys(@Nullable Config fileTree, @NotNull Config target, @NotNull Config rendered,
-                                                 @NotNull Object config, @NotNull NamingStrategy namingStrategy) {
+                                                 @NotNull Object config, @NotNull NamingStrategy namingStrategy, @Nullable String reservedKey) {
         final List<String> inFile = fileTree != null
-                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, versionKeys(config, namingStrategy, fileTree), config, namingStrategy, this::hasTypeAdapter)
+                ? UnknownKeyDetector.findUnknownPaths(fileTree, rendered, ignoredKeys(config, namingStrategy, fileTree, reservedKey), config,
+                        namingStrategy, this::hasTypeAdapter)
                 : List.of();
         final Set<String> inMemoryOnly = new LinkedHashSet<>();
         if (target != fileTree && !target.isEmpty())
-            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, versionKeys(config, namingStrategy, target), config, namingStrategy, this::hasTypeAdapter));
+            inMemoryOnly.addAll(UnknownKeyDetector.findUnknownPaths(target, rendered, ignoredKeys(config, namingStrategy, target, reservedKey), config,
+                    namingStrategy, this::hasTypeAdapter));
         inFile.forEach(inMemoryOnly::remove);
         return new UnknownKeys(List.copyOf(inFile), List.copyOf(inMemoryOnly));
     }
@@ -410,7 +435,9 @@ public class NTConfig {
         Objects.requireNonNull(defaults, "defaults");
         Objects.requireNonNull(format, "format");
         final Conversion conversion = conversion(format);
-        return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter)
+        // The root key of a reference is allowed at the root, unless the model declares it (research R16).
+        final String reservedKey = reservedRootKey(getSchemaReferenceStyle(format), defaults, conversion);
+        return new SchemaGenerator(conversion.namingStrategy(), model -> renderModel(model, conversion), this::hasTypeAdapter, reservedKey)
                 .generate(type, defaults);
     }
 
@@ -455,6 +482,60 @@ public class NTConfig {
             throw new NTConfigException("The version of " + defaults.getClass().getName() + " cannot name a schema: it is negative ("
                     + version.getVersion() + ")");
         return version;
+    }
+
+    /** The JSONPath of a root key in the bracket notation ({@code $['$schema']}). */
+    private static @NotNull String bracketPath(@NotNull String key) {
+        return "$['" + key.replace("\\", "\\\\").replace("'", "\\'") + "']";
+    }
+
+    /** The value of a root key the target does not hold. */
+    private static final Object NO_ROOT_VALUE = new Object();
+
+    /**
+     * The root key the save and the load reserve for the schema reference (research R16): the key of the
+     * root-key style of the format, unless the model declares it; null for another style.
+     */
+    private @Nullable String reservedRootKey(@NotNull SchemaReferenceStyle style, @NotNull Object model, @NotNull Conversion conversion) {
+        if (!(style instanceof SchemaReferenceStyle.RootKey rootKey)) return null;
+        return declaresRootKey(model, conversion, rootKey.key()) ? null : rootKey.key();
+    }
+
+    /**
+     * Whether a model declares a root key: a root field serde does not ignore has that key in the format,
+     * or, for a {@code Saveable}, the save of its default instance writes it (the default instance given to
+     * {@link #setSchemaReference(Class, Object, SchemaReference)}, else one built through the public
+     * no-argument constructor, else the current object), decided once per class and key (research R16).
+     */
+    private boolean declaresRootKey(@NotNull Object model, @NotNull Conversion conversion, @NotNull String key) {
+        if (model instanceof Saveable || model instanceof SaveableCommented) {
+            final List<Object> cacheKey = List.of(model.getClass(), key);
+            final Boolean known = saveableRootKeys.get(cacheKey);
+            if (known != null) return known;
+            final SchemaReferenceSetting setting = schemaReferences.get(model.getClass());
+            Object defaults = setting != null ? setting.defaults() : tryNewInstance(model.getClass());
+            final boolean decided = defaults != null;
+            if (defaults == null) defaults = model;
+            final boolean declares = renderModel(defaults, conversion).contains(Collections.singletonList(key));
+            if (decided) saveableRootKeys.put(cacheKey, declares);
+            return declares;
+        }
+        for (Class<?> owner = model.getClass(); owner != null && owner != Object.class; owner = owner.getSuperclass()) {
+            for (final Field field : owner.getDeclaredFields()) {
+                if (!ConfigKeys.isIgnoredBySerde(field) && key.equals(ConfigKeys.keyOf(field, conversion.namingStrategy()))) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The root keys the unknown-key detection never reports: the version keys, and the reserved key. */
+    private static @NotNull Set<String> ignoredKeys(@NotNull Object config, @NotNull NamingStrategy namingStrategy, @NotNull Config tree,
+                                                    @Nullable String reservedKey) {
+        final Set<String> keys = versionKeys(config, namingStrategy, tree);
+        if (reservedKey == null) return keys;
+        final Set<String> all = new LinkedHashSet<>(keys);
+        all.add(reservedKey);
+        return all;
     }
 
     /** The comments of the top-level keys of a rendered tree. */
@@ -503,7 +584,7 @@ public class NTConfig {
      * @param source the rendered tree
      * @param target the configuration to write
      */
-    private static void writeTree(@NotNull Config source, @NotNull Config target) {
+    private static void writeTree(@NotNull Config source, @NotNull Config target, @Nullable String firstKey) {
         if (target instanceof CommentedConfig commentedTarget) {
             // The rendered tree already holds the comments of the file and of the model: what the
             // target kept from an earlier load or save is stale, a comment the user deleted since
@@ -515,9 +596,13 @@ public class NTConfig {
         }
         final List<String> targetKeys = new ArrayList<>();
         for (UnmodifiableConfig.Entry entry : target.entrySet()) targetKeys.add(entry.getKey());
+        // The root key of a reference stays first in a loaded target, whose keys keep their place when set
+        // again: when it is new there or not first, the entries are set again in the rendered order.
+        final boolean reorder = firstKey != null && source.contains(Collections.singletonList(firstKey)) && !targetKeys.isEmpty()
+                && !firstKey.equals(targetKeys.getFirst());
         for (String key : targetKeys) {
             final List<String> keyPath = Collections.singletonList(key);
-            if (!source.contains(keyPath)) target.remove(keyPath);
+            if (reorder || !source.contains(keyPath)) target.remove(keyPath);
         }
         for (UnmodifiableConfig.Entry entry : source.entrySet()) {
             target.set(Collections.singletonList(entry.getKey()), entry.getRawValue());
@@ -772,8 +857,9 @@ public class NTConfig {
                                                           @NotNull Conversion conversion) {
         if (!detectsOnLoad(model)) return List.of();
         final NamingStrategy strategy = conversion.namingStrategy();
-        final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion), versionKeys(model, strategy, tree),
-                model, strategy, this::hasTypeAdapter);
+        final String reservedKey = tree instanceof FileConfig file ? reservedRootKey(getSchemaReferenceStyle(file.configFormat()), model, conversion) : null;
+        final List<String> unknownKeys = UnknownKeyDetector.findUnknownPaths(tree, renderModel(model, conversion),
+                ignoredKeys(model, strategy, tree, reservedKey), model, strategy, this::hasTypeAdapter);
         if (unknownKeys.isEmpty()) return unknownKeys;
         if (strict) throw new NTConfigException(strictUnknownKeysOnLoadMessage(path, unknownKeys));
         warn(new NTConfigWarning(path, NTConfigWarning.Kind.UNKNOWN_KEYS, unknownKeys, null, false,
