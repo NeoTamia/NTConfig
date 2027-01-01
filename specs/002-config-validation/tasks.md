@@ -799,7 +799,9 @@ constraint parts of T058 (quickstart steps on declared constraints). Each task b
   "Contract changes announced to NTConfig", nothing unless the NTSchema version changed during C. **Done
   when**: `grep -n "| C |" docs/roadmap.md` shows **delivered**. **Commit**: `docs(roadmap): mark spec C as
   delivered`.
-- [ ] T058 Run [quickstart.md](quickstart.md) sections 1 to 5; run the console check of section 3 (SC-003)
+- [ ] T058 (phase 5, before phase 4: sections 1, 2 and 4 are run, the ten files of section 3 and their console
+  output are prepared under `build/demo/sc003/`, the check itself needs a participant who does not know the
+  code and is the owner's to run; section 5 comes with phase 4) Run [quickstart.md](quickstart.md) sections 1 to 5; run the console check of section 3 (SC-003)
   on its ten files and record in the PR description how many were fixed on the first attempt. **Done
   when**: every expected outcome of the quickstart is observed, and at least 9 of the 10 files were fixed
   (otherwise improve the messages, R19, and run it again).
