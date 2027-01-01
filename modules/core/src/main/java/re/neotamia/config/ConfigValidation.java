@@ -25,6 +25,8 @@ import java.util.Objects;
  */
 final class ConfigValidation {
     private final NTConfig ntConfig;
+    /** The time the last {@link #validate} took, for the budget test of research R14; nothing logs it. */
+    private volatile long lastNanos;
 
     /**
      * @param ntConfig the instance whose models, formats and adapters the validation uses
@@ -60,6 +62,26 @@ final class ConfigValidation {
      */
     @NotNull Outcome validate(@NotNull UnmodifiableConfig tree, @NotNull Class<?> model, @NotNull ConfigFormat<?> format,
                               @NotNull DefaultFiller.Source source, @Nullable Object instance, boolean strict, boolean migrating) {
+        final long start = System.nanoTime();
+        try {
+            return timedValidate(tree, model, format, source, instance, strict, migrating);
+        } finally {
+            lastNanos = System.nanoTime() - start;
+        }
+    }
+
+    /**
+     * The time the last validation took (fill, schema, checks), in nanoseconds: the timing hook of the budget
+     * of research R14, read by a test only.
+     *
+     * @return the duration, 0 before the first validation
+     */
+    long lastNanos() {
+        return lastNanos;
+    }
+
+    private @NotNull Outcome timedValidate(@NotNull UnmodifiableConfig tree, @NotNull Class<?> model, @NotNull ConfigFormat<?> format,
+                                           @NotNull DefaultFiller.Source source, @Nullable Object instance, boolean strict, boolean migrating) {
         final ValidationModels.Model validationModel = ntConfig.validationModels().get(model, format, instance);
         final DefaultFiller.Result fill = new DefaultFiller(validationModel.plan().walker(), ntConfig.getSerdeContext(format),
                 ntConfig.getNamingStrategy(format)).fill(model, tree, source, migrating,

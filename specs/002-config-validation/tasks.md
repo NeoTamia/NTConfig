@@ -23,7 +23,7 @@ released; phases 1 to 3 do not.
 
 - **Branches**: one linear stack (`gh stack`), in phase order. Phase *n* is branch
   `feature/002-config-validation-<n>`, created from the branch of phase *n-1*; phase 1 from the last branch of
-  B's stack (named `feat/001-editor-schema-7` in B's tasks; use the name B's branch actually has) while B is
+  B's stack (`feature/001-editor-schema-7`) while B is
   open, from `dev` once B is merged. The names follow `CONTRIBUTING.md` (`feature/<name>`); every PR targets
   `dev` (or the branch below it in the stack) and has a plain-sentence title, its commits stay
   conventional. The PRs merge into
@@ -750,7 +750,16 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 **Purpose**: the budget, the documentation, the demo, the roadmap, the quickstart run.
 
-- [ ] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
+**Reorder** (decision of the owner, 2027-01-01): phase 4 waits for a real release of night-config 004 (no
+local override, no snapshot), so phase 5 is delivered **before** phase 4, on `feature/002-config-validation-5`
+stacked on `feature/002-config-validation-3`. What needs the constraints waits for phase 4 and is done
+there: the constraints section of T054 (the six kinds, exclusive bounds, allowed values, the assertions
+exported, adapted fields, the save of an invalid object), T057 (C is delivered only with phase 4), the
+constraint parts of T058 (quickstart steps on declared constraints), and the second budget case of research
+R14 (constraints on 100 keys, measured and recorded, not asserted). Phase 4 will be stacked on
+`feature/002-config-validation-5`. Each task below says what it leaves.
+
+- [x] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
   (SC-005, R14; accepted exception, plan Complexity Tracking: no red): a model of 1,000 keys (10 sections of
   90 keys, a list of 10 sections of 10 keys), its saved file loaded once (the first load, outside the
   budget), then loaded 20 more times with `load(Path, Class)`; for **each** of the 20 loads, the time spent
@@ -758,7 +767,9 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   **Done when**: `./gradlew :modules:core:test --tests 'ValidationBudgetTest'` passes on first run; the 20
   validation times and the whole load times go in the PR description.
   **Commit**: `test(core): measure the validation of 1000 keys`.
-- [ ] T054 [P] Document in `docs/configuration.md` a "Validation" section (contract report): the report and
+- [x] T054 [P] (done in phase 5 before phase 4, see the reorder note; its constraints part, the night-config
+  004 annotations, exclusive bounds, allowed values, exported assertions, adapted fields and the refused save,
+  is left for phase 4) Document in `docs/configuration.md` a "Validation" section (contract report): the report and
   the filling of the absent keys with one `ntconfig:default-filled` warning each (R27: replace the sentence of
   the version key paragraph that says a plain `load` of a file without a key fails with \"Missing
   configuration entry\": a plain `load` now reads a version under a legacy variant, moves it and never
@@ -777,10 +788,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   update "Unknown keys", "Strict mode" and "Warnings" (`VALIDATION`, no `UNKNOWN_KEYS` on a load). **Done
   when**: `grep -n "NTConfigValidationException\|ntconfig:precision-loss\|BigDecimal" docs/configuration.md`
   shows the three. **Commit**: `docs(configuration): describe the validation report`.
-- [ ] T055 [P] Add a short "Validation" paragraph with the console example of contract report to
+- [x] T055 [P] Add a short "Validation" paragraph with the console example of contract report to
   `README.md`. **Done when**: `grep -c "is not a valid configuration" README.md` prints at least `1`.
   **Commit**: `docs: show the validation report in the README`.
-- [ ] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
+- [x] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
   `lenient.yml` under the demo directory only when they do not exist (a fix made by hand survives the next
   run), load both, print the message of the exception. **Done when**: after `rm -f build/demo/broken.yml`,
   `./gradlew runDemo` exits 0 and its output contains `is not a valid configuration: 3 error(s)`, and a
@@ -790,11 +801,13 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
   "Contract changes announced to NTConfig", nothing unless the NTSchema version changed during C. **Done
   when**: `grep -n "| C |" docs/roadmap.md` shows **delivered**. **Commit**: `docs(roadmap): mark spec C as
   delivered`.
-- [ ] T058 Run [quickstart.md](quickstart.md) sections 1 to 5; run the console check of section 3 (SC-003)
+- [ ] T058 (phase 5, before phase 4: sections 1, 2 and 4 are run, the ten files of section 3 and their console
+  output are prepared under `build/demo/sc003/`, the check itself needs a participant who does not know the
+  code and is the owner's to run; section 5 comes with phase 4) Run [quickstart.md](quickstart.md) sections 1 to 5; run the console check of section 3 (SC-003)
   on its ten files and record in the PR description how many were fixed on the first attempt. **Done
   when**: every expected outcome of the quickstart is observed, and at least 9 of the 10 files were fixed
   (otherwise improve the messages, R19, and run it again).
-- [ ] T059 Gate of phase 5 (see Conventions).
+- [x] T059 Gate of phase 5 (see Conventions).
 
 ---
 
@@ -835,14 +848,14 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 
 | Phase (PR) | Tasks | Based on | Uses from below in the stack |
 |---|---|---|---|
-| 1 Foundations | T001 to T017 | `feat/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
+| 1 Foundations | T001 to T017 | `feature/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
 | 2 US1 + US2 | T018 to T034 | `feature/002-config-validation-1` | every foundation |
 | 3 US4 | T035 to T038 | `feature/002-config-validation-2` | the pipeline, the receiver |
-| 4 US3 | T039 to T052 | `feature/002-config-validation-3` | B's contributor seam; night-config 003 and 004 released |
-| 5 Polish | T053 to T059 | `feature/002-config-validation-4` | everything |
+| 4 US3 | T039 to T052 | `feature/002-config-validation-5` (after the reorder) | B's contributor seam; night-config 003 and 004 released |
+| 5 Polish | T053 to T059 | `feature/002-config-validation-3` (delivered before phase 4) | everything below; its constraint parts wait for phase 4 |
 
 If night-config 004 is late, phase 5 may be rebased under phase 4 (`gh stack`), its documentation of the
-constraints moved to phase 4.
+constraints moved to phase 4. Applied: see the reorder note of phase 5.
 
 ### Within each phase
 

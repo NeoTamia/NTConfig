@@ -1,6 +1,7 @@
 package re.neotamia.config.main
 
 import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigValidationException
 import re.neotamia.config.annotation.ConfigHeader
 import re.neotamia.config.annotation.ConfigVersion
 import re.neotamia.config.json.registerJson
@@ -140,6 +141,66 @@ class ServerWrapStep : IConfigMigrationStep {
     }
 }
 
+/** The difficulty of [DemoSettings]. */
+enum class DemoDifficulty { EASY, NORMAL, HARD }
+
+/** One server of [DemoSettings]. */
+class DemoServer(
+    var host: String = "localhost",
+    var port: Int = 25565
+)
+
+/** The model of the validation demo (spec 002): a list of sections, an enumeration, integers. */
+class DemoSettings {
+    var servers: List<DemoServer> = listOf(DemoServer())
+    var difficulty: DemoDifficulty = DemoDifficulty.NORMAL
+    var port: Int = 25565
+    var ratio: Int = 1
+}
+
+/** Writes a demo file only when it does not exist, so that a fix made by hand survives the next run. */
+fun writeOnce(name: String, text: String): Path {
+    val path = Path.of(name)
+    if (!Files.exists(path)) Files.writeString(path, text)
+    return path
+}
+
+/** The validation demo (spec 002): a refused file with every error, and a file loaded with warnings. */
+fun validationDemo(ntconfig: NTConfig) {
+    val broken =
+        writeOnce(
+            "broken.yml",
+            """
+            servers:
+              - host: localhost
+                port: 25565
+              - host: backup
+                port: 25566
+              - host: third
+                port: "abc"
+            difficulty: easy
+            port:
+            ratio: 1
+            prot: 25565
+            """.trimIndent() + "\n"
+        )
+    val lenient = writeOnce("lenient.yml", "servers:\n  - host: localhost\n    port: 25565\ndifficulty: NORMAL\nport: 25565\nratio: 2.0\nprot: 1\n")
+    try {
+        ntconfig.load(broken, DemoSettings::class.java)
+        println("broken.yml loaded: it was fixed")
+    } catch (e: NTConfigValidationException) {
+        println(e.message)
+    }
+    // Its two warnings (an unknown key, a decimal for an integer) are logged by the default handler; in strict
+    // mode (ntconfig.setStrictMode(true)) they are errors, and the file is refused like broken.yml.
+    try {
+        val loaded = ntconfig.load(lenient, DemoSettings::class.java)
+        println("lenient.yml loaded with ratio ${loaded.ratio}")
+    } catch (e: NTConfigValidationException) {
+        println(e.message)
+    }
+}
+
 fun main() {
     val ntconfig = NTConfig()
     ntconfig.registerToml()
@@ -181,4 +242,6 @@ fun main() {
 
     println("Loaded SaveableConfig: $saveableConf")
     println("Loaded ServerConfig: ${migrated.config}")
+
+    validationDemo(ntconfig)
 }

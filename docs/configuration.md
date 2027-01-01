@@ -68,9 +68,10 @@ field name in another built-in strategy (`KEBAB_CASE`, `SNAKE_CASE`, `CAMEL_CASE
 so a file written before a change of convention keeps its version and only the steps after it run.
 Only the variant the file actually holds is used. It is moved to the right key: the next write puts
 the version under that key and removes the old one, without a warning, and the variant is never
-reported as an unknown key. The variant lookup only applies to `migrateAndLoad` and `loadAndUpdate`:
-a plain `load` of a file holding the version only under a variant fails with "Missing configuration
-entry", like any other missing key. A variant that is the key of another field of the model is that
+reported as an unknown key. A plain `load` reads the variant too: it moves the version to the right
+key in memory (the file is left as it is, the next save writes the right key), never reports the
+variant, and takes `@ConfigVersion.defaultVersion()` only for a file that holds no version at all,
+never the current version of the model (see [Validation](#validation)). A variant that is the key of another field of the model is that
 field, never the version. When several variants hold different versions, NTConfig cannot tell
 which one is right: `migrateAndLoad` and `loadAndUpdate` throw an `NTConfigException` naming them,
 before any step runs, and the file is left as it is. A variant found beside the right key is a
@@ -119,6 +120,113 @@ mainServer:                  main-server:
   name written with separators or in capitals (`max_players` becomes `maxPlayers`, `MAX_PLAYERS`
   `maxPlayers` too).
 
+## Validation
+
+Every load of a model class validates the file against the schema the model generates (the one of the
+[editor schema](#editor-schema), for the format of the file) **before** anything is deserialized (a
+`Saveable` or `SaveableCommented` root is not validated, see
+[Migrations and Saveable roots](#migrations-and-saveable-roots)), and
+reports every anomaly at once, with its JSONPath, what was expected and what was found. The report is
+an NTSchema `ValidationReport`:
+
+- with an error, the load throws an `NTConfigValidationException` (an `NTConfigException`): nothing is
+  deserialized into the instance, nothing is written, and a migrating call does not rewrite the file;
+- with warnings only, the load goes on, and the warning handler receives them once, as one
+  `VALIDATION` warning (see [Warnings](#warnings)).
+
+```text
+config.yml is not a valid configuration: 3 error(s)
+ERROR $.servers[2].port [wrong-type] Expected integer, found "abc".
+ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "easy"; did you mean "EASY"?
+ERROR $.port [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
+```
+
+```java
+try {
+    Settings settings = ntConfig.load(path, Settings.class);
+} catch (NTConfigValidationException e) {
+    for (Anomaly anomaly : e.report().errors()) logger.error(anomaly.path() + ": " + anomaly.message());
+}
+```
+
+`NTConfigValidationException` gives `file()`, `report()` and `operation()` (`LOAD`); its message is a
+header line and the lines of `report().format()`, warnings included. Read `report().anomalies()`, `errors()` and
+`warnings()` (`path()`, `category()`, `severity()`, `expected()`, `found()`) rather than the text of a
+message: the categories are stable, the messages are not. The exception is not serializable.
+
+`ntConfig.validate(path, Settings.class)` (or `validate(path, instance)` for a model without a public
+no-argument constructor, and their `Strictness` overloads) returns the report of a file without
+loading it: no migration, no object of the caller filled, nothing written, no warning delivered. It
+still converts values (adapters, custom deserializers, default providers may run) and, when the report
+holds no error, converts the file into a scratch instance, so it finds what only a load meets; a model
+that cannot get a scratch instance gets a `ntconfig:deserialization` warning saying its conversion was
+not checked, and a record root, which no load can fill, an error. A missing file throws.
+
+### Categories
+
+| Category | Normal | Strict | When |
+|---|---|---|---|
+| `wrong-type`, `missing-value`, `out-of-range`, `not-in-enum`, `invalid-format`, `no-alternative-matches`, `missing-key` | ERROR | ERROR | the value cannot be the declared type (the bounds of `int` included) |
+| `unknown-key` | WARNING | ERROR | a key the model does not declare, with the closest key suggested |
+| `decimal-for-integer` | WARNING | ERROR | `25565.0` for an integer, loaded as `25565` |
+| `duplicate` | WARNING | ERROR | a duplicate item of a set, which the load drops |
+| `ntconfig:precision-loss` | WARNING | ERROR | an integer a `double` or a primitive `float` takes rounded (`9007199254740993`) |
+| `ntconfig:precision-loss` | ERROR | ERROR | a number the fork refuses for a floating field: a YAML integer beyond 64 bits, a lossy integer for a boxed `Float`, a lossy decimal |
+| `ntconfig:default-filled` | WARNING | WARNING | a key the file lacks, filled with its default value |
+| `ntconfig:adapter` | ERROR | ERROR | the type adapter of the field refuses the value, with its message |
+| `ntconfig:deserialization` | ERROR | ERROR | night-config refuses a value the report accepted, or the model declares a type night-config cannot read from a text (register an adapter) |
+| `ntconfig:assertion` | ERROR | ERROR | a failed `@SerdeAssert` (for now the first one only: night-config stops there) |
+
+`Path`, `File`, `URI` and `URL` texts are checked by converting them (`invalid-format`, expected
+`Path text`...). A `NaN` or an infinity loads into a `double`, an infinity into a `float`, as before;
+a `NaN` for a `float` or any non-finite number for another type is a `wrong-type`.
+
+A field whose read value night-config may replace or ignore is not type-checked by the validation: a read
+skip (`@SerdeSkipDeserializingIf` with `ALWAYS`, `CUSTOM`, `IS_EMPTY` or `IS_NULL`, or a conditional
+`@SerdeSkip`) or a read-phase `@SerdeDefault` (other than `IS_MISSING`). Night-config's own load decides,
+and a value it refuses is still reported (`ntconfig:deserialization` or `ntconfig:assertion`). The editor
+schema keeps the declared type of such a field.
+
+### Absent keys
+
+A key of the model that the file lacks takes its default value, in memory only (the file and a
+`FileConfig` the caller gives are never modified), and is reported as one `ntconfig:default-filled`
+warning, in strict mode too. The value comes from the source of the call: the instance given to
+`load(path, instance)`, the defaults of the class for `load(path, Class)`, the template of
+`migrateAndLoad` and `loadAndUpdate`; inside a list item, a map value or a null section, a fresh
+instance of its class (through its public no-argument constructor; without one, the key is a
+`missing-key` error). An anomaly at or below a filled value names where it came from (`(from the
+defaults of Root)`), and a typo is linked to the key it filled: `Unknown key "prot"; did you mean
+"port"? if so, "port" took its default value 25565`. A key a save never writes (a write skip whose
+condition holds) is left to night-config and not reported. An explicit null is never filled: it is a
+`missing-value` unless the field accepts null (`@Nullable`, a null default, or a read-phase
+`@SerdeDefault(whenValue = IS_NULL)` or `@SerdeSkipDeserializingIf(IS_NULL)`).
+
+A plain `load` of a path that does not exist throws an `NTConfigException` and creates nothing (before
+spec 002 it created an empty file); `migrateAndLoad` and `loadAndUpdate` still write the template. An
+existing empty file loads with every default, one warning per key, in YAML, TOML and JSON as
+`JsonModule.register` registers it (the empty-tolerant JSON format; a format given to
+`registerJson(format)` keeps its own rule, and a JSON file of whitespace only is still a parse error).
+
+### Numbers
+
+`BigInteger` and `BigDecimal` are written as text, since a JSON number is read as a `double` and a TOML
+integer is limited to 64 bits; both forms load silently, a non-numeric text is a
+`no-alternative-matches`. The JSON parser rounds a number with more digits than a `double` holds
+before NTConfig sees it, and the JSON and TOML parsers wrap an integer beyond 64 bits silently
+(NeoTamia/night-config#67): NTConfig cannot report either. A primitive `float` takes an integer it cannot
+hold rounded (a warning), a boxed `Float` refuses it (an error): night-config treats them differently. A
+decimal a `float` or a `Float` cannot hold exactly (`0.1`) is refused by both, a `ntconfig:precision-loss`
+error in every mode.
+
+### Migrations and Saveable roots
+
+`migrateAndLoad` and `loadAndUpdate` validate the migrated content, with the paths of the current
+version (a key the migration renamed is not unknown), fill its absent keys from the template, and
+write nothing when it fails; with `MergeStrategy.OVERRIDE` the content is replaced by the template and
+not validated. A `Saveable` or `SaveableCommented` root is not validated: its report is empty.
+
 ## Unknown keys
 
 NTConfig never keeps a key it does not know. When a write target already exists and contains a key
@@ -143,26 +251,25 @@ the save without touching the `FileConfig`. A key that only the memory held was 
 when no key of the file is unknown, nothing is backed up, the warning has `removing` unset and no
 backup, and its message says the keys are not written rather than removed from the file.
 
-Every load detects the unknown keys too, against the model it fills, after the migration chain
-when there is one: `load` (into an instance, a class or from a `FileConfig`) and `migrateAndLoad`
-when it does not write the file. They are reported as a warning of kind `UNKNOWN_KEYS` with
-`removing` unset and no backup, whose message says the next save removes them: the load leaves the
-file as it is. In strict mode such a load throws an `NTConfigException` and changes nothing: a
-`load` into an instance checks a fresh instance of the same class first, created through its public
-no-argument constructor, so the given instance is not touched. A class without a public no-argument
-constructor is checked on the instance itself, which is then already filled: NTConfig never opens a
-private constructor with `setAccessible`.
+Every load reports the unknown keys too, through its [validation](#validation) against the schema of
+the model, after the migration chain when there is one: `load` (into an instance, a class or from a
+`FileConfig`), `migrateAndLoad` and `loadAndUpdate`. They are `unknown-key` anomalies of the one
+`VALIDATION` warning of the load (with the closest declared key suggested, `did you mean "port"?`),
+never an `UNKNOWN_KEYS` warning: the load leaves the file as it is, and the next save removes them
+after a backup. In strict mode they are errors: the load throws an `NTConfigValidationException` and
+changes nothing, and since nothing is deserialized before the validation, the given instance is not
+touched.
 
-To know the keys of the model, a load renders the loaded instance in memory with the serializer,
-as a save does, without writing anything. A `Saveable` or `SaveableCommented` model is not checked
-by a load: its keys are written by its own `save`, and a load never runs it. Its unknown keys are
-reported, backed up and removed by the next save, where running `save` is expected. A `Saveable`
-nested in a field of another model is serialized field by field, like any other value, so this only
-concerns the model itself. When `migrateAndLoad` writes the file (a migration ran, missing values were
-merged, or the strategy is `OVERRIDE`) and with `loadAndUpdate`, which always writes, the keys are
-detected once, by the save, and reported as removed. `MigrationResult.unknownKeys()` lists them in
-both cases, and `MigrationResult.wasWritten()` tells which one happened. Every public load method
-has a model to render; only a root `Saveable` model skips the detection, as said above.
+A `Saveable` or `SaveableCommented` model is not validated by a load: its keys are written by its own
+`save`, and a load never runs it. Its unknown keys are reported, backed up and removed by the next
+save, where running `save` is expected. A `Saveable` nested in a field of another model is serialized
+field by field, like any other value, so this only concerns the model itself. When `migrateAndLoad`
+writes the file (a migration ran, missing values were merged, or the strategy is `OVERRIDE`) and with
+`loadAndUpdate`, which always writes, an unknown key is reported twice: by the load, in its
+`VALIDATION` warning, then by the save that removes it, as `UNKNOWN_KEYS` with its backup.
+`MigrationResult.unknownKeys()` lists the unknown keys of the load (with `MergeStrategy.OVERRIDE`,
+whose content is not validated, those the save removes), and `MigrationResult.wasWritten()` tells
+whether the file was written.
 
 `MigrationResult.wasWritten()` is true whenever the call wrote the file: a migration, a merge of
 missing values, an `OVERRIDE`, a missing file created from the template, or the save that
@@ -195,8 +302,9 @@ the field name. The keys of the values of a map are known inside each entry of t
 A key left out on save by such a condition is read back as the value the condition implies: `null`
 for `IS_NULL`, an empty string, list, map or array for `IS_EMPTY`, the current value of the instance
 for a custom condition. A missing key whose value the serializer could never have skipped, the key of
-a primitive or of a boxed number for instance, is a genuinely missing key and fails as before. The
-reload reports no unknown key and makes no backup.
+a primitive or of a boxed number for instance, is a genuinely missing key: the load fills it with its
+default value and warns (see [Validation](#validation)). The reload reports no unknown key and makes no
+backup.
 
 Fields that serde ignores both when reading and when writing are not declared keys: a `transient`
 field (the default serializer honours the modifier) or a field skipped by `@SerdeSkip` with `ALWAYS`
@@ -231,7 +339,11 @@ migration backup is reused: a single backup covers the operation.
 
 Strict mode is off by default. `ntConfig.setStrictMode(true)` turns it on for every call of the
 instance: unknown keys, on a save as on a load, and an unreadable file that a save would overwrite
-then throw a `NTConfigException` listing the paths (or the parsing error) and nothing is written:
+then throw a `NTConfigException` listing the paths (or the parsing error) and nothing is written. On a
+load and on `validate`, strict mode also makes errors of the implicit conversions (a whole decimal for
+an integer, `decimal-for-integer`; a number a floating-point field does not hold exactly,
+`ntconfig:precision-loss`) and of a duplicate item of a set (`duplicate`), in the
+`NTConfigValidationException` of the load; a key the file lacks stays a warning. On a save,
 the file stays byte for byte identical and the caller's `FileConfig`, if any, is not touched. When
 the very same operation also ran a migration, the backup that the migration took before it detected
 the keys is kept: it is harmless and lets you inspect what was there.
@@ -255,8 +367,9 @@ ntConfig.save(path, settings, Strictness.STRICT);
 
 The overloads are `save(Path, T, Strictness)`, `save(FileConfig, T, Strictness)`,
 `load(Path, T, Strictness)`, `load(Path, Class, Strictness)`, `load(FileConfig, Class, Strictness)`,
-`migrateAndLoad(Path, Class, T, MergeStrategy, Strictness)` and
-`loadAndUpdate(Path, Class, T, MergeStrategy, Strictness)`. The other overloads have none and always
+`migrateAndLoad(Path, Class, T, MergeStrategy, Strictness)`,
+`loadAndUpdate(Path, Class, T, MergeStrategy, Strictness)`, `validate(Path, Class, Strictness)` and
+`validate(Path, T, Strictness)`. The other overloads have none and always
 use the setting of the instance: `save(String, T)`, `load(String, T)`, and `migrateAndLoad` /
 `loadAndUpdate` without a merge strategy (pass `null` as the strategy to get the default one with a
 `Strictness`).
@@ -267,10 +380,11 @@ A file that exists but cannot be parsed is the worst case for a save, so it is n
 silently: the file is backed up with the `unreadable` suffix, even when backups are disabled, then a
 warning of kind `UNREADABLE_FILE` gives the parsing error (its `cause`) and the backup path, and only
 then the file is overwritten. In strict mode a `NTConfigException` is thrown and nothing is written.
-Only a save overwrites an unreadable file. `migrateAndLoad` and `loadAndUpdate` load the file first,
-and a load never resets a configuration it cannot read: in lenient and strict mode alike they throw
-an `NTConfigException` that names the file and carries the parsing error (night-config's
-`ParsingException`) as its cause. Nothing is written, backed up or reported; the user fixes or
+Only a save overwrites an unreadable file. A load never resets a configuration it cannot read: a plain
+`load`, `validate`, `migrateAndLoad` and `loadAndUpdate`, in lenient and strict mode alike, throw an
+`NTConfigException` that names the file and carries the parsing error (night-config's
+`ParsingException`) as its cause (before spec 002 a plain `load` threw the `ParsingException` itself; a
+`Saveable` root still does). Nothing is written, backed up or reported; the user fixes or
 removes the file.
 
 ## Warnings
@@ -281,12 +395,17 @@ is an `NTConfigWarning` record that names the file concerned:
 | Component     | Meaning                                                                                  |
 |---------------|------------------------------------------------------------------------------------------|
 | `file`        | the configuration file                                                                   |
-| `kind`        | `UNKNOWN_KEYS`, `UNREADABLE_FILE` or `MIGRATION_HOOK_FAILED`                             |
-| `unknownKeys` | the unknown key paths, in JSONPath form; empty for the other kinds                       |
+| `kind`        | `VALIDATION`, `UNKNOWN_KEYS`, `UNREADABLE_FILE`, `MIGRATION_HOOK_FAILED` or `SCHEMA_REFERENCE_NOT_WRITTEN` |
+| `unknownKeys` | the unknown key paths, in JSONPath form (for `VALIDATION` those of its report); empty for the other kinds |
 | `backupPath`  | the backup of the file taken before the change, or `null`                                |
 | `removing`    | `true` when the content is being removed from the file, `false` when it is only reported |
 | `message`     | a human-readable description, with the file and every path                               |
 | `cause`       | the error behind the warning (parsing error, exception of a hook), or `null`             |
+| `report`      | the warnings of a load, for `VALIDATION`; the empty report for the other kinds           |
+
+A load sends at most one `VALIDATION` warning, with every warning of its report (unknown keys,
+implicit conversions, filled keys); a load never sends `UNKNOWN_KEYS`, which only a save sends when it
+removes keys. A `switch` over the kind needs a `default` branch: kinds may be added.
 
 ```java
 ntConfig.setWarningHandler(warning -> {
@@ -298,7 +417,8 @@ ntConfig.setWarningHandler(warning -> {
 ```
 
 Without a handler of its own, or after `setWarningHandler(null)`, the instance logs every warning
-with `System.Logger` (logger `re.neotamia.config`) at `WARNING`, with its cause.
+with `System.Logger` (logger `re.neotamia.config`) at `WARNING`, with its cause; a `VALIDATION` warning
+as one record per anomaly, `<file>: <line of the report>`.
 
 A migration hook that throws does not fail the migration: the failure is a `MIGRATION_HOOK_FAILED`
 warning sent to the handler of the instance that runs the migration (`migrateAndLoad`,

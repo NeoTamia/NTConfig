@@ -129,7 +129,7 @@ format modules change nothing (their reference style already comes from B).
 
 Each phase is one PR, stacked with `gh stack` and merged into `dev` in order; [tasks.md](tasks.md) gives the
 tasks and their "Done when" commands. Phase 1 is based on the last branch of B's stack
-(`feat/001-editor-schema-7`) while B is open, on `dev` once B is merged. B's phases 3, 4 and 5 ship in one
+(`feature/001-editor-schema-7`) while B is open, on `dev` once B is merged. B's phases 3, 4 and 5 ship in one
 release (no release of B between its phase 3 and its phase 5); C's phases come after B's last phase and
 assume no release of B in between.
 
@@ -138,11 +138,13 @@ assume no release of B in between.
 | 1. Foundations | read-tree bridge, walker, categories, exception, warning report component, cache with first-use check, message hints | B merged or below in the stack |
 | 2. US1 + US2 report and receiver | absent keys filled and warned, validation in every load path and `validate`, precision loss, probes, backstop, explicit null, migrations, `VALIDATION` warning, logging per anomaly, unknown keys from the report | 1 |
 | 3. US4 strict mode | strict severities for the implicit conversions, per-call override, list paths, suggestion, differential test of the unknown keys | 2 |
-| 4. US3 constraints | night-config bump, check of R3 against the release, `DeclaredConstraints`, exclusive bounds and allowed values in B's seam, assertions exported, first use through night-config, evaluation of the read, write check on save, adapted fields, SC-002 | 3 and night-config specs 003 and 004 released |
-| 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 4 |
+| 4. US3 constraints | night-config bump, check of R3 against the release, `DeclaredConstraints`, exclusive bounds and allowed values in B's seam, assertions exported, first use through night-config, evaluation of the read, write check on save, adapted fields, SC-002; after the reorder, also the constraint parts of phase 5 (documentation, roadmap, quickstart, the second budget case) | 5 (stacked on it after the reorder) and night-config specs 003 and 004 released |
+| 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 3 (delivered before phase 4, see below) |
 
 If night-config 004 is late, phase 5 can be rebased below phase 4 (it touches no constraint code but its
-documentation section on constraints, which then waits for phase 4).
+documentation section on constraints, which then waits for phase 4). **Applied** (decision of the owner,
+2027-01-01): phase 4 waits for a real release of night-config 004 (no local override, no snapshot), and
+phase 5 comes before it, on `feature/002-config-validation-5` stacked on phase 3, see [tasks.md](tasks.md).
 
 ## Post-design Constitution Check
 
@@ -169,9 +171,8 @@ report without redefining it, and isolates the API of night-config 004 in one cl
    of the migrated content. Revisit if a migrating `validate` is asked for.
 5. **Save without migration** (B plan, open point 7): unchanged by C.
 6. **Huge integers in JSON and TOML** (R8): their parsers wrap an integer beyond a signed 64-bit integer
-   silently (`18446744073709551617` becomes `1`, `9223372036854775808` becomes `Long.MIN_VALUE`). A
-   night-config issue is to be opened once the owner decides; C pins the behaviour in T024 and has no task
-   for the fix.
+   silently (`18446744073709551617` becomes `1`, `9223372036854775808` becomes `Long.MIN_VALUE`): reported
+   as NeoTamia/night-config#67; C pins the behaviour in T024 and has no task for the fix.
 7. **Record roots** (R11): no load fills a record root today (`load(path, Class)` needs a no-argument
    constructor, `deserializeFields` cannot set the final fields of a record); `validate` reports such a
    root as an error (decision of the parent, to confirm with the owner). A load path for records is out of

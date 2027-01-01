@@ -1,0 +1,4 @@
+servers: localhost
+difficulty: NORMAL
+port: 25565
+ratio: 1
