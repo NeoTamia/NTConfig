@@ -66,7 +66,8 @@ class ReportMessagesTest {
         vararg anomalies: Anomaly,
         fills: List<ReportMessages.FilledKey> = listOf(),
         keys: Map<Path, List<String>> = mapOf(),
-    ): List<Anomaly> = ReportMessages.rewrite(ValidationReport.of(anomalies.toList()), fills) { keys[it] ?: listOf() }.anomalies()
+        yaml: Boolean = true,
+    ): List<Anomaly> = ReportMessages.rewrite(ValidationReport.of(anomalies.toList()), fills, { keys[it] ?: listOf() }, yaml).anomalies()
 
     private fun fill(
         path: Path,
@@ -111,6 +112,13 @@ class ReportMessagesTest {
     }
 
     @Test
+    fun theYamlBooleanHintIsForYamlFilesOnly() {
+        val before = anomaly(root.key("flag"), Category.WRONG_TYPE, "boolean", "\"yes\"", "Expected boolean, found \"yes\".")
+
+        assertEquals(before.message(), rewrite(before, yaml = false).single().message())
+    }
+
+    @Test
     fun anotherTextForABooleanKeepsItsMessage() {
         val before = anomaly(root.key("flag"), Category.WRONG_TYPE, "boolean", "\"maybe\"", "Expected boolean, found \"maybe\".")
 
@@ -135,6 +143,44 @@ class ReportMessagesTest {
         assertTrue(after[0].message().contains("did you mean \"port\"? \"port\" took its default value 25565"), after[0].message())
         assertEquals(1, Regex("did you mean").findAll(after[0].message()).count(), after[0].message())
         assertTrue(after[1].message().contains("\"prot\" may be a typo of it"), after[1].message())
+    }
+
+    /** The link of an unknown key to a filled `port`, or null, under the rule of the suggestions of NTSchema. */
+    private fun linkOf(typo: String): String? {
+        val unknown = unknown(root.key(typo))
+        val port = filled(root.key("port"), "25565")
+        val after = rewrite(unknown, port, fills = listOf(fill(root.key("port"), "25565")), keys = mapOf(root to listOf("port", "host")))
+        return if (after[0].message() == unknown.message()) null else after[0].message()
+    }
+
+    @Test
+    fun aTypoIsLinkedOnlyWithinTwoEditsAsNTSchemaSuggests() {
+        assertEquals(null, linkOf("timeout"))
+        assertEquals(null, linkOf("mode"))
+        assertEquals(null, linkOf("motd"))
+        assertTrue(linkOf("prot")!!.contains("did you mean \"port\"?"))
+    }
+
+    @Test
+    fun aTypoInAnotherCaseIsLinked() {
+        assertTrue(linkOf("PORT")!!.contains("did you mean \"port\"? \"port\" took its default value 25565"))
+    }
+
+    @Test
+    fun aCyclicValueKeepsItsFoundValue() {
+        val cycle =
+            Anomaly
+                .builder(root.key("names").key("a"), Category.CYCLIC_VALUE)
+                .expected("acyclic value")
+                .foundCycle("list (1 items)", root)
+                .message("A cycle.")
+                .build()
+
+        val after = rewrite(cycle, fills = listOf(fill(root.key("names"), "1"))).single()
+
+        assertEquals(cycle.found(), after.found())
+        assertEquals(cycle.cycleTarget(), after.cycleTarget())
+        assertTrue(after.message().contains("(from the defaults of Root)"), after.message())
     }
 
     @Test

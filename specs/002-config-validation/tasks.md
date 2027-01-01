@@ -158,7 +158,8 @@ the public report types, the warning change, the messages, the cache of the vali
   `ntconfig:default-filled` `port` in the same section, `port` being the closest declared key of the
   section under NTSchema's condition, each get the other named (`did you mean "port"? "port" took its
   default value 25565`; `"prot" may be a typo of it`); `x` and a filled `y` are not linked (distance not
-  smaller than the longer key); `prot` is not linked to a filled `post` when the present key `port` is
+  smaller than the longer key); `timeout`, `mode` and `motd` are not linked to a filled `port` (distance
+  above two), `PORT` is (case-folded); `prot` is not linked to a filled `post` when the present key `port` is
   closer or first in the model; an absent key of another section is not linked; other
   categories are unchanged. **Expected red**: does not compile.
 - [ ] T014 Create `modules/core/src/main/java/re/neotamia/config/ReportMessages.java`. **Done when**:

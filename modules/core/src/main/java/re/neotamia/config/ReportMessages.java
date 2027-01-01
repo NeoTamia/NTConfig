@@ -32,6 +32,8 @@ final class ReportMessages {
     private static final String MISSING_VALUE_HINT = "remove the key to use the default value, or accept null with @Nullable";
     private static final String YAML_BOOLEAN_HINT = "YAML 1.2 reads yes/no/on/off as text; write true or false";
     private static final Set<String> YAML_BOOLEANS = Set.of("\"yes\"", "\"no\"", "\"on\"", "\"off\"");
+    /** The greatest distance at which NTSchema suggests a key ({@code internal/Suggestions} of NTSchema 0.1.0). */
+    private static final int MAX_DISTANCE = 2;
 
     private ReportMessages() {}
 
@@ -54,10 +56,11 @@ final class ReportMessages {
      * @param report       the merged report
      * @param filled       the keys the fill gave a value, in the order of the fill
      * @param declaredKeys the keys the model declares in the section at a path, in the order of the model
+     * @param yaml         whether the file is a YAML file: only YAML reads {@code yes}/{@code no} as a text
      * @return the report with the rewritten messages, in the same order
      */
     static @NotNull ValidationReport rewrite(@NotNull ValidationReport report, @NotNull List<FilledKey> filled,
-                                             @NotNull Function<Path, List<String>> declaredKeys) {
+                                             @NotNull Function<Path, List<String>> declaredKeys, boolean yaml) {
         final Map<Path, FilledKey> fills = new LinkedHashMap<>();
         for (final FilledKey key : filled) fills.put(key.path(), key);
         final List<Anomaly> anomalies = report.anomalies();
@@ -83,16 +86,16 @@ final class ReportMessages {
                 final String typo = typoOf.get(anomaly.path());
                 rewritten.add(typo == null ? anomaly : withMessage(anomaly, clause(anomaly.message(), "\"" + typo + "\" may be a typo of it")));
             } else {
-                rewritten.add(withSource(hinted(anomaly), fills));
+                rewritten.add(withSource(hinted(anomaly, yaml), fills));
             }
         }
         return ValidationReport.of(rewritten);
     }
 
     /** The hint of the category of an anomaly, or the anomaly as it is. */
-    private static @NotNull Anomaly hinted(@NotNull Anomaly anomaly) {
+    private static @NotNull Anomaly hinted(@NotNull Anomaly anomaly, boolean yaml) {
         if (anomaly.category().equals(Category.MISSING_VALUE)) return withMessage(anomaly, clause(anomaly.message(), MISSING_VALUE_HINT));
-        if (anomaly.category().equals(Category.WRONG_TYPE) && "boolean".equals(anomaly.expected())
+        if (yaml && anomaly.category().equals(Category.WRONG_TYPE) && "boolean".equals(anomaly.expected())
                 && YAML_BOOLEANS.contains(anomaly.found().toLowerCase(Locale.ROOT)))
             return withMessage(anomaly, clause(anomaly.message(), YAML_BOOLEAN_HINT));
         return anomaly;
@@ -108,19 +111,23 @@ final class ReportMessages {
     }
 
     /**
-     * The filled key a typo is linked to: the closest declared key of its section, under the condition of
-     * the suggestions of NTSchema (a distance smaller than the longer key), ties broken by the order of the
-     * model, when the fill gave it a value and the report holds its filled anomaly.
+     * The filled key a typo is linked to: the closest declared key of its section, under the rule of the
+     * suggestions of NTSchema 0.1.0 (the key NTSchema suggests itself), when the fill gave it a value and the
+     * report holds its filled anomaly. The rule: the keys are compared case-folded, a key is close when their
+     * Levenshtein distance is at most two and smaller than the length of the longer key, and a tie is settled
+     * by the order of the model.
      */
     private static @Nullable FilledKey typoTarget(@NotNull Path unknown, @NotNull Map<Path, FilledKey> fills, @NotNull List<Anomaly> anomalies,
                                         @NotNull Function<Path, List<String>> declaredKeys) {
         final Optional<Path> section = unknown.parent();
         if (section.isEmpty() || !(unknown.segments().getLast() instanceof PathSegment.Key(final String typo))) return null;
+        final String folded = typo.toLowerCase(Locale.ROOT);
         String closest = null;
         int best = Integer.MAX_VALUE;
         for (final String key : declaredKeys.apply(section.get())) {
-            final int distance = distance(typo, key);
-            if (distance < Math.max(typo.length(), key.length()) && distance < best) {
+            final String foldedKey = key.toLowerCase(Locale.ROOT);
+            final int distance = distance(folded, foldedKey);
+            if (distance <= MAX_DISTANCE && distance < Math.max(folded.length(), foldedKey.length()) && distance < best) {
                 best = distance;
                 closest = key;
             }
@@ -139,8 +146,13 @@ final class ReportMessages {
         return path.segments().getLast() instanceof PathSegment.Key(final String name) ? name : path.toString();
     }
 
-    /** The Levenshtein distance of two keys, in code units as NTSchema counts them. */
+    /**
+     * The Levenshtein distance of two keys, in code units as NTSchema counts them; any distance beyond
+     * {@link #MAX_DISTANCE} reads as {@code MAX_DISTANCE + 1}, so two long keys of different lengths cost
+     * nothing.
+     */
     private static int distance(@NotNull String left, @NotNull String right) {
+        if (Math.abs(left.length() - right.length()) > MAX_DISTANCE) return MAX_DISTANCE + 1;
         int[] previous = new int[right.length() + 1];
         int[] current = new int[right.length() + 1];
         for (int column = 0; column <= right.length(); column++) previous[column] = column;
@@ -173,8 +185,14 @@ final class ReportMessages {
     static @NotNull Anomaly withMessage(@NotNull Anomaly anomaly, @NotNull String message) {
         Objects.requireNonNull(message, "message");
         final Anomaly.Builder builder = Anomaly.builder(anomaly.path(), anomaly.category()).severity(anomaly.severity()).expected(anomaly.expected());
-        if (anomaly.cycleTarget().isPresent()) builder.foundCycle(anomaly.found(), anomaly.cycleTarget().get());
-        else builder.found(anomaly.found());
+        if (anomaly.cycleTarget().isPresent()) {
+            // found() already ends with the target that foundCycle appends: it is given without it.
+            final String suffix = " (cycle to " + anomaly.cycleTarget().get() + ")";
+            final String found = anomaly.found();
+            builder.foundCycle(found.endsWith(suffix) ? found.substring(0, found.length() - suffix.length()) : found, anomaly.cycleTarget().get());
+        } else {
+            builder.found(anomaly.found());
+        }
         for (final Anomaly.Alternative alternative : anomaly.alternatives()) builder.alternative(alternative.index(), alternative.anomalies());
         anomaly.selection().ifPresent(builder::selection);
         anomaly.keyword().ifPresent(builder::keyword);

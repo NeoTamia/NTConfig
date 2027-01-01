@@ -869,8 +869,9 @@ whole value validates alone").
     appended;
   - **the typo link** (R27): for an `unknown-key` anomaly, NTConfig finds the closest **declared** key of
     its section (the keys of the model there, filled or not) with the condition NTSchema uses for its own
-    suggestion (`internal/Suggestions`: a Levenshtein distance smaller than the length of the longer key, so
-    `x` and `y` are not close), ties broken by the order of the model; the two anomalies are linked only
+    suggestion (`internal/Suggestions` of NTSchema 0.1.0: the keys compared case-folded, a Levenshtein
+    distance **at most two** and smaller than the length of the longer key, so `x` and `y` are not close,
+    `timeout` is not a typo of `port`, and `PORT` is one), ties broken by the order of the model; the two anomalies are linked only
     when that closest key is one a `ntconfig:default-filled` anomaly of the same section filled. The unknown
     key then gets `did you mean "port"? "port" took its default value 25565`, the filled key gets `"prot"
     may be a typo of it`. Since the link names the closest declared key, which is the key NTSchema suggests
