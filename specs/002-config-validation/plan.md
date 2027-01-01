@@ -138,8 +138,8 @@ assume no release of B in between.
 | 1. Foundations | read-tree bridge, walker, categories, exception, warning report component, cache with first-use check, message hints | B merged or below in the stack |
 | 2. US1 + US2 report and receiver | absent keys filled and warned, validation in every load path and `validate`, precision loss, probes, backstop, explicit null, migrations, `VALIDATION` warning, logging per anomaly, unknown keys from the report | 1 |
 | 3. US4 strict mode | strict severities for the implicit conversions, per-call override, list paths, suggestion, differential test of the unknown keys | 2 |
-| 4. US3 constraints | night-config bump, check of R3 against the release, `DeclaredConstraints`, exclusive bounds and allowed values in B's seam, assertions exported, first use through night-config, evaluation of the read, write check on save, adapted fields, SC-002 | 3 and night-config specs 003 and 004 released |
-| 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 4 |
+| 4. US3 constraints | night-config bump, check of R3 against the release, `DeclaredConstraints`, exclusive bounds and allowed values in B's seam, assertions exported, first use through night-config, evaluation of the read, write check on save, adapted fields, SC-002; after the reorder, also the constraint parts of phase 5 (documentation, roadmap, quickstart, the second budget case) | 5 (stacked on it after the reorder) and night-config specs 003 and 004 released |
+| 5. Polish | budget test (SC-005), documentation (former FR-013 included), demo, roadmap, quickstart run | 3 (delivered before phase 4, see below) |
 
 If night-config 004 is late, phase 5 can be rebased below phase 4 (it touches no constraint code but its
 documentation section on constraints, which then waits for phase 4). **Applied** (decision of the owner,

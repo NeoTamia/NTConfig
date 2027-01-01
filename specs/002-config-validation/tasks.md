@@ -754,8 +754,10 @@ report and `"minimum": 1, "maximum": 65535` in the schema.
 local override, no snapshot), so phase 5 is delivered **before** phase 4, on `feature/002-config-validation-5`
 stacked on `feature/002-config-validation-3`. What needs the constraints waits for phase 4 and is done
 there: the constraints section of T054 (the six kinds, exclusive bounds, allowed values, the assertions
-exported, adapted fields, the save of an invalid object), T057 (C is delivered only with phase 4), and the
-constraint parts of T058 (quickstart steps on declared constraints). Each task below says what it leaves.
+exported, adapted fields, the save of an invalid object), T057 (C is delivered only with phase 4), the
+constraint parts of T058 (quickstart steps on declared constraints), and the second budget case of research
+R14 (constraints on 100 keys, measured and recorded, not asserted). Phase 4 will be stacked on
+`feature/002-config-validation-5`. Each task below says what it leaves.
 
 - [x] T053 Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationBudgetTest.kt`
   (SC-005, R14; accepted exception, plan Complexity Tracking: no red): a model of 1,000 keys (10 sections of
@@ -849,8 +851,8 @@ constraint parts of T058 (quickstart steps on declared constraints). Each task b
 | 1 Foundations | T001 to T017 | `feat/001-editor-schema-7` or `dev` | B: `generateSchema`, `SchemaShapes`, NTSchema |
 | 2 US1 + US2 | T018 to T034 | `feature/002-config-validation-1` | every foundation |
 | 3 US4 | T035 to T038 | `feature/002-config-validation-2` | the pipeline, the receiver |
-| 4 US3 | T039 to T052 | `feature/002-config-validation-3` | B's contributor seam; night-config 003 and 004 released |
-| 5 Polish | T053 to T059 | `feature/002-config-validation-4` | everything |
+| 4 US3 | T039 to T052 | `feature/002-config-validation-5` (after the reorder) | B's contributor seam; night-config 003 and 004 released |
+| 5 Polish | T053 to T059 | `feature/002-config-validation-3` (delivered before phase 4) | everything below; its constraint parts wait for phase 4 |
 
 If night-config 004 is late, phase 5 may be rebased under phase 4 (`gh stack`), its documentation of the
 constraints moved to phase 4. Applied: see the reorder note of phase 5.

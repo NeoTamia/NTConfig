@@ -137,6 +137,7 @@ config.yml is not a valid configuration: 3 error(s)
 ERROR $.servers[2].port [wrong-type] Expected integer, found "abc".
 ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "easy"; did you mean "EASY"?
 ERROR $.port [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
 ```
 
 ```java
@@ -148,7 +149,7 @@ try {
 ```
 
 `NTConfigValidationException` gives `file()`, `report()` and `operation()` (`LOAD`); its message is a
-header line and the lines of `report().format()`. Read `report().anomalies()`, `errors()` and
+header line and the lines of `report().format()`, warnings included. Read `report().anomalies()`, `errors()` and
 `warnings()` (`path()`, `category()`, `severity()`, `expected()`, `found()`) rather than the text of a
 message: the categories are stable, the messages are not. The exception is not serializable.
 
@@ -207,7 +208,9 @@ integer is limited to 64 bits; both forms load silently, a non-numeric text is a
 `no-alternative-matches`. The JSON parser rounds a number with more digits than a `double` holds
 before NTConfig sees it, and the JSON and TOML parsers wrap an integer beyond 64 bits silently
 (NeoTamia/night-config#67): NTConfig cannot report either. A primitive `float` takes an integer it cannot
-hold rounded (a warning), a boxed `Float` refuses it (an error): night-config treats them differently.
+hold rounded (a warning), a boxed `Float` refuses it (an error): night-config treats them differently. A
+decimal a `float` or a `Float` cannot hold exactly (`0.1`) is refused by both, a `ntconfig:precision-loss`
+error in every mode.
 
 ### Migrations and Saveable roots
 
@@ -256,8 +259,9 @@ field by field, like any other value, so this only concerns the model itself. Wh
 writes the file (a migration ran, missing values were merged, or the strategy is `OVERRIDE`) and with
 `loadAndUpdate`, which always writes, an unknown key is reported twice: by the load, in its
 `VALIDATION` warning, then by the save that removes it, as `UNKNOWN_KEYS` with its backup.
-`MigrationResult.unknownKeys()` lists the unknown keys of the load, and `MigrationResult.wasWritten()`
-tells whether the file was written.
+`MigrationResult.unknownKeys()` lists the unknown keys of the load (with `MergeStrategy.OVERRIDE`,
+whose content is not validated, those the save removes), and `MigrationResult.wasWritten()` tells
+whether the file was written.
 
 `MigrationResult.wasWritten()` is true whenever the call wrote the file: a migration, a merge of
 missing values, an `OVERRIDE`, a missing file created from the template, or the save that

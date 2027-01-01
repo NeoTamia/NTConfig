@@ -1,0 +1,46 @@
+=== 01-broken.yml
+01-broken.yml is not a valid configuration: 4 error(s)
+ERROR $.servers[1].port [wrong-type] Expected integer, found "abc".
+ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "easy"; did you mean "EASY"?
+ERROR $.port [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+ERROR $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
+
+=== 02-wrong-type.yml
+02-wrong-type.yml is not a valid configuration: 1 error(s)
+ERROR $.ratio [wrong-type] Expected integer, found "one".
+
+=== 03-bounds.yml
+03-bounds.yml is not a valid configuration: 1 error(s)
+ERROR $.port [out-of-range] Expected >= -2147483648 and <= 2147483647, found 3000000000.
+
+=== 04-enum.yml
+04-enum.yml is not a valid configuration: 1 error(s)
+ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "hardcore".
+
+=== 05-null.yml
+05-null.yml is not a valid configuration: 1 error(s)
+ERROR $.ratio [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+
+=== 06-typo.yml
+06-typo.yml is not a valid configuration: 1 error(s)
+ERROR $.dificulty [unknown-key] Unknown key "dificulty"; did you mean "difficulty"? if so, "difficulty" took its default value "NORMAL".
+WARNING $.difficulty [ntconfig:default-filled] Key "difficulty" is missing; the default value "NORMAL" is used; "dificulty" may be a typo of it.
+
+=== 07-list-item.yml
+07-list-item.yml is not a valid configuration: 1 error(s)
+ERROR $.servers[1].port [wrong-type] Expected integer, found 25566.5.
+
+=== 08-item-typo.yml
+08-item-typo.yml is not a valid configuration: 1 error(s)
+ERROR $.servers[1].hots [unknown-key] Unknown key "hots"; did you mean "host"? if so, "host" took its default value "localhost".
+WARNING $.servers[1].host [ntconfig:default-filled] Key "host" is missing; the default value "localhost" is used; "hots" may be a typo of it.
+
+=== 09-section.yml
+09-section.yml is not a valid configuration: 1 error(s)
+ERROR $.servers [wrong-type] Expected list, found "localhost".
+
+=== 10-several.yml
+10-several.yml is not a valid configuration: 2 error(s)
+ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found 3.
+ERROR $.ratio [wrong-type] Expected integer, found 2.5.
+

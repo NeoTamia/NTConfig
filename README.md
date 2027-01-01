@@ -69,6 +69,7 @@ config.yml is not a valid configuration: 3 error(s)
 ERROR $.servers[2].port [wrong-type] Expected integer, found "abc".
 ERROR $.difficulty [not-in-enum] Expected one of: "EASY", "NORMAL", "HARD", found "easy"; did you mean "EASY"?
 ERROR $.port [missing-value] Expected integer, found null; remove the key to use the default value, or accept null with @Nullable.
+WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"?
 ```
 
 `ntConfig.validate(path, MyConfig.class)` gives the same report without loading. See

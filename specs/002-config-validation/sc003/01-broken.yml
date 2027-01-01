@@ -1,0 +1,9 @@
+servers:
+  - host: localhost
+    port: 25565
+  - host: backup
+    port: "abc"
+difficulty: easy
+port:
+ratio: 1
+prot: 25565

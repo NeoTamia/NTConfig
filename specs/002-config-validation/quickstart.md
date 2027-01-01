@@ -56,7 +56,10 @@ does not know the code (an administrator), who fixes it from the output alone: t
 neither the code nor the documentation (SC-003), and only the file and the console output are given; then
 load it again (the demo
 does not rewrite an existing `broken.yml`; delete it to start again). Record in the PR of phase 5 the
-number of files fixed on the first attempt: SC-003 is met at 9 out of 10 or more.
+number of files fixed on the first attempt: SC-003 is met at 9 out of 10 or more. The ten files prepared in
+phase 5 are committed under [sc003/](sc003/) (`01-broken.yml` to `10-several.yml`), with the console
+output of their strict load in [sc003/outputs.txt](sc003/outputs.txt); copy them to
+`build/demo/sc003/` to run the check.
 
 ## 4. Strict mode
 
