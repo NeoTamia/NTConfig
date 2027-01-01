@@ -7,7 +7,8 @@ package re.neotamia.config;
  * and nothing is written: unknown keys, on a save as on a load, and an existing file that cannot be
  * parsed and that a save would overwrite. On a load and on {@code validate}, the implicit conversions are
  * errors too (spec 002): a whole decimal for an integer ({@code decimal-for-integer}) and a number a
- * floating-point field does not hold exactly ({@code ntconfig:precision-loss}), reported in an
+ * floating-point field does not hold exactly ({@code ntconfig:precision-loss}), and a duplicate item of a
+ * set, which a load drops ({@code duplicate}), reported in an
  * {@link NTConfigValidationException}. A key of the model that the file lacks stays a warning
  * ({@code ntconfig:default-filled}): it is filled with its default value in every mode.
  * <p>

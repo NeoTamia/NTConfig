@@ -1968,7 +1968,8 @@ public class NTConfig {
      * <p>
      * On a load and on {@code validate} (spec 002), strict mode also makes the implicit conversions errors
      * of the report: a whole decimal for an integer ({@code decimal-for-integer}) and a number a
-     * floating-point field does not hold exactly ({@code ntconfig:precision-loss}). The load then throws an
+     * floating-point field does not hold exactly ({@code ntconfig:precision-loss}), and a duplicate item of a
+     * set ({@code duplicate}). The load then throws an
      * {@link NTConfigValidationException} with every error, and the instance is left as it was. A key the
      * file lacks stays a warning ({@code ntconfig:default-filled}) in strict mode too.
      * <p>
