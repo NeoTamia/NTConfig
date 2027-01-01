@@ -68,7 +68,7 @@ maximum) is an error naming the field. Applied to `IntegerSchema.Builder` (value
 
 Derived: `fileName(version)` = `<baseName>-v<version>.schema.json`, or `<baseName>.schema.json` with no
 version; `resolve(version)` = location and file name joined by exactly one `/`; with the rules above it needs no
-encoding (the version text of `MigrationVersion` is digits and dots). The version text is
+encoding (the version text of `MigrationVersion` is digits and dots; leading zeros are kept, `007` gives `-v007`; a negative or invalid version, `-1` or `1.2`, makes `setSchemaReference` and `generateSchema` throw `NTConfigException` naming the model class). The version text is
 `MigrationVersion.getVersion()` (`3`, `1.2.0`).
 
 ### SchemaReferenceStyle (public)

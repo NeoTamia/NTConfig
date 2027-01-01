@@ -515,7 +515,8 @@ v3, with one reference line, and the saved file validates against the v3 schema.
   relative location give the references of contract schema-reference "Reference value". **Expected red**:
   the reference always uses the unversioned name.
 - [x] T054 [US2] Read, in `setSchemaReference`, the version of the default instance
-  (`VersionUtils.extractVersion`, once) and use it in `SchemaReferences.java`. **Done when**:
+  (`VersionUtils.extractVersion`, once) and use it for the reference (resolved by the
+  `SchemaReferenceSetting` record of `NTConfig.java`, which `SchemaReferences.java` receives as text). **Done when**:
   `./gradlew :modules:core:test --tests 'YamlSchemaReferenceVersionTest'`.
   **Commit (T053, T054)**: `feat(core): point the schema reference at the current version of the model`.
 - [x] T055 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReleaseTest.kt`

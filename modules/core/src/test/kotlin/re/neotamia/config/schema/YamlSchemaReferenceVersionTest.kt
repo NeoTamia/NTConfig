@@ -1,8 +1,10 @@
 package re.neotamia.config.schema
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import re.neotamia.config.NTConfig
+import re.neotamia.config.NTConfigException
 import re.neotamia.config.annotation.ConfigVersion
 import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationManager
@@ -38,6 +40,24 @@ class ServerV3 {
 
     @SerdeSkipSerializingIf(SkipSerIf.IS_NULL)
     var port: Int? = null
+}
+
+/** A version text that is neither an integer nor major.minor.patch. */
+class BadVersionModel {
+    @ConfigVersion
+    var version: String = "1.2"
+}
+
+/** A negative version. */
+class NegativeVersionModel {
+    @ConfigVersion
+    var version: Int = -1
+}
+
+/** A version with leading zeros, kept as written. */
+class LeadingZeroVersionModel {
+    @ConfigVersion
+    var version: String = "007"
 }
 
 class YamlSchemaReferenceVersionTest {
@@ -111,11 +131,39 @@ class YamlSchemaReferenceVersionTest {
         val ntConfig = v3Config()
         val loaded = ntConfig.load(file, ServerV3::class.java)
         assertEquals(2, loaded.version)
+        // A key version 3 added: the v2 schema, closed, refuses it; the reference names v3 (R19).
+        loaded.port = 25566
         ntConfig.save(file, loaded).close()
         assertEquals(listOf(v3Line), referenceLines(file))
         assertEquals(v3Line, file.readLines()[0])
         assertTrue(file.readText().contains("version: 2"), file.readText())
         assertEquals(emptyList(), validates(file, ntConfig, ServerV3::class.java))
+        assertTrue(validates(file, v2Config(), ServerV2::class.java).isNotEmpty(), "the v2 schema refuses the key v3 added")
+    }
+
+    @Test
+    fun `loadAndUpdate writes the reference of the current version`() {
+        val file = dir.resolve("updated.yml")
+        v2Config().save(file, ServerV2()).close()
+        v3Config().loadAndUpdate(file, ServerV3::class.java, ServerV3())
+        assertEquals(listOf(v3Line), referenceLines(file))
+        assertEquals(v3Line, file.readLines()[0])
+    }
+
+    @Test
+    fun `an invalid or negative version is refused, naming the model, and leading zeros are kept`() {
+        for (model in listOf(BadVersionModel(), NegativeVersionModel())) {
+            @Suppress("UNCHECKED_CAST")
+            val type = model.javaClass as Class<Any>
+            val reference = assertThrows<NTConfigException> { ntConfig().setSchemaReference(type, model, reference) }
+            assertTrue(reference.message!!.contains(type.name), reference.message)
+            val generation = assertThrows<NTConfigException> { ntConfig().generateSchema(type, model, yaml) }
+            assertTrue(generation.message!!.contains(type.name), generation.message)
+        }
+        val ntConfig = ntConfig().also { it.setSchemaReference(LeadingZeroVersionModel::class.java, reference) }
+        val file = dir.resolve("zeros.yml")
+        ntConfig.save(file, LeadingZeroVersionModel()).close()
+        assertEquals("# yaml-language-server: \$schema=https://example.org/schemas/server-v007.schema.json", file.readLines()[0])
     }
 
     @Test
