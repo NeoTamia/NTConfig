@@ -180,6 +180,12 @@ not checked, and a record root, which no load can fill, an error. A missing file
 `Path text`...). A `NaN` or an infinity loads into a `double`, an infinity into a `float`, as before;
 a `NaN` for a `float` or any non-finite number for another type is a `wrong-type`.
 
+A field whose read value night-config may replace or ignore is not type-checked by the validation: a read
+skip (`@SerdeSkipDeserializingIf` with `ALWAYS`, `CUSTOM`, `IS_EMPTY` or `IS_NULL`, or a conditional
+`@SerdeSkip`) or a read-phase `@SerdeDefault` (other than `IS_MISSING`). Night-config's own load decides,
+and a value it refuses is still reported (`ntconfig:deserialization` or `ntconfig:assertion`). The editor
+schema keeps the declared type of such a field.
+
 ### Absent keys
 
 A key of the model that the file lacks takes its default value, in memory only (the file and a
