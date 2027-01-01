@@ -6,7 +6,7 @@ source: NeoTamia/kotlin-template
 source_ref:
 prefer_branch: dev
 
-# Template files NTConfig has no counterpart for: a template change to one of them would otherwise
+# Template files NTConfig deliberately does not take: a template change to one of them would otherwise
 # create a file made only of conflict markers. Template fixes to these files never reach NTConfig.
 local_exclude_parent: NeoTamia/kotlin-template
 local_exclude:
@@ -18,3 +18,6 @@ local_exclude:
   # NTConfig's counterpart is `ModuleNames.kt`.
   - buildSrc/src/main/kotlin/ModuleCoordinates.kt
   - buildSrc/src/main/kotlin/TemplateCoordinates.kt
+  # Not used by NTConfig today.
+  - .github/ISSUE_TEMPLATE/config.yml
+  - gradle/gradle-daemon-jvm.properties
