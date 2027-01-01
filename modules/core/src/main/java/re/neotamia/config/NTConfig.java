@@ -1061,11 +1061,10 @@ public class NTConfig {
      *                           during the deserialization process
      */
     public <T> @NotNull T load(@NotNull Path path, @NotNull Class<T> clazz, @NotNull Strictness strictness) throws RuntimeException {
-        if (!Files.exists(path)) {
-            final T instance = instantiate(clazz);
-            if (detectsOnLoad(instance)) requireFile(path, clazz, instance);
-        }
-        try (FileConfig fileConfig = openFile(path, !Saveable.class.isAssignableFrom(clazz) && !SaveableCommented.class.isAssignableFrom(clazz))) {
+        // A Saveable root is told by its class, so its constructor runs once, in load(FileConfig, Class).
+        final boolean validated = !Saveable.class.isAssignableFrom(clazz) && !SaveableCommented.class.isAssignableFrom(clazz);
+        if (validated && !Files.exists(path)) requireFile(path, clazz, instantiate(clazz));
+        try (FileConfig fileConfig = openFile(path, validated)) {
             return load(fileConfig, clazz, strictness);
         }
     }

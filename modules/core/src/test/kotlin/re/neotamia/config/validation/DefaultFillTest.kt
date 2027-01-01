@@ -190,6 +190,30 @@ class DefaultFillTest {
         assertFalse(Files.exists(file))
     }
 
+    /** A Saveable root that counts its constructions. */
+    class CountingSaveable : re.neotamia.config.saveable.Saveable {
+        init {
+            built++
+        }
+
+        override fun save(config: re.neotamia.nightconfig.core.Config) {}
+
+        override fun load(config: re.neotamia.nightconfig.core.UnmodifiableConfig) {}
+
+        companion object {
+            var built = 0
+        }
+    }
+
+    @Test
+    fun aSaveableRootLoadedFromAMissingFileIsBuiltOnce() {
+        CountingSaveable.built = 0
+
+        ntConfig().load(tempDir.resolve("absent-saveable.yml"), CountingSaveable::class.java)
+
+        assertEquals(1, CountingSaveable.built)
+    }
+
     @Test
     fun anEmptyFileLoadsEveryDefault() {
         val ntConfig = NTConfig()
