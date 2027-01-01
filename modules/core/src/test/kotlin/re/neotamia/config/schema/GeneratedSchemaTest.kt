@@ -198,4 +198,13 @@ class GeneratedSchemaTest {
         assertTrue(Files.isSymbolicLink(link))
         assertEquals(schema.toJson(), target.readText())
     }
+
+    @Test
+    fun `a dangling symbolic link is refused with NoSuchFileException`(
+        @TempDir dir: java.nio.file.Path,
+    ) {
+        assumePosix(dir)
+        Files.createSymbolicLink(dir.resolve("p.schema.json"), dir.resolve("missing").resolve("target.json"))
+        assertThrows<java.nio.file.NoSuchFileException> { GeneratedSchema.of(document, null, listOf()).writeTo(dir, SchemaReference.of("schemas", "p")) }
+    }
 }

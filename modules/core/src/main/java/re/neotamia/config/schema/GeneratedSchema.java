@@ -124,14 +124,15 @@ public final class GeneratedSchema {
      * the directory if needed. Replaces an existing file through a temporary file in the same directory and
      * a rename, atomic when the file system supports it; the replaced file keeps its POSIX permissions, a
      * new one gets the default permissions, and a symbolic link is followed: the file it points to is
-     * replaced, the link is kept. Logs the warnings once per call through {@code System.Logger}
+     * replaced, the link is kept (a link to a file that does not exist is refused). Logs the warnings once per call through {@code System.Logger}
      * {@code "re.neotamia.config.schema"} at {@code WARNING}, one record per warning.
      *
      * @param directory the directory of the schema files
      * @param reference where the schema is published
      * @param dialect   the dialect to write
      * @return the written file
-     * @throws IOException when the directory or the file cannot be written
+     * @throws IOException when the directory or the file cannot be written; a {@code NoSuchFileException}
+     *                     when the file is a symbolic link to a file that does not exist
      */
     public @NotNull Path writeTo(@NotNull Path directory, @NotNull SchemaReference reference, @NotNull Dialect dialect) throws IOException {
         final SchemaDocument written = reference.isAbsolute() ? document.toBuilder().id(reference.resolve(version)).build() : document;
