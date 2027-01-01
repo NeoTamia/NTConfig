@@ -3,6 +3,10 @@ package re.neotamia.config;
 import org.jetbrains.annotations.NotNull;
 import re.neotamia.schema.validate.ValidationReport;
 
+import java.io.NotSerializableException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -13,6 +17,10 @@ import java.util.Objects;
  * <p>
  * The message is one header line naming the file and the number of errors, then the lines of
  * {@link ValidationReport#format()}, one per anomaly, warnings included.
+ * <p>
+ * It is not serializable: its report and its file are not, and a copy without them would break the
+ * non-null contract of {@link #report()} and {@link #file()}. Serializing it throws a
+ * {@link NotSerializableException}; log its message instead.
  */
 public final class NTConfigValidationException extends NTConfigException {
     /** What was refused. */
@@ -41,6 +49,16 @@ public final class NTConfigValidationException extends NTConfigException {
         this.file = file;
         this.report = report;
         this.operation = operation;
+    }
+
+    @Serial
+    private void writeObject(@NotNull ObjectOutputStream out) throws NotSerializableException {
+        throw new NotSerializableException(NTConfigValidationException.class.getName() + ": its report is not serializable");
+    }
+
+    @Serial
+    private void readObject(@NotNull ObjectInputStream in) throws NotSerializableException {
+        throw new NotSerializableException(NTConfigValidationException.class.getName() + ": its report is not serializable");
     }
 
     private static @NotNull String message(@NotNull Path file, @NotNull ValidationReport report, @NotNull Operation operation) {

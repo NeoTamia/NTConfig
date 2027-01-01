@@ -9,6 +9,7 @@ import re.neotamia.schema.validate.Severity
 import re.neotamia.schema.validate.ValidationReport
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import java.nio.file.Path as FilePath
@@ -73,5 +74,14 @@ class NTConfigValidationExceptionTest {
             "The object to save to config.yml is not valid: 2 error(s); nothing was written\n" + report.format(),
             exception.message,
         )
+    }
+
+    @Test
+    fun itIsNotSerializableSinceItsReportIsNot() {
+        val exception = NTConfigValidationException(file, report, NTConfigValidationException.Operation.LOAD)
+
+        assertFailsWith<java.io.NotSerializableException> {
+            java.io.ObjectOutputStream(java.io.ByteArrayOutputStream()).use { it.writeObject(exception) }
+        }
     }
 }
