@@ -2,12 +2,12 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 // Kotlin convention plugin for modules with production Kotlin, such as the optional extensions
 // shipped by the format modules.
-// Order matters: `kotlin("jvm")` is applied before `ntconfig-build`, otherwise `withSourcesJar()`
+// Order matters: `kotlin("jvm")` is applied before `ntconfig-java`, otherwise `withSourcesJar()`
 // runs before the Kotlin source directories exist, which produces a `-sources.jar` with
 // `main/`-prefixed paths and without resources.
 plugins {
     kotlin("jvm")
-    id("ntconfig-build")
+    id("ntconfig-java")
 }
 
 dependencies {

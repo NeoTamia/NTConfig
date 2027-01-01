@@ -1,11 +1,11 @@
 // Kotlin convention plugin for modules that only contain Kotlin in tests.
 // It keeps the stdlib out of the main classpath, so a `.kt` file dropped in `src/main` does not
 // silently compile, and it fails `check` when such a file appears.
-// Order matters: `kotlin("jvm")` is applied before `ntconfig-build` so the `-sources.jar` keeps
+// Order matters: `kotlin("jvm")` is applied before `ntconfig-java` so the `-sources.jar` keeps
 // plain `re/...` paths and includes resources.
 plugins {
     kotlin("jvm")
-    id("ntconfig-build")
+    id("ntconfig-java")
 }
 
 dependencies {

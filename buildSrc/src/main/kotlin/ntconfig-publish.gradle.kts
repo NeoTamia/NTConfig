@@ -4,7 +4,7 @@ import org.gradle.api.publish.tasks.GenerateModuleMetadata
 import org.gradle.internal.extensions.stdlib.capitalized
 
 // Publication convention plugin: a module is published only if it applies this plugin.
-// Keeping it out of `ntconfig-build` makes the intent explicit in the module's `plugins {}` block
+// Keeping it out of `ntconfig-java` makes the intent explicit in the module's `plugins {}` block
 // and keeps the publishing machinery away from the modules that are not published.
 //
 // Everything below is registered from `withPlugin`, and the artifact id is computed from the
@@ -130,7 +130,7 @@ pluginManager.withPlugin("java-library") {
                             url = "https://github.com/NeoTamia/NTConfig"
                         }
                     }
-                    // `withSourcesJar()` and `withJavadocJar()` are declared by `ntconfig-build`;
+                    // `withSourcesJar()` and `withJavadocJar()` are declared by `ntconfig-java`;
                     // publishing the java component is what adds them to the publication.
                     from(components["java"])
                 }

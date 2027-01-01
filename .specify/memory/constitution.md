@@ -62,7 +62,7 @@ module loaders (NeoForge, JPMS) refuse packages shared between JARs.
 ## Technical Constraints
 
 - Java 21 through the Gradle toolchains; Gradle multi-module project (`modules/`), build logic in
-  `buildSrc` (convention plugins `ntconfig-build`, `ntconfig-kotlin`,
+  `buildSrc` (convention plugins `ntconfig-java`, `ntconfig-kotlin`,
   `ntconfig-kotlin-tests` and `ntconfig-publish`).
 - Spotless is mandatory and MUST NOT be bypassed: Cleanthat, removal of the unused imports and annotation formatting for Java, ktlint
   for Kotlin. `./gradlew spotlessApply` after each modification.
