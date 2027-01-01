@@ -158,7 +158,7 @@ public final class SchemaReference {
      *                 ("v1:2/schemas") reads as absolute: write it "./v1:2/schemas"
      * @param baseName the start of the file names, non-blank, made of RFC 3986 unreserved characters
      *                 only (A-Z a-z 0-9 - . _ ~), and not a device name Windows
-     *                 reserves (CON, PRN, AUX, NUL, COM0-9, LPT0-9, any case)
+     *                 reserves (CON, PRN, AUX, NUL, COM0-9, LPT0-9, any case, even with an extension)
      * @throws IllegalArgumentException on an invalid location or base name
      */
     public static @NotNull SchemaReference of(@NotNull String location, @NotNull String baseName);

@@ -12,6 +12,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -149,7 +150,9 @@ public final class GeneratedSchema {
      * Replaces {@code target} as a save with {@code REPLACE_ATOMIC} does: a temporary file beside it, created
      * with the default permissions (the umask applies, as for any new file), then a rename, so that a crash
      * never leaves a truncated schema. An existing target keeps its POSIX permissions, when the file system
-     * has them. The rename is atomic when the file system supports it, a plain replace otherwise.
+     * has them, but takes the owner and group of the writer and loses its ACLs and extended attributes (a
+     * new file replaces it); a read-only target is replaced when its directory is writable. The rename is
+     * atomic when the file system supports it, a plain replace otherwise.
      */
     private static void writeAtomically(@NotNull Path target, @NotNull String json) throws IOException {
         final Path temporary = target.resolveSibling(target.getFileName() + "." + UUID.randomUUID() + ".tmp");
@@ -158,8 +161,13 @@ public final class GeneratedSchema {
                     StandardOpenOption.WRITE)) {
                 writer.write(json);
             }
-            if (Files.exists(target) && Files.getFileAttributeView(target, PosixFileAttributeView.class) != null)
-                Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(target));
+            if (Files.getFileAttributeView(target, PosixFileAttributeView.class) != null) {
+                try {
+                    Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(target));
+                } catch (NoSuchFileException e) {
+                    // No target (yet, or removed meanwhile): the new file keeps the default permissions.
+                }
+            }
             try {
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
