@@ -7,10 +7,9 @@ import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.schema.validate.Anomaly;
 import re.neotamia.schema.validate.Category;
-import re.neotamia.schema.validate.ValidationReport;
-
 import re.neotamia.schema.validate.PathSegment;
 import re.neotamia.schema.validate.Severity;
+import re.neotamia.schema.validate.ValidationReport;
 
 import java.lang.reflect.Type;
 import java.nio.file.Path;

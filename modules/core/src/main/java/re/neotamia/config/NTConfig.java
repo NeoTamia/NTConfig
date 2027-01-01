@@ -1980,8 +1980,9 @@ public class NTConfig {
      * the strict mode for that call only: {@link #save(Path, Object, Strictness)},
      * {@link #save(FileConfig, Object, Strictness)}, {@link #load(Path, Object, Strictness)},
      * {@link #load(Path, Class, Strictness)}, {@link #load(FileConfig, Class, Strictness)},
-     * {@link #migrateAndLoad(Path, Class, Object, MergeStrategy, Strictness)} and
-     * {@link #loadAndUpdate(Path, Class, Object, MergeStrategy, Strictness)}. The other overloads,
+     * {@link #migrateAndLoad(Path, Class, Object, MergeStrategy, Strictness)},
+     * {@link #loadAndUpdate(Path, Class, Object, MergeStrategy, Strictness)},
+     * {@link #validate(Path, Class, Strictness)} and {@link #validate(Path, Object, Strictness)}. The other overloads,
      * the ones taking a {@code String} path and the ones of {@code migrateAndLoad} and
      * {@code loadAndUpdate} without a merge strategy, always use the setting of the instance.
      *

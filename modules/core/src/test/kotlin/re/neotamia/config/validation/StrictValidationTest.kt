@@ -5,6 +5,8 @@ import re.neotamia.config.NTConfigCategories
 import re.neotamia.config.NTConfigValidationException
 import re.neotamia.config.NTConfigWarning
 import re.neotamia.config.Strictness
+import re.neotamia.config.backup.BackupManager
+import re.neotamia.config.migration.core.ConfigMigrationManager
 import re.neotamia.schema.validate.Category
 import re.neotamia.schema.validate.Severity
 import java.nio.file.Files
@@ -30,10 +32,15 @@ class StrictValidationTest {
     fun aStrictInstanceRefusesTheImplicitConversionsAndTheUnknownKeys() {
         val file = questionableFile()
         val before = Files.readString(file)
-        val ntConfig = validationNtConfig().also { it.setStrictMode(true) }
+        val ntConfig =
+            validationNtConfig().also {
+                it.setStrictMode(true)
+                it.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
+            }
         val instance = Root()
 
         val exception = assertFailsWith<NTConfigValidationException> { ntConfig.load(file, instance) }
+        assertFalse(Files.exists(tempDir.resolve("backups")), "no backup is taken")
 
         assertEquals(questionable, exception.report().errors().map { it.category() }.toSet())
         assertEquals(3, exception.report().errors().size)

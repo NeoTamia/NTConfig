@@ -47,6 +47,7 @@ class UnknownKeysDifferentialTest {
         var server: Server = Server()
         var servers: List<Server> = listOf(Server(), Server("b", 2))
         var byName: Map<String, Server> = mapOf("main" to Server())
+        var groups: Map<String, List<Server>> = mapOf("g" to listOf(Server(), Server("c", 3)))
     }
 
     private fun ntConfig(): NTConfig {
@@ -135,29 +136,43 @@ class UnknownKeysDifferentialTest {
                 it.set<Any>(listOf("server", "prot"), 2)
                 it.get<List<Config>>("servers")!![1].set<Any>("nmae", "x")
                 it.set<Any>(listOf("by-name", "main", "hots"), "y")
+                it.set<Any>(listOf("server", "it's"), 3)
+                it.get<Config>("groups")!!.get<List<Config>>("g")!![1].set<Any>("porrt", 4)
             }
 
-        assertAgree(file, Nested::class.java, listOf("$.stray", "$.server.prot", "$.servers[1].nmae", "$['by-name'].main.hots"))
+        assertAgree(
+            file,
+            Nested::class.java,
+            listOf("$.stray", "$.server.prot", "$.servers[1].nmae", "$['by-name'].main.hots", "$.server['it\\'s']", "$.groups.g[1].porrt"),
+        )
     }
 
     @Test
     fun aRootSchemaKeyIsUnknownToNeitherWhenTheModelDoesNotDeclareIt() {
-        val file = file("schema", Root(), json, "json") { it.set<Any>(listOf("\$schema"), "https://example.com/root.json") }
+        val file =
+            file("schema", Root(), json, "json") {
+                it.set<Any>(listOf("\$schema"), "https://example.com/root.json")
+                it.set<Any>("stray", 1)
+            }
 
-        assertAgree(file, Root::class.java, listOf())
+        assertAgree(file, Root::class.java, listOf("$.stray"))
     }
 
     @Test
     fun aVersionUnderALegacyVariantIsUnknownToNeither() {
-        val file = writeFile("legacy.yml", "configVersion: 3\nname: a\n")
+        val file = writeFile("legacy.yml", "configVersion: 3\nname: a\nstray: 1\n")
 
-        assertAgree(file, DefaultFillTest.VersionedModel::class.java, listOf())
+        assertAgree(file, DefaultFillTest.VersionedModel::class.java, listOf("$.stray"))
     }
 
     @Test
     fun aModelThatDeclaresTheRootSchemaKeyOwnsIt() {
-        val file = file("owner", SchemaOwnerModel(), json, "json") { it.set<Any>(listOf("\$schema"), "https://example.com/own.json") }
-        assertAgree(file, SchemaOwnerModel::class.java, listOf())
+        val file =
+            file("owner", SchemaOwnerModel(), json, "json") {
+                it.set<Any>(listOf("\$schema"), "https://example.com/own.json")
+                it.set<Any>("stray", 1)
+            }
+        assertAgree(file, SchemaOwnerModel::class.java, listOf("$.stray"))
 
         val wrong = file("owner-wrong", SchemaOwnerModel(), json, "json") { it.set<Any>(listOf("\$schema"), 3) }
         val error = ntConfig().validate(wrong, SchemaOwnerModel::class.java).errors().single()
@@ -192,6 +207,19 @@ class UnknownKeysDifferentialTest {
         assertFailsWith<NTConfigException> { ntConfig.save(file, loaded, Strictness.STRICT) }
 
         assertEquals(original, Files.readString(file))
+        assertTrue(!Files.exists(tempDir.resolve("backups")), "no backup is taken")
+    }
+
+    @Test
+    fun aSaveableRootIsTheOneModelWhereTheyDivergeByDesign() {
+        // Research R18: a Saveable root is not validated, so the report holds no unknown key, while the save
+        // compares the trees and removes it. Left out of the comparison of every other model.
+        val file = writeFile("saveable.yml", "name: a\nstray: 1\n")
+        val ntConfig = ntConfig()
+
+        assertTrue(ntConfig.validate(file, re.neotamia.config.validation.SaveableRoot::class.java).anomalies().isEmpty())
+        ntConfig.save(file, ntConfig.load(file, re.neotamia.config.validation.SaveableRoot::class.java)).close()
+        assertEquals(listOf("$.stray"), warnings.filter { it.kind() == NTConfigWarning.Kind.UNKNOWN_KEYS }.flatMap { it.unknownKeys() })
     }
 
     private fun writeFile(
