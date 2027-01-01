@@ -454,7 +454,7 @@ errors, globally or per call; `ntconfig:default-filled` stays a warning (R27).
 **Independent Test**: `lenient.yml` loads with two warnings in normal mode and fails with two errors in
 strict mode.
 
-- [ ] T035 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/StrictValidationTest.kt`
+- [x] T035 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/StrictValidationTest.kt`
   (US4 scenarios 2 to 4 and 6, FR-040, FR-041, FR-043, R12, contract report "Strict" column):
   `setStrictMode(true)` and `lenient.yml` plus `precise: 9007199254740993` fail with three errors
   (`unknown-key`, `decimal-for-integer`, `ntconfig:precision-loss`), nothing written, the instance
@@ -463,12 +463,12 @@ strict mode.
   server is at `$.servers[1].nmae` and its message contains `"host"` or the closest known key; `prot`
   suggests `"port"`. **Expected red**: in strict mode `decimal-for-integer` and `ntconfig:precision-loss`
   stay warnings and the load succeeds.
-- [ ] T036 [US4] Set the strict options (`decimal-for-integer -> ERROR`) in `ValidationModels.java` and
+- [x] T036 [US4] Set the strict options (`decimal-for-integer -> ERROR`) in `ValidationModels.java` and
   apply `withSeverity(NTConfigCategories.PRECISION_LOSS, ERROR)` to the merged report in strict mode in
   `ConfigValidation.java`; extend the Javadoc of `Strictness.java` and `NTConfig.setStrictMode` (contract
   java-api "Strictness"). **Done when**: `./gradlew :modules:core:test --tests 'StrictValidationTest'`.
   **Commit (T035, T036)**: `feat(core): make the implicit conversions errors in strict mode`.
-- [ ] T037 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/UnknownKeysDifferentialTest.kt` (R10,
+- [x] T037 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/UnknownKeysDifferentialTest.kt` (R10,
   FR-042, US4 scenarios 1 and 5; accepted exception to principle V, plan Complexity Tracking: no red): for
   every model of T002 and a file with unknown keys at the root, in a section, in a list item and in a map
   of sections, the `unknown-key` paths of `validate` equal `UnknownKeyDetector.findUnknownPaths` on the
@@ -479,7 +479,7 @@ strict mode.
   `UNKNOWN_KEYS` warning with `removing` true and a backup that holds the original bytes; a strict save
   writes nothing. **Done when**: `./gradlew :modules:core:test --tests 'UnknownKeysDifferentialTest'`
   passes on first run. **Commit**: `test(core): pin that the report and the save agree on unknown keys`.
-- [ ] T038 Gate of phase 3 (see Conventions).
+- [x] T038 Gate of phase 3 (see Conventions).
 
 ---
 

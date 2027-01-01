@@ -1966,6 +1966,13 @@ public class NTConfig {
      * untouched. When the same operation also migrated the file, the backup taken by the migration
      * is kept.
      * <p>
+     * On a load and on {@code validate} (spec 002), strict mode also makes the implicit conversions errors
+     * of the report: a whole decimal for an integer ({@code decimal-for-integer}) and a number a
+     * floating-point field does not hold exactly ({@code ntconfig:precision-loss}), and a duplicate item of a
+     * set ({@code duplicate}). The load then throws an
+     * {@link NTConfigValidationException} with every error, and the instance is left as it was. A key the
+     * file lacks stays a warning ({@code ntconfig:default-filled}) in strict mode too.
+     * <p>
      * A load cannot check the unknown keys of a root {@link Saveable} or {@link SaveableCommented}
      * model, since that would run its {@code save}: a strict load of such a model succeeds whatever
      * keys the file holds, and only the next save refuses them.
@@ -1974,8 +1981,9 @@ public class NTConfig {
      * the strict mode for that call only: {@link #save(Path, Object, Strictness)},
      * {@link #save(FileConfig, Object, Strictness)}, {@link #load(Path, Object, Strictness)},
      * {@link #load(Path, Class, Strictness)}, {@link #load(FileConfig, Class, Strictness)},
-     * {@link #migrateAndLoad(Path, Class, Object, MergeStrategy, Strictness)} and
-     * {@link #loadAndUpdate(Path, Class, Object, MergeStrategy, Strictness)}. The other overloads,
+     * {@link #migrateAndLoad(Path, Class, Object, MergeStrategy, Strictness)},
+     * {@link #loadAndUpdate(Path, Class, Object, MergeStrategy, Strictness)},
+     * {@link #validate(Path, Class, Strictness)} and {@link #validate(Path, Object, Strictness)}. The other overloads,
      * the ones taking a {@code String} path and the ones of {@code migrateAndLoad} and
      * {@code loadAndUpdate} without a merge strategy, always use the setting of the instance.
      *

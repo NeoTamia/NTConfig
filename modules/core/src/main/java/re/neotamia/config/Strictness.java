@@ -5,8 +5,14 @@ package re.neotamia.config;
  * <p>
  * In strict mode, what is otherwise a warning makes the call fail with an {@link NTConfigException}
  * and nothing is written: unknown keys, on a save as on a load, and an existing file that cannot be
- * parsed and that a save would overwrite. A load cannot check the unknown keys of a root
- * {@link re.neotamia.config.saveable.Saveable} or
+ * parsed and that a save would overwrite. On a load and on {@code validate}, the implicit conversions are
+ * errors too (spec 002): a whole decimal for an integer ({@code decimal-for-integer}) and a number a
+ * floating-point field does not hold exactly ({@code ntconfig:precision-loss}), and a duplicate item of a
+ * set, which a load drops ({@code duplicate}), reported in an
+ * {@link NTConfigValidationException}. A key of the model that the file lacks stays a warning
+ * ({@code ntconfig:default-filled}): it is filled with its default value in every mode.
+ * <p>
+ * A load cannot check the unknown keys of a root {@link re.neotamia.config.saveable.Saveable} or
  * {@link re.neotamia.config.saveable.SaveableCommented} model, since that would run its
  * {@code save}: a strict load of such a model succeeds whatever keys the file holds, and only the
  * next save refuses them.
@@ -23,12 +29,13 @@ public enum Strictness {
      */
     DEFAULT,
     /**
-     * Strict mode for this call, whatever the instance says: unknown keys and unreadable files fail.
+     * Strict mode for this call, whatever the instance says: unknown keys, unreadable files and implicit
+     * conversions fail.
      */
     STRICT,
     /**
-     * No strict mode for this call, whatever the instance says: unknown keys and unreadable files
-     * are reported as warnings.
+     * No strict mode for this call, whatever the instance says: unknown keys, unreadable files and
+     * implicit conversions are reported as warnings.
      */
     LENIENT
 }

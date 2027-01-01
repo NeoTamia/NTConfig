@@ -7,9 +7,9 @@ import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.schema.validate.Anomaly;
 import re.neotamia.schema.validate.Category;
-import re.neotamia.schema.validate.ValidationReport;
-
 import re.neotamia.schema.validate.PathSegment;
+import re.neotamia.schema.validate.Severity;
+import re.neotamia.schema.validate.ValidationReport;
 
 import java.lang.reflect.Type;
 import java.nio.file.Path;
@@ -72,7 +72,11 @@ final class ConfigValidation {
         anomalies.addAll(checks.anomalies());
         anomalies.addAll(fill.anomalies());
         final ModelValueWalker walker = validationModel.plan().walker();
-        final ValidationReport report = ReportMessages.rewrite(ValidationReport.of(anomalies), fill.filled(),
+        ValidationReport merged = ValidationReport.of(anomalies);
+        // Strict mode refuses the implicit conversions NTConfig checks too (research R12); a filled key stays a
+        // warning in every mode (R27).
+        if (strict) merged = merged.withSeverity(NTConfigCategories.PRECISION_LOSS, Severity.ERROR);
+        final ValidationReport report = ReportMessages.rewrite(merged, fill.filled(),
                 section -> declaredKeys(walker, model, section), isYaml(format));
         return new Outcome(fill.tree(), report, model, validationModel, fill.filled());
     }
