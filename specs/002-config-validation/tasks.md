@@ -235,7 +235,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   **Done when**: `./gradlew :modules:core:test --tests 'ValidationWarningTest' --tests
   'WarningsLogLinesTest'` and `./gradlew test`. **Commit (T020, T021)**: `feat(core)!: send the warnings of
   a load to the receiver as one report`.
-- [ ] T022 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/DefaultFillTest.kt`
+- [x] T022 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/DefaultFillTest.kt`
   (FR-009, US2 scenario 5, R27, data-model.md "Rules" 4): loading `missing.yml` as `Root`, in normal and in
   strict mode, succeeds; `port` has its default value, the section of `names` its default, the item server
   its default `port`; the `VALIDATION` warning holds exactly three `ntconfig:default-filled` warnings at
@@ -280,7 +280,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `$.site` with the hint `(from the defaults of BadDefaultModel)` (and no "remove the key" hint: the file
   does not hold the value), and with a file that gives a valid `site` loads. **Expected red**:
   the load fails with "Missing configuration entry" at the first absent key.
-- [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
+- [x] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
   tree; the values of the absent keys read lazily from the fill source of the call, field by field, or
   from fresh instances of section classes; the version key filled from the template on a migrating call,
   and on a plain load from a legacy key variant the tree holds (`VersionUtils.extractVersion`, moved to the
@@ -311,8 +311,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   them, R8; the test asserts category, severity, path and `found`, not the message); in JSON and TOML,
   `precise: 18446744073709551617` loads `1.0` with no anomaly, in a test named
   `jsonAndTomlWrapHugeIntegersKnownNightConfigGap` (the known parser gap of R8, plan open point 6, pinned so
-  a fix of night-config shows); `small: 16777217`
-  gives `ntconfig:precision-loss` ERROR;
+  a fix of night-config shows); `small: 16777217` (a primitive `float`, which the fork rounds silently)
+  gives `ntconfig:precision-loss` WARNING and loads `16777216`, the same value for a boxed `Float?` field
+  gives `ntconfig:precision-loss` ERROR (the fork refuses it), and `small: 0.1` gives ERROR (R8, measured on
+  night-config 3.12.0);
   `precise: .nan`, `precise: .inf` and `small: .inf` load with no anomaly, `small: .nan` gives `wrong-type`
   (the fork refuses a `NaN` for a `float`, R5), never `ntconfig:precision-loss`;
   `big: "123456789012345678901234567890"` and `big: 12` give no anomaly; `big: "abc"` gives

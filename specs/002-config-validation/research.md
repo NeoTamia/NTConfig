@@ -350,9 +350,16 @@ whole value validates alone").
   `Paths.get`, the `IllegalArgumentException` of an adapter); an `Error` propagates:
   - a field with a type adapter (`NTConfig.hasTypeAdapter`): `ntconfig:adapter`, the message of the
     adapter (edge case "fields converted by an adapter");
-  - a `float`/`Float` field: the fork refuses a lossy conversion (`RiskyNumberDeserializer`, "the
-    conversion would be lossy"); reported as `ntconfig:precision-loss` with severity ERROR in every mode,
-    since the load cannot proceed;
+  - a `float`/`Float` field: the value is converted alone; a conversion the fork refuses
+    (`RiskyNumberDeserializer`, "the conversion would be lossy", or no deserializer for a `BigInteger`) is a
+    `ntconfig:precision-loss` with severity ERROR in every mode, since the load cannot proceed; an integer
+    the conversion accepts but that `(float)` does not keep exactly is a `ntconfig:precision-loss` WARNING
+    (ERROR in strict mode), as for a `double`, expected `number exactly representable as a float`. A known
+    behaviour of night-config, measured on 3.12.0: the fork treats a boxed and a primitive float
+    differently. For a boxed `Float` it refuses a lossy `Integer` or `Long` (`16777217`); for a primitive
+    `float` it returns the integer unchanged and `Field.set` widens it to `16777216.0`, so such a file loads
+    today and is only warned (SC-004). A lossy `Double` (`0.1`, `NaN`) is refused for both, an infinity
+    accepted for both;
   - a type the fork reads from text that the schema of B does not decide (`Path`, `File` and `URI`, which
     B writes as plain `string()`s, and `URL`: B describes it with the `uri` format, which matches the read
     of the fork, `new URI(value).toURL()`, so a malformed address such as an unencoded space is an

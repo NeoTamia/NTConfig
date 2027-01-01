@@ -55,8 +55,12 @@ final class ConfigValidation {
         final ValidationModels.Model validationModel = ntConfig.validationModels().get(model, format, instance);
         final DefaultFiller.Result fill = new DefaultFiller(validationModel.plan().walker(), ntConfig.getSerdeContext(format),
                 ntConfig.getNamingStrategy(format)).fill(model, tree, source, migrating);
-        final ValidationReport base = validationModel.validator(strict).validate(ReadTreeValues.toJson(fill.tree()));
-        final List<Anomaly> anomalies = new ArrayList<>(base.anomalies());
+        final Object json = ReadTreeValues.toJson(fill.tree());
+        final ValidationReport base = validationModel.validator(strict).validate(json);
+        final ValueChecks.Result checks = ValueChecks.check(model, validationModel, fill.tree(), json, base, strict, ntConfig.getSerdeContext(format));
+        // In order: the schema, the checks of NTConfig, then the keys the fill gave a value.
+        final List<Anomaly> anomalies = new ArrayList<>(checks.report().anomalies());
+        anomalies.addAll(checks.anomalies());
         anomalies.addAll(fill.anomalies());
         return new Outcome(fill.tree(), ReportMessages.withSources(ValidationReport.of(anomalies), fill.filled()));
     }

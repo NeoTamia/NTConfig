@@ -45,7 +45,7 @@ Only present values are visited.
 | Kind | Fields | Failure gives |
 |---|---|---|
 | `ADAPTER` | `NTConfig.hasTypeAdapter(type)` | `ntconfig:adapter`, ERROR |
-| `FLOATING` | `float`, `Float`, `double`, `Double` (a lossy `float`, a `BigInteger` or `BigDecimal` read value the fork cannot read into either) | `ntconfig:precision-loss`, ERROR in every mode |
+| `FLOATING` | `float`, `Float`, `double`, `Double` (a conversion the fork refuses: a lossy `Float`, a `BigInteger` or `BigDecimal` read value; an integer a `double` or a primitive `float` takes rounded) | `ntconfig:precision-loss`: ERROR in every mode for a refused conversion, WARNING (ERROR in strict mode) for a rounded integer |
 | `TEXT_TYPE` | `Path`, `File`, `URI`, `URL` (plain `string()`s in B's schema, except `URL`, which B describes with the `uri` format: the type schema decides the malformed ones and the probe still catches an absolute URI `java.net.URL` refuses, such as an unknown protocol) | `invalid-format`, ERROR |
 | `UNREADABLE_TEXT` | a text for a type the fork cannot read from text and with no adapter (`OffsetDateTime`, `ZonedDateTime`, another `Temporal`, a type of the developer) | `ntconfig:deserialization`, ERROR: a model error, the message tells to register a type adapter (R8) |
 
