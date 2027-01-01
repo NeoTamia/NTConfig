@@ -40,6 +40,7 @@ class SchemaValueTypesTest {
             "https://x/y?v=1",
             "https://x/y#a",
             "https://x/y?",
+            "https://x/y#",
             "https://example.org/my schemas",
             "https://x/50%",
             " schemas ",
@@ -51,8 +52,10 @@ class SchemaValueTypesTest {
 
     @Test
     fun `a one-letter scheme is a Windows drive, refused`() {
-        val error = assertThrows<IllegalArgumentException> { SchemaReference.of("C:/schemas", "p") }
-        assertTrue(error.message!!.contains("file:///"), error.message)
+        for (location in listOf("C:/schemas", "c:", "d:schemas")) {
+            val error = assertThrows<IllegalArgumentException>(location) { SchemaReference.of(location, "p") }
+            assertTrue(error.message!!.contains("file:///"), error.message)
+        }
         assertTrue(SchemaReference.of("file:///C:/schemas", "p").isAbsolute)
     }
 

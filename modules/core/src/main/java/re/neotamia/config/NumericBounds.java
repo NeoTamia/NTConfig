@@ -86,6 +86,7 @@ final class NumericBounds {
      *
      * @param builder the builder of the key
      * @param owner   the key or field these bounds describe, named in the error
+     * @throws IllegalStateException when no integer lies inside the bounds
      */
     void applyTo(@NotNull IntegerSchema.Builder builder, @NotNull String owner) {
         final BigInteger min = minimum == null ? null : minimum.setScale(0, RoundingMode.CEILING).toBigIntegerExact();

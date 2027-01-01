@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 public final class SchemaReference {
     private static final Pattern UNRESERVED = Pattern.compile("[A-Za-z0-9._~-]+");
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:.*");
+    private static final Pattern DRIVE_LETTER = Pattern.compile("^[A-Za-z]:.*", Pattern.DOTALL);
     private static final Set<String> DEVICE_NAMES = Set.of("CON", "PRN", "AUX", "NUL", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5",
             "COM6", "COM7", "COM8", "COM9", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9");
 
@@ -38,7 +39,9 @@ public final class SchemaReference {
      * @param location a relative path ("schemas", "../schemas", with {@code /} separators) or an absolute
      *                 URI ("https://example.org/schemas/"): a URI reference (spaces and {@code %} encoded),
      *                 with no query, no fragment, and no drive letter ({@code C:/} reads as a scheme: use
-     *                 {@code file:///C:/...}); a trailing {@code /} is optional
+     *                 {@code file:///C:/...}); a trailing {@code /} is optional. A relative path whose
+     *                 first segment holds a colon ({@code v1:2/schemas}) reads as an absolute URI: write
+     *                 it {@code ./v1:2/schemas}
      * @param baseName the start of the file names, non-blank, made of RFC 3986 unreserved characters
      *                 only (A-Z a-z 0-9 - . _ ~), and not a device name Windows reserves (CON, PRN, AUX,
      *                 NUL, COM0-9, LPT0-9, any case, even with an extension)
@@ -51,6 +54,9 @@ public final class SchemaReference {
         if (location.isBlank()) throw new IllegalArgumentException("The location of a schema reference must not be blank.");
         if (location.indexOf('\\') >= 0)
             throw new IllegalArgumentException("The location of a schema reference uses '/' separators, found a '\\': " + location);
+        if (DRIVE_LETTER.matcher(location).matches())
+            throw new IllegalArgumentException("The location of a schema reference starts with a drive letter, which reads as a URI scheme: "
+                    + location + ". Use a relative path, or an absolute file URI such as file:///C:/schemas.");
         final URI uri;
         try {
             uri = new URI(location);
@@ -58,11 +64,8 @@ public final class SchemaReference {
             throw new IllegalArgumentException("The location of a schema reference is not a URI reference (encode its spaces and '%'): "
                     + location, e);
         }
-        if (location.indexOf('?') >= 0 || location.indexOf('#') >= 0 || uri.getRawQuery() != null || uri.getRawFragment() != null)
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null)
             throw new IllegalArgumentException("The location of a schema reference must have no query and no fragment: " + location);
-        if (uri.getScheme() != null && uri.getScheme().length() == 1)
-            throw new IllegalArgumentException("The location of a schema reference starts with a drive letter, which reads as a URI scheme: "
-                    + location + ". Use a relative path, or an absolute file URI such as file:///C:/schemas.");
         if (!UNRESERVED.matcher(baseName).matches())
             throw new IllegalArgumentException("The base name of a schema reference must be made of A-Z a-z 0-9 - . _ ~ only: '" + baseName + "'");
         final int dot = baseName.indexOf('.');
