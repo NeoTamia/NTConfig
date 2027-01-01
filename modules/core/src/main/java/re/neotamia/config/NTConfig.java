@@ -28,6 +28,7 @@ import re.neotamia.nightconfig.core.io.WritingMode;
 import re.neotamia.nightconfig.core.serde.*;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
@@ -58,7 +59,9 @@ public class NTConfig {
     private volatile @NotNull NamingStrategy namingStrategy = NamingStrategy.KEBAB_CASE;
     /** The naming strategies set per format type, in the order they were set. */
     private volatile @NotNull Map<Class<?>, NamingStrategy> formatNamingStrategies = Map.of();
+    /** The schema reference style of each format class (research R14), replaced whole on each change. */
     private volatile @NotNull Map<Class<?>, SchemaReferenceStyle> formatReferenceStyles = Map.of();
+    /** The schema reference of each model class, with its default instance, replaced whole on each change. */
     private volatile @NotNull Map<Class<?>, SchemaReferenceSetting> schemaReferences = Map.of();
     private volatile NTConfigWarningHandler warningHandler = NTConfigWarningHandler.logging();
     private volatile boolean strictMode;
@@ -329,7 +332,7 @@ public class NTConfig {
             if (fileTree != null) copyUserComments(fileTree, rendered);
             final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
             SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
-                    referenceSetting == null ? null : referenceSetting.reference().resolve(null));
+                    referenceSetting == null ? null : referenceSetting.reference().resolve(null), fileTree);
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
@@ -836,20 +839,25 @@ public class NTConfig {
     }
 
     /**
-     * Registers a configuration format with its associated file extensions.
+     * Registers a configuration format with its associated file extensions. A schema reference style
+     * already registered for its class (see {@link #registerFormat(ConfigFormat, SchemaReferenceStyle, String...)})
+     * is kept; otherwise its files carry no reference ({@link SchemaReferenceStyle#none()}).
      *
      * @param form       The configuration format to register; must not be null.
      * @param extensions The file extensions associated with the format; at least one must be provided.
      * @throws IllegalArgumentException If no extensions are provided.
      */
-    public void registerFormat(@NotNull ConfigFormat<?> form, @NotNull String... extensions) throws IllegalArgumentException {
-        registerFormat(form, SchemaReferenceStyle.none(), extensions);
+    public synchronized void registerFormat(@NotNull ConfigFormat<?> form, @NotNull String... extensions) throws IllegalArgumentException {
+        Objects.requireNonNull(form, "form");
+        if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
+        formatRegistry.register(form, extensions);
     }
 
     /**
      * Registers a configuration format with its file extensions and the way a schema reference is written
-     * in its files (research R14 of spec 001). The style is kept per format class: a format registered
-     * again replaces it.
+     * in its files (research R14 of spec 001). The style is kept per format class (an anonymous class, as
+     * night-config gives its JSON instances, counts as its superclass), and found for the subclasses too,
+     * as the naming strategies are: a format registered again with a style replaces it.
      *
      * @param format     the configuration format to register; must not be null
      * @param style      how its files carry a schema reference; {@link SchemaReferenceStyle#none()} for none
@@ -863,7 +871,7 @@ public class NTConfig {
         if (extensions.length == 0) throw new IllegalArgumentException("At least one extension must be provided");
         formatRegistry.register(format, extensions);
         final Map<Class<?>, SchemaReferenceStyle> updated = new LinkedHashMap<>(formatReferenceStyles);
-        updated.put(format.getClass(), style);
+        updated.put(styleClass(format), style);
         this.formatReferenceStyles = Collections.unmodifiableMap(updated);
     }
 
@@ -872,12 +880,29 @@ public class NTConfig {
      * {@code format}.
      *
      * @param format the format
-     * @return the style, {@link SchemaReferenceStyle#none()} when the class of the format was registered
-     *         without one, or not registered
+     * @return the style registered for the class of the format, or for the nearest superclass or
+     *         interface; {@link SchemaReferenceStyle#none()} when there is none
      */
     public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format) {
         Objects.requireNonNull(format, "format");
-        return formatReferenceStyles.getOrDefault(format.getClass(), SchemaReferenceStyle.none());
+        final Map<Class<?>, SchemaReferenceStyle> styles = formatReferenceStyles;
+        if (styles.isEmpty()) return SchemaReferenceStyle.none();
+        // The walk of getNamingStrategy(ConfigFormat): the class, its superclasses, then the interfaces.
+        for (Class<?> type = format.getClass(); type != null; type = type.getSuperclass()) {
+            final SchemaReferenceStyle style = styles.get(type);
+            if (style != null) return style;
+        }
+        for (final var entry : styles.entrySet()) {
+            if (entry.getKey().isInterface() && entry.getKey().isInstance(format)) return entry.getValue();
+        }
+        return SchemaReferenceStyle.none();
+    }
+
+    /** The class a style is registered under: the class of the format, or its superclass for an anonymous one. */
+    private static @NotNull Class<?> styleClass(@NotNull ConfigFormat<?> format) {
+        Class<?> type = format.getClass();
+        while (type.isAnonymousClass() && type.getSuperclass() != null) type = type.getSuperclass();
+        return type;
     }
 
     /**
@@ -897,7 +922,7 @@ public class NTConfig {
     public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference) {
         Objects.requireNonNull(type, "type");
         if (reference == null) {
-            setSchemaReference(type, null, null);
+            removeSchemaReference(type);
             return;
         }
         final Object defaults = tryNewInstance(type);
@@ -910,27 +935,36 @@ public class NTConfig {
     /**
      * Enables ({@code reference} not null) or disables (null) the schema reference of a model, as
      * {@link #setSchemaReference(Class, SchemaReference)} does, with the default instance given, for a model
-     * without a public no-argument constructor.
+     * without a public no-argument constructor. The reference applies to the saves of objects whose class
+     * is exactly {@code type}.
      *
      * @param <T>       the model type
      * @param type      the model class
-     * @param defaults  the default instance, whose version the reference names; ignored when
-     *                  {@code reference} is null
+     * @param defaults  the default instance, whose version the reference names; an instance of {@code type}
      * @param reference where the schemas of the model are published, or null to disable
-     * @throws NTConfigException with a non-null reference, when a root field of the model has, as its fixed
-     *                           key ({@code @SerdeKey}, {@code @SerdeConfig(key)}), the key of a root-key
-     *                           style registered on this instance, and serde does not ignore it
+     * @throws IllegalArgumentException when {@code defaults} is not an instance of {@code type}
+     * @throws NTConfigException        with a non-null reference, when a root field of the model has, as its
+     *                                  fixed key ({@code @SerdeKey}, {@code @SerdeConfig(key)}), the key of a
+     *                                  root-key style registered on this instance, and serde does not ignore it
      */
-    public synchronized <T> void setSchemaReference(@NotNull Class<T> type, @Nullable T defaults, @Nullable SchemaReference reference) {
+    public synchronized <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference) {
         Objects.requireNonNull(type, "type");
-        final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
+        Objects.requireNonNull(defaults, "defaults");
+        if (!type.isInstance(defaults))
+            throw new IllegalArgumentException("The default instance is a " + defaults.getClass().getName() + ", not a " + type.getName());
         if (reference == null) {
-            updated.remove(type);
-        } else {
-            Objects.requireNonNull(defaults, "defaults");
-            checkNoDeclaredRootKey(type);
-            updated.put(type, new SchemaReferenceSetting(reference, defaults));
+            removeSchemaReference(type);
+            return;
         }
+        checkNoDeclaredRootKey(type);
+        final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
+        updated.put(type, new SchemaReferenceSetting(reference, defaults));
+        this.schemaReferences = Collections.unmodifiableMap(updated);
+    }
+
+    private synchronized void removeSchemaReference(@NotNull Class<?> type) {
+        final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
+        updated.remove(type);
         this.schemaReferences = Collections.unmodifiableMap(updated);
     }
 
@@ -956,7 +990,7 @@ public class NTConfig {
             if (style instanceof SchemaReferenceStyle.RootKey rootKey) rootKeys.add(rootKey.key());
         if (rootKeys.isEmpty()) return;
         for (Class<?> owner = type; owner != null && owner != Object.class; owner = owner.getSuperclass()) {
-            for (final java.lang.reflect.Field field : owner.getDeclaredFields()) {
+            for (final Field field : owner.getDeclaredFields()) {
                 if (ConfigKeys.isIgnoredBySerde(field) || !ConfigKeys.hasFixedKey(field)) continue;
                 final String key = ConfigKeys.keyOf(field, NamingStrategy.IDENTITY);
                 if (rootKeys.contains(key))

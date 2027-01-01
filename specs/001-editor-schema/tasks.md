@@ -437,7 +437,9 @@ fixtures with the NTSchema validator against the generated schema.
 
 - [x] T045 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaReferenceStyleRegistrationTest.kt`
   (R14, data-model "SchemaReferenceStyle"): `registerFormat(format, style, ext)` records the style for the
-  format class (`getSchemaReferenceStyle(format)`), `registerFormat(format, ext)` gives `none()`;
+  format class (`getSchemaReferenceStyle(format)`), `registerFormat(format, ext)` gives `none()` (and, after the review of
+  phase 4, keeps a style already registered; the style is found for the other classes of the hierarchy,
+  fancy and minimal JSON share one);
   `setSchemaReference(type, ref)` then `getSchemaReference(type)` gives it back, `null` disables it;
   `setSchemaReference(type, defaults, ref)` works for a class without a public no-argument constructor,
   while `setSchemaReference(type, ref)` on such a class throws `NTConfigException` naming the other

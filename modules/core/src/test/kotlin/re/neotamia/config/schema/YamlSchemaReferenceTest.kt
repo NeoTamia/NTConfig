@@ -7,6 +7,7 @@ import re.neotamia.config.NTConfigWarning
 import re.neotamia.config.annotation.ConfigHeader
 import re.neotamia.config.backup.BackupManager
 import re.neotamia.config.migration.core.ConfigMigrationManager
+import re.neotamia.nightconfig.core.file.FileConfig
 import re.neotamia.nightconfig.yaml.YamlFormat
 import java.nio.file.Files
 import java.nio.file.Path
@@ -22,6 +23,9 @@ class HeaderModel {
     var name: String = "Config"
     var count: Int = 1
 }
+
+/** A model with no key. */
+class EmptyModel
 
 class YamlSchemaReferenceTest {
     @TempDir
@@ -93,8 +97,12 @@ class YamlSchemaReferenceTest {
         assertEquals(listOf(referenceLine), referenceLines(file))
         assertEquals(referenceLine, file.readLines()[0])
         assertEquals("# Hand header", file.readLines()[1])
+        val afterFirst = file.readText()
+        save(ntConfig(), file, HeaderModel())
+        assertEquals(afterFirst, file.readText(), "a second save changes nothing")
         repeat(10) { save(ntConfig(), file, HeaderModel()) }
         assertEquals(listOf(referenceLine), referenceLines(file))
+        assertEquals(afterFirst, file.readText())
     }
 
     @Test
@@ -111,7 +119,87 @@ class YamlSchemaReferenceTest {
         file.writeText("# yaml-language-server: \$schema=https://example.org/old.json\n# About the name\nname: a\ncount: 1\n")
         save(ntConfig(), file, HeaderModel())
         assertEquals(listOf(referenceLine), referenceLines(file))
-        assertTrue(file.readText().contains("# About the name"), file.readText())
+        val lines = file.readLines()
+        assertEquals("name: Config", lines[lines.indexOf("# About the name") + 1], file.readText())
+    }
+
+    @Test
+    fun `a reference glued to the first key of the file is removed, whatever the order of the model`() {
+        val file = dir.resolve("reordered.yml")
+        file.writeText("# yaml-language-server: \$schema=old.json\ncount: 2\nname: a\n")
+        save(ntConfig(), file, HeaderModel())
+        assertEquals(listOf(referenceLine), referenceLines(file), file.readText())
+    }
+
+    @Test
+    fun `empty comment lines of the header and of the first key are kept`() {
+        val file = dir.resolve("blank-lines.yml")
+        file.writeText("# a\n#\n# b\n#\n\n# About name\n#\nname: a\ncount: 1\n")
+        save(ntConfig(), file, HeaderModel())
+        val lines = file.readLines()
+        assertEquals(listOf(referenceLine, "# a", "#", "# b", "#", ""), lines.take(6), file.readText())
+        assertEquals(listOf("# About name", "#", "name: Config"), lines.drop(6).take(3), file.readText())
+    }
+
+    @Test
+    fun `a header that ends with a reference keeps its own empty lines`() {
+        val file = dir.resolve("reference-last.yml")
+        file.writeText("# H\n#\n# yaml-language-server: \$schema=old.json\n\nname: a\ncount: 1\n")
+        save(ntConfig(), file, HeaderModel())
+        assertEquals(listOf(referenceLine, "# H", "#", ""), file.readLines().take(4), file.readText())
+    }
+
+    @Test
+    fun `a file with no key loses its old reference from the comments it keeps`() {
+        val file = dir.resolve("no-keys.yml")
+        file.writeText("# yaml-language-server: \$schema=old.json\n# name: a\n")
+        save(ntConfig(), file, HeaderModel())
+        assertEquals(listOf(referenceLine), referenceLines(file), file.readText())
+    }
+
+    @Test
+    fun `CRLF input is read and rewritten with one reference`() {
+        val file = dir.resolve("crlf.yml")
+        file.writeText("# yaml-language-server: \$schema=old.json\r\n# Hand\r\n\r\nname: a\r\ncount: 1\r\n")
+        save(ntConfig(), file, HeaderModel())
+        assertEquals(listOf(referenceLine), referenceLines(file).map { it.trimEnd('\r') }, file.readText())
+    }
+
+    @Test
+    fun `a model with no key gets the reference alone`() {
+        val ntConfig = ntConfig().also { it.setSchemaReference(EmptyModel::class.java, reference) }
+        val file = dir.resolve("empty.yml")
+        save(ntConfig, file, EmptyModel())
+        assertEquals(referenceLine, file.readLines()[0])
+        save(ntConfig, file, EmptyModel())
+        assertEquals(listOf(referenceLine), referenceLines(file))
+    }
+
+    @Test
+    fun `save into a loaded FileConfig target writes one reference`() {
+        val file = dir.resolve("target.yml")
+        val ntConfig = ntConfig()
+        save(ntConfig, file, HeaderModel())
+        val target = FileConfig.of(file, YamlFormat.defaultInstance()).also { it.load() }
+        ntConfig.save(target, HeaderModel())
+        target.close()
+        assertEquals(listOf(referenceLine), referenceLines(file))
+        assertEquals(referenceLine, file.readLines()[0])
+    }
+
+    @Test
+    fun `loadAndUpdate and migrateAndLoad on a missing file write one reference`() {
+        val ntConfig = ntConfig()
+        val updated = dir.resolve("updated.yml")
+        updated.writeText("name: a\ncount: 1\n")
+        ntConfig.loadAndUpdate(updated, HeaderModel::class.java, HeaderModel())
+        assertEquals(referenceLine, updated.readLines()[0], updated.readText())
+        assertEquals(1, referenceLines(updated).size)
+
+        val missing = dir.resolve("missing.yml")
+        ntConfig.migrateAndLoad(missing, HeaderModel::class.java, HeaderModel())
+        assertEquals(referenceLine, missing.readLines()[0], missing.readText())
+        assertEquals(1, referenceLines(missing).size)
     }
 
     @Test

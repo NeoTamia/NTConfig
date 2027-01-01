@@ -56,13 +56,32 @@ class SchemaReferenceStyleRegistrationTest {
     }
 
     @Test
-    fun `the style is kept per format class, and replaced by a new registration`() {
+    fun `a style registered for a format is found for the other instances of its class hierarchy`() {
+        val ntConfig = NTConfig()
+        ntConfig.registerFormat(JsonFormat.fancyInstance(), SchemaReferenceStyle.rootKey("\$schema"), "json")
+        assertEquals(SchemaReferenceStyle.rootKey("\$schema"), ntConfig.getSchemaReferenceStyle(JsonFormat.minimalInstance()))
+        assertEquals(SchemaReferenceStyle.rootKey("\$schema"), ntConfig.getSchemaReferenceStyle(JsonFormat.emptyTolerantInstance()))
+        val other = YamlFormat.configuredInstance(YamlFormat.LOAD_SETTINGS, YamlFormat.DUMP_SETTINGS)
+        ntConfig.registerFormat(YamlFormat.defaultInstance(), SchemaReferenceStyle.headerLine("p="), "yml")
+        assertEquals(SchemaReferenceStyle.headerLine("p="), ntConfig.getSchemaReferenceStyle(other))
+    }
+
+    @Test
+    fun `a registration without a style keeps the style already registered, one with a style replaces it`() {
         val ntConfig = NTConfig()
         ntConfig.registerFormat(YamlFormat.defaultInstance(), SchemaReferenceStyle.headerLine("p="), "yml")
-        val other = YamlFormat.configuredInstance(YamlFormat.LOAD_SETTINGS, YamlFormat.DUMP_SETTINGS)
-        assertEquals(SchemaReferenceStyle.headerLine("p="), ntConfig.getSchemaReferenceStyle(other))
-        ntConfig.registerFormat(other, "yaml")
+        ntConfig.registerFormat(YamlFormat.defaultInstance(), "yaml")
+        assertEquals(SchemaReferenceStyle.headerLine("p="), ntConfig.getSchemaReferenceStyle(YamlFormat.defaultInstance()))
+        ntConfig.registerFormat(YamlFormat.defaultInstance(), SchemaReferenceStyle.none(), "yaml")
         assertEquals(SchemaReferenceStyle.none(), ntConfig.getSchemaReferenceStyle(YamlFormat.defaultInstance()))
+    }
+
+    @Test
+    fun `defaults must be an instance of the model class`() {
+        val ntConfig = NTConfig()
+        @Suppress("UNCHECKED_CAST")
+        val erased = Fixed::class.java as Class<Any>
+        assertThrows<IllegalArgumentException> { ntConfig.setSchemaReference(erased, PlainModel(), reference) }
     }
 
     @Test
@@ -84,6 +103,9 @@ class SchemaReferenceStyleRegistrationTest {
         assertEquals(reference, ntConfig.getSchemaReference(Fixed::class.java).get())
         // Disabling needs no default instance.
         ntConfig.setSchemaReference(Fixed::class.java, null)
+        assertFalse(ntConfig.getSchemaReference(Fixed::class.java).isPresent)
+        ntConfig.setSchemaReference(Fixed::class.java, Fixed("given"), reference)
+        ntConfig.setSchemaReference(Fixed::class.java, Fixed("given"), null)
         assertFalse(ntConfig.getSchemaReference(Fixed::class.java).isPresent)
     }
 

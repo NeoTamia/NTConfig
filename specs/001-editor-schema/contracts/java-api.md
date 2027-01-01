@@ -44,7 +44,11 @@ public class NTConfig {
      */
     public <T> void setSchemaReference(@NotNull Class<T> type, @Nullable SchemaReference reference);
 
-    /** Same, with the default instance given, for a model without a public no-argument constructor. */
+    /**
+     * Same, with the default instance given, for a model without a public no-argument constructor. The
+     * reference applies to the saves of objects whose class is exactly {@code type}.
+     * @throws IllegalArgumentException when {@code defaults} is not an instance of {@code type}
+     */
     public <T> void setSchemaReference(@NotNull Class<T> type, @NotNull T defaults, @Nullable SchemaReference reference);
 
     public @NotNull Optional<SchemaReference> getSchemaReference(@NotNull Class<?> type);
@@ -55,10 +59,16 @@ public class NTConfig {
     public void registerFormat(@NotNull ConfigFormat<?> format, @NotNull SchemaReferenceStyle style,
                                @NotNull String... extensions);
 
-    /** The reference style registered for the class of {@code format}; none() when there is none. */
+    /**
+     * The reference style registered for the class of {@code format}, else for its nearest superclass, else
+     * for an interface it implements (the walk of the naming strategies); none() when there is none. A
+     * style is registered under the class of the format, or under its superclass for an anonymous class
+     * (night-config's JSON instances), so fancy and minimal JSON share the style registered by the module.
+     */
     public @NotNull SchemaReferenceStyle getSchemaReferenceStyle(@NotNull ConfigFormat<?> format);
 
-    // Existing: registerFormat(ConfigFormat, String...) registers with SchemaReferenceStyle.none().
+    // Existing: registerFormat(ConfigFormat, String...) keeps a style already registered for the class
+    // (none() otherwise); the overload with a style replaces it.
 }
 
 public record NTConfigWarning(/* unchanged */) {
