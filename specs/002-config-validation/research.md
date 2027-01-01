@@ -641,8 +641,10 @@ whole value validates alone").
 
 ## R12. Strict mode as severity options
 
-- **Decision**: two `ValidationOptions` per validation model. Normal: `unknown-key -> WARNING`. Strict: the
-  defaults (`unknown-key` ERROR) plus `decimal-for-integer -> ERROR`. The NTConfig anomalies are built with
+- **Decision**: two `ValidationOptions` per validation model. Normal: `unknown-key -> WARNING` and
+  `duplicate -> WARNING` (a set drops a duplicate item silently on load, SC-004; decision of the owner after
+  the review of phase 2). Strict: the defaults (`unknown-key` and `duplicate` ERROR) plus
+  `decimal-for-integer -> ERROR`. The NTConfig anomalies are built with
   their default severity, then the merged report gets, in strict mode,
   `withSeverity(NTConfigCategories.PRECISION_LOSS, ERROR)`. The mode of a call is the existing
   `isStrict(Strictness)`: the instance setting (`setStrictMode`), overridden by `STRICT` or `LENIENT`

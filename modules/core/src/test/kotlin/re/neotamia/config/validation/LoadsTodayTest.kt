@@ -1,0 +1,75 @@
+package re.neotamia.config.validation
+
+import org.junit.jupiter.api.io.TempDir
+import re.neotamia.config.NTConfigCategories
+import re.neotamia.config.NTConfigValidationException
+import re.neotamia.config.NTConfigWarning
+import re.neotamia.config.Strictness
+import re.neotamia.config.annotation.ConfigVersion
+import re.neotamia.config.backup.BackupManager
+import re.neotamia.config.migration.core.ConfigMigrationManager
+import re.neotamia.nightconfig.core.CommentedConfig
+import re.neotamia.nightconfig.core.Config
+import re.neotamia.nightconfig.core.serde.annotations.SerdeAssert
+import re.neotamia.nightconfig.core.serde.annotations.SerdeDefault
+import re.neotamia.nightconfig.core.serde.annotations.SerdeSkipDeserializingIf
+import re.neotamia.schema.validate.Category
+import re.neotamia.schema.validate.Severity
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Files the previous version loads keep loading (SC-004 of spec 002): the cases of the review of phase 2 where
+ * the validation refused, or the fill broke, what night-config converts.
+ */
+class LoadsTodayTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val warnings = mutableListOf<NTConfigWarning>()
+
+    private fun ntConfig() =
+        validationNtConfig().also {
+            it.setWarningHandler { warning -> warnings.add(warning) }
+            it.migrationManager = ConfigMigrationManager(BackupManager(tempDir.resolve("backups")))
+        }
+
+    private fun anomalies() = warnings.filter { it.kind() == NTConfigWarning.Kind.VALIDATION }.flatMap { it.report().anomalies() }
+
+    class SetModel {
+        var v: Set<String> = setOf("a")
+        var nums: Set<Int> = setOf(1)
+        var modes: Set<Difficulty> = setOf(Difficulty.EASY)
+    }
+
+    @Test
+    fun aDuplicateInASetIsAWarningAndLoadsDeduplicated() {
+        val files =
+            mapOf(
+                "yml" to "v: [a, b, a]\nnums: [1, 1.0]\nmodes: [EASY, EASY]\n",
+                "json" to """{"v": ["a", "b", "a"], "nums": [1, 1], "modes": ["EASY", "EASY"]}""",
+                "toml" to "v = [\"a\", \"b\", \"a\"]\nnums = [1, 1]\nmodes = [\"EASY\", \"EASY\"]\n",
+            )
+        for ((extension, text) in files) {
+            warnings.clear()
+            val file = writeFile(tempDir, "set.$extension", text)
+
+            val loaded = ntConfig().load(file, SetModel::class.java)
+
+            assertEquals(setOf("a", "b"), loaded.v, extension)
+            assertEquals(setOf(1), loaded.nums, extension)
+            assertEquals(setOf(Difficulty.EASY), loaded.modes, extension)
+            val duplicates = anomalies().filter { it.category() == Category.DUPLICATE }
+            assertEquals(3, duplicates.size, "$extension: ${anomalies()}")
+            assertTrue(duplicates.all { it.severity() == Severity.WARNING })
+
+            val strict = assertFailsWith<NTConfigValidationException> { ntConfig().load(file, SetModel::class.java, Strictness.STRICT) }
+            assertTrue(strict.report().errors().any { it.category() == Category.DUPLICATE }, extension)
+        }
+    }
+}

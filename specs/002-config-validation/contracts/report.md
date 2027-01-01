@@ -26,6 +26,7 @@ NTSchema writes it (`$['server-port']` for a key with a hyphen), on a load and o
 | unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
 | key of the model absent from the file, filled with its default (FR-009, R27) | `ntconfig:default-filled` | WARNING | WARNING | `key "port"` | `<absent>` |
 | absent key with no default to fill (inside a list item whose class has no default instance) | `missing-key` | ERROR | ERROR | `key "host"` | `<absent>` |
+| duplicate item of a set (`Set`, `HashSet`, `uniqueItems` of B): the load drops it silently | `duplicate` | WARNING | ERROR | `unique items` | `"a"` |
 | whole decimal for an integer (FR-010) | `decimal-for-integer` | WARNING | ERROR | `integer` | `25565.0` |
 | integer losing precision as a `double` (FR-011) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a double` | `9007199254740993` |
 | YAML integer beyond a signed 64-bit integer (from `9223372036854775808`), or a big decimal from a tree changed in memory, at a `double`/`float` field: the fork has no conversion for it (FR-011, R8); JSON and TOML wrap such an integer silently, a known gap | `ntconfig:precision-loss` | ERROR | ERROR | `number a double can read (a signed 64-bit integer or a decimal)` | `18446744073709551617`, `<integer of 1329 bits>` |

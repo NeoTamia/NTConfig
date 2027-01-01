@@ -38,9 +38,16 @@ import java.util.concurrent.atomic.AtomicLong;
  * a load uses it, together with the file.
  */
 final class ValidationModels {
-    /** The options of the normal mode: an unknown key is a warning (research R12). */
-    private static final ValidationOptions NORMAL = ValidationOptions.builder().severity(Category.UNKNOWN_KEY, Severity.WARNING).build();
-    /** The options of the strict mode: the defaults of NTSchema, an unknown key is an error. */
+    /**
+     * The options of the normal mode (research R12): an unknown key is a warning, and so is a duplicate item of
+     * a set, which the load drops silently (a file that loads today must load, SC-004).
+     */
+    private static final ValidationOptions NORMAL = ValidationOptions.builder().severity(Category.UNKNOWN_KEY, Severity.WARNING)
+            .severity(Category.DUPLICATE, Severity.WARNING).build();
+    /**
+     * The options of the strict mode: the defaults of NTSchema, where an unknown key and a duplicate item of a
+     * set are errors.
+     */
     private static final ValidationOptions STRICT = ValidationOptions.defaults();
 
     private final NTConfig ntConfig;
