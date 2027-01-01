@@ -18,17 +18,27 @@ public final class JsonModule {
     private static final SchemaReferenceStyle SCHEMA_REFERENCE_STYLE = SchemaReferenceStyle.rootKey("$schema");
 
     /**
+     * The format {@link #register(NTConfig)} registers: the fancy JSON writer, with a parser that reads an
+     * empty file (zero bytes) as a file with every key absent, which a load then fills with the defaults.
+     * Kept in one field: {@code JsonFormat.emptyTolerantInstance()} returns a new object on each call, and a
+     * second instance would be a second format of the registry.
+     */
+    private static final JsonFormat<?> DEFAULT_FORMAT = JsonFormat.emptyTolerantInstance();
+
+    /**
      * Utility class.
      */
     private JsonModule() {}
 
     /**
-     * Registers the default JSON format (fancy) with the default extensions.
+     * Registers the default JSON format with the default extensions: the fancy JSON writer, with a parser
+     * that reads an empty file as a file with every key absent (a file of whitespace only is still a parse
+     * error). {@code register(config, JsonFormat.fancyInstance())} keeps the parse error of an empty file.
      *
      * @param config the NTConfig instance to register on
      */
     public static void register(@NotNull NTConfig config) {
-        register(config, JsonFormat.fancyInstance(), DEFAULT_EXTENSIONS.clone());
+        register(config, DEFAULT_FORMAT, DEFAULT_EXTENSIONS.clone());
     }
 
     /**

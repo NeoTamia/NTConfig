@@ -2,6 +2,7 @@ package re.neotamia.config;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import re.neotamia.nightconfig.core.Config;
 import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.schema.validate.Anomaly;
@@ -15,7 +16,8 @@ import java.util.Objects;
 
 /**
  * The validation of a read tree before it is deserialized (research R2 of spec 002): the validation model
- * of the class and the format, the tree as a JSON value, the validator of the mode, one report.
+ * of the class and the format, the absent keys filled in a copy of the tree, the copy as a JSON value, the
+ * validator of the mode, one report.
  */
 final class ConfigValidation {
     private final NTConfig ntConfig;
@@ -28,38 +30,57 @@ final class ConfigValidation {
     }
 
     /**
-     * Validates a read tree against the model.
+     * The filled tree of a call and its report.
      *
-     * @param tree     the read tree, after the migrations if any
-     * @param model    the model class, not a {@code Saveable} root
-     * @param format   the format of the file
-     * @param instance the instance of the call, for a class without a public no-argument constructor
-     * @param strict   whether the call runs in strict mode
-     * @return the report
+     * @param tree   the filled copy of the read tree, the one to deserialize
+     * @param report the report of the filled tree
      */
-    @NotNull ValidationReport report(@NotNull UnmodifiableConfig tree, @NotNull Class<?> model, @NotNull ConfigFormat<?> format,
-                                     @Nullable Object instance, boolean strict) {
+    record Outcome(@NotNull Config tree, @NotNull ValidationReport report) {}
+
+    /**
+     * Fills the absent keys of a read tree and validates the filled copy against the model (research R2 and
+     * R27 of spec 002).
+     *
+     * @param tree      the read tree, after the migrations if any; not modified
+     * @param model     the model class, not a {@code Saveable} root
+     * @param format    the format of the file
+     * @param source    where the values of the absent keys come from
+     * @param instance  the instance of the call, for a class without a public no-argument constructor
+     * @param strict    whether the call runs in strict mode
+     * @param migrating whether the call is a migrating one (the version key then comes from the source)
+     * @return the filled tree and its report
+     */
+    @NotNull Outcome validate(@NotNull UnmodifiableConfig tree, @NotNull Class<?> model, @NotNull ConfigFormat<?> format,
+                              @NotNull DefaultFiller.Source source, @Nullable Object instance, boolean strict, boolean migrating) {
         final ValidationModels.Model validationModel = ntConfig.validationModels().get(model, format, instance);
-        return validationModel.validator(strict).validate(ReadTreeValues.toJson(tree));
+        final DefaultFiller.Result fill = new DefaultFiller(validationModel.plan().walker(), ntConfig.getSerdeContext(format),
+                ntConfig.getNamingStrategy(format)).fill(model, tree, source, migrating);
+        final ValidationReport base = validationModel.validator(strict).validate(ReadTreeValues.toJson(fill.tree()));
+        final List<Anomaly> anomalies = new ArrayList<>(base.anomalies());
+        anomalies.addAll(fill.anomalies());
+        return new Outcome(fill.tree(), ReportMessages.withSources(ValidationReport.of(anomalies), fill.filled()));
     }
 
     /**
-     * Validates a read tree and refuses it when the report holds an error.
+     * Fills and validates a read tree, and refuses it when the report holds an error.
      *
-     * @param file     the file the tree was read from
-     * @param tree     the read tree
-     * @param model    the model class, not a {@code Saveable} root
-     * @param format   the format of the file
-     * @param instance the instance of the call, for a class without a public no-argument constructor
-     * @param strict   whether the call runs in strict mode
-     * @return the report, which holds no error
+     * @param file      the file the tree was read from
+     * @param tree      the read tree; not modified
+     * @param model     the model class, not a {@code Saveable} root
+     * @param format    the format of the file
+     * @param source    where the values of the absent keys come from
+     * @param instance  the instance of the call, for a class without a public no-argument constructor
+     * @param strict    whether the call runs in strict mode
+     * @param migrating whether the call is a migrating one
+     * @return the filled tree and its report, which holds no error
      * @throws NTConfigValidationException when the report holds an error
      */
-    @NotNull ValidationReport check(@NotNull Path file, @NotNull UnmodifiableConfig tree, @NotNull Class<?> model,
-                                    @NotNull ConfigFormat<?> format, @Nullable Object instance, boolean strict) {
-        final ValidationReport report = report(tree, model, format, instance, strict);
-        if (!report.isSuccess()) throw new NTConfigValidationException(file, report, NTConfigValidationException.Operation.LOAD);
-        return report;
+    @NotNull Outcome check(@NotNull Path file, @NotNull UnmodifiableConfig tree, @NotNull Class<?> model, @NotNull ConfigFormat<?> format,
+                           @NotNull DefaultFiller.Source source, @Nullable Object instance, boolean strict, boolean migrating) {
+        final Outcome outcome = validate(tree, model, format, source, instance, strict, migrating);
+        if (!outcome.report().isSuccess())
+            throw new NTConfigValidationException(file, outcome.report(), NTConfigValidationException.Operation.LOAD);
+        return outcome;
     }
 
     /**

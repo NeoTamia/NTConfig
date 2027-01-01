@@ -738,10 +738,13 @@ whole value validates alone").
   declaration, and a default value **that NTConfig builds itself** which violates a night-config
   constraint (004 is new, so no model with such a constraint loaded before, and no file can make such a
   default valid). Everything else about a default value (a failed `@SerdeAssert`, which exists today; a
-  shape the strict schema refuses, such as a `null` list item or a default `URL` B's `uri` format refuses,
-  which B reports with an `ADDRESS_DEFAULT_REFUSED` warning; any value of an instance the caller passes)
+  shape the strict schema refuses, such as a default `URL` B's `uri` format refuses, which B reports with a
+  `DEFAULT_REFUSED` warning and no `default` keyword; any value of an instance the caller passes)
   **never refuses the model**: a load whose file gives every key never uses the default, and it loads
-  today (SC-004). Such a value is checked only where a load uses it, together with the file (R27).
+  today (SC-004). Such a value is checked only where a load uses it, together with the file (R27). A null
+  in a default is no such shape: B makes a list item or a section key nullable when the written default
+  holds a null there (B R8), so the fill of that default is valid; only a default B could not render (an
+  instance whose render fails, described with no rendered value) leaves such an item non-nullable.
 - **Decision**: filling the cache entry of a model runs, before any file is read, in this order (B's
   generation renders the default instance, and that render already asserts on write, since `@SerdeAssert`
   defaults to the phase `BOTH`, and, with 004, checks the constraints of the write, C2; so the checks come
@@ -1140,7 +1143,9 @@ whole value validates alone").
 - **Decision**: a constraint or a read-phase assertion is **not exported** when the schema cannot give the
   verdict of night-config; the generation then adds a `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at the
   path of the field (B R11), with a message naming the reason, and the evaluation of R9 keeps checking it
-  at load (the report stays complete; only the editor misses it). The cases:
+  at load (the report stays complete; only the editor misses it). The nullability of B R8 already follows
+  the written default: a list item or a section key holding a null in the rendered default is nullable, so
+  a null there is never refused by the schema. The cases:
   - **adapted fields** (R26): the written form is unknown;
   - **`BigInteger` and `BigDecimal`**: B writes `anyOf(integer() | number(), string().pattern(...))` (B
     type mapping), and no keyword bounds a numeric text. The bounds go on the numeric member only; the text

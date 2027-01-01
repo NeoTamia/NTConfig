@@ -182,14 +182,17 @@ class YamlSkipSerializingTest {
     }
 
     @Test
-    fun `the missing key of a value the serializer never skips still fails`() {
+    fun `the missing key of a value the serializer never skips is filled with its default and warned`() {
         val ntConfig = newNtConfig()
         val path = tempDir.resolve("primitive.yml")
         Files.writeString(path, "name: x\n")
 
-        // A pending condition is never met on a primitive: its missing key is a genuinely missing one.
-        assertFailsWith<NTConfigException> { ntConfig.load(path, SkippedPrimitive::class.java) }
-        assertTrue(reports.isEmpty(), reports.toString())
+        // A pending condition is never met on a primitive: its missing key is a genuinely missing one,
+        // which spec 002 (research R27) fills with its default value and reports, instead of failing.
+        val loaded = ntConfig.load(path, SkippedPrimitive::class.java)
+        assertEquals(25565, loaded.port)
+        assertEquals(listOf(listOf<String>()), reports)
+        assertEquals("name: x\n", path.readText())
         assertEquals(0, backups())
     }
 }

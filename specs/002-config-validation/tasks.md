@@ -90,8 +90,9 @@ the public report types, the warning change, the messages, the cache of the vali
   `@SerdeAssert(CUSTOM, customCheck = "notBlank")` (Kotlin form), a check refusing a blank text, and the defaults
   `"a"` and `"b"`, valid in both phases; a `CUSTOM` assertion, never exported to the schema, R25, so the
   backstop and the scratch cases of T026 and T032 stay the same once T045 exports `NOT_EMPTY`), `BadDefaultModel`
-  (`names: List<String?> = listOf("a", null)`: the item type is nullable in Kotlin so it compiles, and the
-  schema of B, which reads no Kotlin nullability, refuses the null item), a
+  (`site: URL = URL("https://example.com/a b")`: an address with a space, which B's `uri` format refuses, B
+  leaving the `default` out with a `DEFAULT_REFUSED` warning; not a null list item, which B makes nullable
+  when the written default holds one, B R8), a
   `Saveable` root, a `LegacyV1` / `CurrentV2` pair with one renamed key and its migration step, `InheritedModel` (a model extending a base class
   that declares `host`), `SchemaOwnerModel` (a
   root `String` field with `@SerdeKey("\$schema")`, the `$` escaped in the Kotlin string, B R16). Fixtures
@@ -171,8 +172,9 @@ the public report types, the warning change, the messages, the cache of the vali
   entry; (`Root`, JSON) another; each of `registerTypeAdapter`, both `setNamingStrategy`,
   `clearNamingStrategy`, both `registerFormat` makes the next get build a new entry; `normal` reports an
   unknown key as WARNING, `strict` as ERROR; the first get of `BadDefaultModel` builds an entry and throws
-  nothing (its null list item is not a first-use error, R15: a file that gives `names` loads; T022 checks
-  that a file without it reports `$.names[1]` with the hint `(from the defaults of BadDefaultModel)`).
+  nothing (its refused address is not a first-use error, R15: a file that gives `site` loads; T022 checks
+  that a file without it reports `invalid-format` at `$.site` with the hint `(from the defaults of
+  BadDefaultModel)`).
   **Expected red**: does not compile.
 - [x] T016 Create `modules/core/src/main/java/re/neotamia/config/ValidationModels.java` (data-model.md
   `Validation model.plan`, filled with the fields, keys and probe kinds of `ModelValueWalker`; per instance,
@@ -192,7 +194,7 @@ receiver once per load.
 **Independent Test**: load `three-errors.yml`: one `NTConfigValidationException` with three errors at their
 paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATION` warning.
 
-- [ ] T018 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/LoadReportTest.kt` (US1
+- [x] T018 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/LoadReportTest.kt` (US1
   scenarios 1 to 5 and 7, SC-001, data-model.md "Pipeline of a load"), in YAML, JSON and TOML
   (`three-errors.*`): `load(path, Root::class.java)` throws `NTConfigValidationException` whose `errors()`
   are exactly `$.servers[2].port` `wrong-type` (expected `integer`, found `"abc"`), `$.difficulty`
@@ -201,7 +203,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   bounds of `int`); `load(path, instance)` leaves every field of the instance at its default;
   `valid.*` loads, and `validate` would be empty (asserted in T032). **Expected red**: the load throws the
   night-config `NTConfigException` of the first error, not an `NTConfigValidationException`.
-- [ ] T019 [US1] Create `modules/core/src/main/java/re/neotamia/config/ConfigValidation.java` (R2: model
+- [x] T019 [US1] Create `modules/core/src/main/java/re/neotamia/config/ConfigValidation.java` (R2: model
   from `ValidationModels`, `ReadTreeValues`, the validator of the mode, merge) and call it in
   `NTConfig.load(Path, T, Strictness)` and `load(FileConfig, Class, Strictness)` before `loadFromConfig`,
   for a model that is not a `Saveable` root (R18); the other `load` overloads delegate to these two. The
@@ -210,7 +212,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   report instead (`unknown-key` errors). **Done when**: `./gradlew :modules:core:test --tests
   'LoadReportTest'` and `./gradlew test`. **Commit (T018, T019)**: `feat(core): validate the file before
   loading it and report every error`.
-- [ ] T020 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationWarningTest.kt`
+- [x] T020 [US2] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidationWarningTest.kt`
   (US2 scenarios 1 to 4, FR-020 to FR-022, data-model.md `NTConfigWarning.kind`, `.unknownKeys`,
   `.removing`, `.backupPath`): loading `lenient.yml` with a recording handler gives exactly one warning,
   kind `VALIDATION`, the file, a report with exactly `$.prot` `unknown-key` and `$.ratio`
@@ -220,9 +222,11 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   the package-private `Warnings.logLines(warning)` of a `VALIDATION` warning gives one line per anomaly,
   `"<file>: <line of format()>"`, and one line for the other kinds. **Expected red**: the
   handler receives one `UNKNOWN_KEYS` warning and nothing for `ratio`.
-- [ ] T021 [US2] Deliver the warnings of the report once per load as `Kind.VALIDATION` from
+- [x] T021 [US2] Deliver the warnings of the report once per load as `Kind.VALIDATION` from
   `ConfigValidation`; remove the load-side `reportUnknownKeysOnLoad` (the save keeps
-  `UnknownKeyDetector`, R10); fill `MigrationResult.unknownKeys()` from the `unknown-key` paths; log a
+  `UnknownKeyDetector`, R10); fill `MigrationResult.unknownKeys()` from the `unknown-key` paths (moved to
+  T031: `migrateAndLoad` is validated only there, so until then its no-write path still reports
+  `UNKNOWN_KEYS`); log a
   `VALIDATION` warning as one record per anomaly in `Warnings.java` (`logLines`); update the load
   expectations of the existing tests (`YamlLoadUnknownKeysTest`, `YamlStrictnessTest`,
   `JsonUnknownKeysTest` and the core tests that expect `UNKNOWN_KEYS` on a load) to `VALIDATION`; drop the
@@ -271,10 +275,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   (`missing-value` at `$.names[1]`, hint `(from the given instance)`); a second instance of that class with
   the same validating signature but a valid `names`, loaded after it, fills that key with no anomaly
   (nothing of the first instance is kept); a root model with `@SerdeAssert(NOT_EMPTY) name = ""`
-  (a public no-argument constructor) loads a file that gives `name`, and a file without it reports `name`
-  with the hint `(from the defaults of <class>)`; `BadDefaultModel` with a file without `names` reports
-  `$.names[1]` (a `missing-value` for the null item) with the hint `(from the defaults of BadDefaultModel)`,
-  and with a file that gives `names` loads. **Expected red**:
+  (a public no-argument constructor) loads a file that gives `name` (the file without it is reported
+  through the backstop: T026); `BadDefaultModel` with a file without `site` reports `invalid-format` at
+  `$.site` with the hint `(from the defaults of BadDefaultModel)` (and no "remove the key" hint: the file
+  does not hold the value), and with a file that gives a valid `site` loads. **Expected red**:
   the load fails with "Missing configuration entry" at the first absent key.
 - [ ] T023 [US2] Create `modules/core/src/main/java/re/neotamia/config/DefaultFiller.java` (a copy of the
   tree; the values of the absent keys read lazily from the fill source of the call, field by field, or
@@ -291,7 +295,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   tests that compare the format instance updated),
   and the validating signature of R14 in the cache key of `ValidationModels.java` for classes without a
   public no-argument constructor, and run it in `ConfigValidation.java` before the validation, deserializing the filled copy
-  with the serde context of the format; add `DEFAULT_FILLED` to `NTConfigCategories.java`. **Done when**:
+  with the serde context of the format; apply `ReportMessages.withSources` to the merged report (the
+  `(from ...)` hints, which only the fill gives; the full `ReportMessages.rewrite` is T029); add
+  `DEFAULT_FILLED` to `NTConfigCategories.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'DefaultFillTest' --tests 'NTConfigCategoriesTest'`,
   `./gradlew :modules:json:test --tests 'JsonEmptyFileTest'` and `./gradlew test`. **Commit (T022, T023)**: `feat(core)!: fill the absent keys with their default value
   and warn`.
@@ -345,8 +351,10 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   section, one at the mapped path of that section (`$.section`, the outer loop wraps it); a
   `ValueDeserializer` whose `deserialize` throws is wrapped by the field loop and gives its anomaly at the
   mapped key path (`$.<key>`, R4); no test sees a bare `SerdeException`, a raw runtime exception or a plain
-  `NTConfigException`. **Expected red**: the adapter error is a plain `NTConfigException` of the first
-  field.
+  `NTConfigException`; a root model with `@SerdeAssert(NOT_EMPTY) name = ""` (the model of T022) and a file
+  without `name` reports one `ntconfig:assertion` at `$.name` through the backstop with the hint
+  `(from the defaults of <class>)` (moved from T022, which has no backstop yet). **Expected red**: the
+  adapter error is a plain `NTConfigException` of the first field.
 - [ ] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
   `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (the Java field chain of the
   exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), with a
@@ -360,8 +368,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   gives `missing-value`; null for the `@Nullable` field and for the null-default field gives no anomaly;
   the absence of `port` gives one `ntconfig:default-filled` warning and no error; `valid.yml`, `lenient.yml` and `conversions.yml` (files the previous
   version loads) load in normal mode (SC-004). **Expected red**: the message has no hint (`ReportMessages` is not
-  in the pipeline).
-- [ ] T029 [US1] Apply `ReportMessages` to the merged report in `ConfigValidation.java`. **Done when**:
+  in the pipeline: T023 applies only `ReportMessages.withSources`).
+- [ ] T029 [US1] Apply `ReportMessages.rewrite` (the `missing-value` and YAML hints, the typo link) to the
+  merged report in `ConfigValidation.java`, instead of `withSources`. **Done when**:
   `./gradlew :modules:core:test --tests 'ExplicitNullTest' --tests 'LoadReportTest'`. **Commit (T028,
   T029)**: `feat(core): tell how to fix a null value`.
 - [ ] T030 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/MigrationValidationTest.kt`
@@ -388,7 +397,9 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   first exception.
 - [ ] T031 [US1] Fill (T023) and validate the migrated tree in `NTConfig.migrateAndLoad` (private overload)
   after `migrateRaw` and `moveLegacyVersion`, before the merge, throwing before any save, except with
-  `MergeStrategy.OVERRIDE` (R13); wrap `loadFromMergedConfig` in the backstop (T027). **Done when**:
+  `MergeStrategy.OVERRIDE` (R13); fill `MigrationResult.unknownKeys()` from the `unknown-key` paths of the
+  report (moved from T021) and drop the load-side `reportUnknownKeysOnLoad`; wrap `loadFromMergedConfig` in
+  the backstop (T027). **Done when**:
   `./gradlew :modules:core:test --tests 'MigrationValidationTest'` and `./gradlew test`.
   **Commit (T030, T031)**: `feat(core): validate the migrated content and write nothing when it fails`.
 - [ ] T032 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ValidateApiTest.kt`

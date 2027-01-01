@@ -23,6 +23,7 @@ import re.neotamia.nightconfig.core.ConfigFormat;
 import re.neotamia.nightconfig.core.UnmodifiableCommentedConfig;
 import re.neotamia.nightconfig.core.UnmodifiableConfig;
 import re.neotamia.nightconfig.core.file.FileConfig;
+import re.neotamia.nightconfig.core.file.FormatDetector;
 import re.neotamia.nightconfig.core.io.ParsingException;
 import re.neotamia.nightconfig.core.io.WritingException;
 import re.neotamia.nightconfig.core.io.WritingMode;
@@ -770,6 +771,11 @@ public class NTConfig {
      * {@code VALIDATION} warning; the file is left as it is. In strict mode the unknown keys are errors. A
      * {@link Saveable} or {@link SaveableCommented} model is not validated: its unknown keys are reported
      * by the next save.
+     * <p>
+     * A key of the model that the file lacks takes its default value (the value of the instance given, or
+     * the defaults of the class), in memory only, and is reported as one {@code ntconfig:default-filled}
+     * warning; a file of a path that does not exist is refused with an {@link NTConfigException}, never
+     * created, and an existing file that cannot be parsed too.
      *
      * @param <T>      the type of the configuration object
      * @param path     the path to the configuration file; must not be null
@@ -801,18 +807,54 @@ public class NTConfig {
      */
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance, @NotNull Strictness strictness) throws RuntimeException {
         final boolean strict = isStrict(strictness);
+        if (detectsOnLoad(instance)) requireFile(path, instance.getClass(), instance);
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             final Conversion conversion = conversion(fileConfig.configFormat());
-            fileConfig.load();
             if (!detectsOnLoad(instance)) {
+                fileConfig.load();
                 loadFromConfig(fileConfig, instance, conversion);
                 return instance;
             }
-            // Validated before anything is deserialized: a refused load leaves the instance as it was.
-            final ValidationReport report = validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(), instance, strict);
-            loadFromConfig(fileConfig, instance, conversion);
-            warnValidation(path, report);
+            readFile(fileConfig);
+            // Validated before anything is deserialized: a refused load leaves the instance as it was. The
+            // absent keys keep the values of the instance (research R27 of spec 002).
+            final ConfigValidation.Outcome outcome = validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(),
+                    DefaultFiller.Source.instance(instance), instance, strict, false);
+            deserializeTree(outcome.tree(), instance, conversion);
+            warnValidation(path, outcome.report());
             return instance;
+        }
+    }
+
+    /**
+     * The checks a plain load makes before it reads a file (research R15, R27 of spec 002): the first use of
+     * the model, so that a refused model gives its own error first, then the existence of the file, which a
+     * plain load never creates.
+     *
+     * @param path     the file
+     * @param model    the model class, not a {@code Saveable} root
+     * @param instance the instance of the call, or the one the load builds
+     * @throws NTConfigException when the file does not exist
+     */
+    private void requireFile(@NotNull Path path, @NotNull Class<?> model, @NotNull Object instance) {
+        final ConfigFormat<?> format = FormatDetector.detect(path);
+        if (format != null) validationModels.get(model, format, instance);
+        if (!Files.exists(path))
+            throw new NTConfigException("The configuration file " + path + " does not exist: a load never creates it. Create it, or use"
+                    + " migrateAndLoad, which writes the template when the file is missing.");
+    }
+
+    /**
+     * Reads a file to load; a file that cannot be parsed is refused with an {@link NTConfigException}
+     * naming it, and nothing is written.
+     *
+     * @param fileConfig the file configuration to read
+     */
+    private static void readFile(@NotNull FileConfig fileConfig) {
+        try {
+            fileConfig.load();
+        } catch (ParsingException e) {
+            throw new NTConfigException(unparseableOnLoadMessage(fileConfig.getNioPath(), e), e);
         }
     }
 
@@ -828,6 +870,11 @@ public class NTConfig {
      * {@code VALIDATION} warning; the file is left as it is. In strict mode the unknown keys are errors. A
      * {@link Saveable} or {@link SaveableCommented} model is not validated: its unknown keys are reported
      * by the next save.
+     * <p>
+     * A key of the model that the file lacks takes its default value (the value of the instance given, or
+     * the defaults of the class), in memory only, and is reported as one {@code ntconfig:default-filled}
+     * warning; a file of a path that does not exist is refused with an {@link NTConfigException}, never
+     * created, and an existing file that cannot be parsed too.
      *
      * @param <T>   the type of the configuration object
      * @param path  the path to the configuration file; must not be null
@@ -855,6 +902,10 @@ public class NTConfig {
      *                           during the deserialization process
      */
     public <T> @NotNull T load(@NotNull Path path, @NotNull Class<T> clazz, @NotNull Strictness strictness) throws RuntimeException {
+        if (!Files.exists(path)) {
+            final T instance = instantiate(clazz);
+            if (detectsOnLoad(instance)) requireFile(path, clazz, instance);
+        }
         try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
             return load(fileConfig, clazz, strictness);
         }
@@ -872,6 +923,11 @@ public class NTConfig {
      * {@code VALIDATION} warning; the file is left as it is. In strict mode the unknown keys are errors. A
      * {@link Saveable} or {@link SaveableCommented} model is not validated: its unknown keys are reported
      * by the next save.
+     * <p>
+     * A key of the model that the file lacks takes its default value (the value of the instance given, or
+     * the defaults of the class), in memory only, and is reported as one {@code ntconfig:default-filled}
+     * warning; a file of a path that does not exist is refused with an {@link NTConfigException}, never
+     * created, and an existing file that cannot be parsed too.
      *
      * @param <T>        the type of the configuration object
      * @param fileConfig the file configuration to load; must not be null
@@ -901,22 +957,50 @@ public class NTConfig {
     public <T> @NotNull T load(@NotNull FileConfig fileConfig, @NotNull Class<T> clazz, @NotNull Strictness strictness)
             throws RuntimeException {
         final boolean strict = isStrict(strictness);
-        T instance;
-        try {
-            instance = clazz.getDeclaredConstructor().newInstance();
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to create instance of class: " + clazz.getName(), e);
-        }
+        final T instance = instantiate(clazz);
         final Conversion conversion = conversion(fileConfig.configFormat());
-        fileConfig.load();
         if (!detectsOnLoad(instance)) {
+            fileConfig.load();
             loadFromConfig(fileConfig, instance, conversion);
             return instance;
         }
-        final ValidationReport report = validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(), instance, strict);
-        loadFromConfig(fileConfig, instance, conversion);
-        warnValidation(fileConfig.getNioPath(), report);
+        // The first use of the model comes before the file is read (research R15 of spec 002).
+        validationModels.get(clazz, fileConfig.configFormat(), instance);
+        readFile(fileConfig);
+        final ConfigValidation.Outcome outcome = validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(),
+                DefaultFiller.Source.defaultsOf(instance), instance, strict, false);
+        deserializeTree(outcome.tree(), instance, conversion);
+        warnValidation(fileConfig.getNioPath(), outcome.report());
         return instance;
+    }
+
+    /**
+     * Creates the instance {@code load(Path, Class)} fills, through the no-argument constructor.
+     *
+     * @param clazz the model class
+     * @return the new instance
+     */
+    private static <T> @NotNull T instantiate(@NotNull Class<T> clazz) {
+        try {
+            return clazz.getDeclaredConstructor().newInstance();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to create instance of class: " + clazz.getName(), e);
+        }
+    }
+
+    /**
+     * Deserializes a validated and filled tree into a model object that is not a {@code Saveable} root.
+     *
+     * @param tree       the filled tree
+     * @param instance   the object to fill
+     * @param conversion the naming strategy and the context of the format of the file
+     */
+    private <T> void deserializeTree(@NotNull Config tree, @NotNull T instance, @NotNull Conversion conversion) throws NTConfigException {
+        try {
+            conversion.serdeContext().getDeserializer().deserializeFields(tree, instance);
+        } catch (SerdeException e) {
+            throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("deserialize", instance.getClass().getName(), e), e);
+        }
     }
 
     /**

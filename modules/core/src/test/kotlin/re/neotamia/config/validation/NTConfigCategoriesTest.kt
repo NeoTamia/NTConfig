@@ -29,4 +29,7 @@ class NTConfigCategoriesTest {
 
     @Test
     fun deserializationIsAnError() = check(NTConfigCategories.DESERIALIZATION, "ntconfig:deserialization", Severity.ERROR)
+
+    @Test
+    fun defaultFilledIsAWarning() = check(NTConfigCategories.DEFAULT_FILLED, "ntconfig:default-filled", Severity.WARNING)
 }

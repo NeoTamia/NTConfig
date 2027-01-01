@@ -6,7 +6,6 @@ import re.neotamia.schema.validate.Anomaly;
 import re.neotamia.schema.validate.Category;
 import re.neotamia.schema.validate.Path;
 import re.neotamia.schema.validate.PathSegment;
-import re.neotamia.schema.validate.Severity;
 import re.neotamia.schema.validate.ValidationReport;
 
 import java.util.ArrayList;
@@ -27,7 +26,7 @@ import java.util.function.Function;
  */
 final class ReportMessages {
     /** The category of a key filled with its default value. */
-    static final Category DEFAULT_FILLED = Category.of("ntconfig:default-filled", Severity.WARNING);
+    private static final Category DEFAULT_FILLED = NTConfigCategories.DEFAULT_FILLED;
 
     private static final String MISSING_VALUE_HINT = "remove the key to use the default value, or accept null with @Nullable";
     private static final String YAML_BOOLEAN_HINT = "YAML 1.2 reads yes/no/on/off as text; write true or false";
@@ -49,6 +48,30 @@ final class ReportMessages {
     record FilledKey(@NotNull Path path, @NotNull String value, @NotNull String source) {}
 
     /**
+     * Adds to the messages of a report the source of a value filled from the defaults: an anomaly at or
+     * below a filled key names where its value came from ({@code (from the defaults of Root)}), since the
+     * file does not hold it. The filled anomalies themselves are unchanged.
+     *
+     * @param report the merged report
+     * @param filled the keys the fill gave a value
+     * @return the report with the sources named, in the same order
+     */
+    static @NotNull ValidationReport withSources(@NotNull ValidationReport report, @NotNull List<FilledKey> filled) {
+        if (filled.isEmpty()) return report;
+        final Map<Path, FilledKey> fills = fills(filled);
+        final List<Anomaly> rewritten = new ArrayList<>();
+        for (final Anomaly anomaly : report.anomalies())
+            rewritten.add(anomaly.category().equals(DEFAULT_FILLED) ? anomaly : withSource(anomaly, fills));
+        return ValidationReport.of(rewritten);
+    }
+
+    private static @NotNull Map<Path, FilledKey> fills(@NotNull List<FilledKey> filled) {
+        final Map<Path, FilledKey> fills = new LinkedHashMap<>();
+        for (final FilledKey key : filled) fills.put(key.path(), key);
+        return fills;
+    }
+
+    /**
      * Rewrites the messages of a report: the hint of a {@code missing-value}, the YAML 1.2 hint of a text
      * read for a boolean, the link between a typo and the key it filled, and the source of a value filled
      * from the defaults.
@@ -61,8 +84,7 @@ final class ReportMessages {
      */
     static @NotNull ValidationReport rewrite(@NotNull ValidationReport report, @NotNull List<FilledKey> filled,
                                              @NotNull Function<Path, List<String>> declaredKeys, boolean yaml) {
-        final Map<Path, FilledKey> fills = new LinkedHashMap<>();
-        for (final FilledKey key : filled) fills.put(key.path(), key);
+        final Map<Path, FilledKey> fills = fills(filled);
         final List<Anomaly> anomalies = report.anomalies();
         final Map<Path, String> typoOf = new LinkedHashMap<>();
         final Map<Integer, FilledKey> linked = new LinkedHashMap<>();
@@ -86,7 +108,7 @@ final class ReportMessages {
                 final String typo = typoOf.get(anomaly.path());
                 rewritten.add(typo == null ? anomaly : withMessage(anomaly, clause(anomaly.message(), "\"" + typo + "\" may be a typo of it")));
             } else {
-                rewritten.add(withSource(hinted(anomaly, yaml), fills));
+                rewritten.add(withSource(filledSource(anomaly, fills) != null ? anomaly : hinted(anomaly, yaml), fills));
             }
         }
         return ValidationReport.of(rewritten);
@@ -101,13 +123,22 @@ final class ReportMessages {
         return anomaly;
     }
 
-    /** The source of the value of the deepest filled key at or above an anomaly, appended to its message. */
+    /**
+     * The source of the value of the deepest filled key at or above an anomaly, appended to its message. The
+     * hints about the file (remove the key, YAML booleans) are not given there: the file does not hold it.
+     */
     private static @NotNull Anomaly withSource(@NotNull Anomaly anomaly, @NotNull Map<Path, FilledKey> fills) {
+        final FilledKey fill = filledSource(anomaly, fills);
+        return fill == null ? anomaly : withMessage(anomaly, note(anomaly.message(), fill.source()));
+    }
+
+    /** The deepest filled key at or above an anomaly, or null. */
+    private static @Nullable FilledKey filledSource(@NotNull Anomaly anomaly, @NotNull Map<Path, FilledKey> fills) {
         for (Optional<Path> path = Optional.of(anomaly.path()); path.isPresent(); path = path.get().parent()) {
             final FilledKey fill = fills.get(path.get());
-            if (fill != null) return withMessage(anomaly, note(anomaly.message(), fill.source()));
+            if (fill != null) return fill;
         }
-        return anomaly;
+        return null;
     }
 
     /**

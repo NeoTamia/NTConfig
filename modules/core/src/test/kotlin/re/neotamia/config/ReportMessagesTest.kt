@@ -16,8 +16,7 @@ import kotlin.test.assertTrue
 class ReportMessagesTest {
     private val root = Path.root()
 
-    // The category of a filled key; NTConfigCategories gets its public constant with the fill (T023).
-    private val defaultFilled = Category.of("ntconfig:default-filled", Severity.WARNING)
+    private val defaultFilled = NTConfigCategories.DEFAULT_FILLED
 
     private fun anomaly(
         path: Path,
@@ -255,6 +254,34 @@ class ReportMessagesTest {
 
         assertTrue(after[0].message().contains("(from the defaults of BadDefaultModel)"), after[0].message())
         assertEquals(elsewhere.message(), after[1].message())
+    }
+
+    @Test
+    fun aMissingValueAtAFilledKeyDoesNotTellToRemoveTheKey() {
+        val item = anomaly(root.key("names").index(1), Category.MISSING_VALUE, "string", "null", "Expected string, found null.")
+
+        val after = rewrite(item, fills = listOf(fill(root.key("names"), "[\"a\", null]", "(from the defaults of BadDefaultModel)"))).single()
+
+        assertFalse(after.message().contains("remove the key"), after.message())
+        assertTrue(after.message().contains("(from the defaults of BadDefaultModel)"), after.message())
+    }
+
+    @Test
+    fun withSourcesNamesOnlyTheSourceOfTheFilledValues() {
+        val item = anomaly(root.key("names").index(1), Category.MISSING_VALUE, "string", "null", "Expected string, found null.")
+        val port = anomaly(root.key("port"), Category.MISSING_VALUE, "integer", "null", "Expected integer, found null.")
+        val names = filled(root.key("names"), "[\"a\", null]")
+
+        val after =
+            ReportMessages
+                .withSources(
+                    ValidationReport.of(listOf(item, port, names)),
+                    listOf(ReportMessages.FilledKey(root.key("names"), "default value [\"a\", null]", "(from the given instance)")),
+                ).anomalies()
+
+        assertEquals("Expected string, found null (from the given instance).", after[0].message())
+        assertEquals(port.message(), after[1].message())
+        assertEquals(names.message(), after[2].message())
     }
 
     @Test

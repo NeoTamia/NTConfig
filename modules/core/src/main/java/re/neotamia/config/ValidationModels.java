@@ -58,10 +58,12 @@ final class ValidationModels {
     /**
      * The key of an entry.
      *
-     * @param model  the model class
-     * @param format the format class
+     * @param model     the model class
+     * @param format    the format class
+     * @param signature the validating signature of the instance of the call, for a class without a public
+     *                  no-argument constructor (research R14); null for the others
      */
-    private record Key(@NotNull Class<?> model, @NotNull Class<?> format) {}
+    private record Key(@NotNull Class<?> model, @NotNull Class<?> format, @Nullable List<Object> signature) {}
 
     /**
      * The validation model of a class for the files of a format (data-model "Validation model").
@@ -155,7 +157,8 @@ final class ValidationModels {
      *                           given
      */
     @NotNull Model get(@NotNull Class<?> model, @NotNull ConfigFormat<?> format, @Nullable Object instance) {
-        final Key key = new Key(model, format.getClass());
+        final Key key = new Key(model, format.getClass(), hasPublicNoArgumentConstructor(model) || instance == null ? null
+                : signature(ntConfig.walker(format), ntConfig.getSerdeContext(format), model, instance));
         final Model existing = models.get(key);
         if (existing != null) return existing;
         // Built outside the map: the build runs code of the developer (constructors, adapters, serializers),
@@ -170,6 +173,63 @@ final class ValidationModels {
             return fresh;
         }
         return raced != null ? raced : fresh;
+    }
+
+    /** Whether a class has a public no-argument constructor, which gives the default instance of its model. */
+    static boolean hasPublicNoArgumentConstructor(@NotNull Class<?> type) {
+        if (!Modifier.isPublic(type.getModifiers())) return false;
+        try {
+            type.getConstructor();
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
+    /**
+     * The validating signature of an instance (research R14): what, of its values, changes the verdict of
+     * its schema. For every reference field reachable through sections, whether its value is null (a null
+     * default makes the field nullable); for every adapted field, the kind of its written form (the schema
+     * of spec B describes it by that form). Two instances with the same signature share one model.
+     */
+    private static @NotNull List<Object> signature(@NotNull ModelValueWalker walker, @NotNull re.neotamia.nightconfig.core.serde.SerdeContext context,
+                                                   @NotNull Class<?> model, @NotNull Object instance) {
+        final List<Object> signature = new ArrayList<>();
+        signature(walker, context, model, instance, "$", signature, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+        return List.copyOf(signature);
+    }
+
+    private static void signature(@NotNull ModelValueWalker walker, @NotNull re.neotamia.nightconfig.core.serde.SerdeContext context, @NotNull Type type,
+                                  @NotNull Object instance, @NotNull String path, @NotNull List<Object> signature, @NotNull Set<Object> seen) {
+        if (!seen.add(instance)) return;
+        for (final ModelValueWalker.Member member : walker.members(type)) {
+            if (member.field().getType().isPrimitive()) continue;
+            final Object value;
+            try {
+                member.field().setAccessible(true);
+                value = member.field().get(instance);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                signature.add(path + "." + member.key() + "=?");
+                continue;
+            }
+            if (walker.isAdapted(member.type())) {
+                signature.add(path + "." + member.key() + "=" + writtenForm(context, value));
+                continue;
+            }
+            signature.add(path + "." + member.key() + (value == null ? "=null" : "=value"));
+            if (value != null && walker.isSection(member.type())) signature(walker, context, member.type(), value, path + "." + member.key(), signature, seen);
+        }
+    }
+
+    /** The kind of the form an adapter writes a value in: a text, a number, a section... */
+    private static @NotNull String writtenForm(@NotNull re.neotamia.nightconfig.core.serde.SerdeContext context, @Nullable Object value) {
+        if (value == null) return "null";
+        try {
+            final Object written = context.serialize(value);
+            return written == null ? "null" : written.getClass().getName();
+        } catch (RuntimeException e) {
+            return "unwritable";
+        }
     }
 
     /** Drops every entry: the state the generation reads changed. A build running meanwhile is not stored. */
