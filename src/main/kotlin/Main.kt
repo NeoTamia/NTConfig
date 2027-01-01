@@ -191,9 +191,14 @@ fun validationDemo(ntconfig: NTConfig) {
     } catch (e: NTConfigValidationException) {
         println(e.message)
     }
-    // Its two warnings (an unknown key, a decimal for an integer) are logged by the default handler.
-    val loaded = ntconfig.load(lenient, DemoSettings::class.java)
-    println("lenient.yml loaded with ratio ${loaded.ratio}")
+    // Its two warnings (an unknown key, a decimal for an integer) are logged by the default handler; in strict
+    // mode (ntconfig.setStrictMode(true)) they are errors, and the file is refused like broken.yml.
+    try {
+        val loaded = ntconfig.load(lenient, DemoSettings::class.java)
+        println("lenient.yml loaded with ratio ${loaded.ratio}")
+    } catch (e: NTConfigValidationException) {
+        println(e.message)
+    }
 }
 
 fun main() {

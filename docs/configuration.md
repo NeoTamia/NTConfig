@@ -122,8 +122,10 @@ mainServer:                  main-server:
 
 ## Validation
 
-Every load validates the file against the schema the model generates (the one of the
-[editor schema](#editor-schema), for the format of the file) **before** anything is deserialized, and
+Every load of a model class validates the file against the schema the model generates (the one of the
+[editor schema](#editor-schema), for the format of the file) **before** anything is deserialized (a
+`Saveable` or `SaveableCommented` root is not validated, see
+[Migrations and Saveable roots](#migrations-and-saveable-roots)), and
 reports every anomaly at once, with its JSONPath, what was expected and what was found. The report is
 an NTSchema `ValidationReport`:
 
