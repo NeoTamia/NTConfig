@@ -364,14 +364,14 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `loadFromMergedConfig` in the validated load paths.
   **Done when**: `./gradlew :modules:core:test --tests 'AdapterAndBackstopTest'`. **Commit (T026,
   T027)**: `feat(core): report adapter errors and a refused deserialization at their path`.
-- [ ] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
+- [x] T028 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ExplicitNullTest.kt` (R21,
   edge case, SC-004 exception): `explicit-null.yml` on `NullableModel` gives one `missing-value` error at
   `$.port` whose message contains `remove the key to use the default value`; a JSON `null` for an `int`
   gives `missing-value`; null for the `@Nullable` field and for the null-default field gives no anomaly;
   the absence of `port` gives one `ntconfig:default-filled` warning and no error; `valid.yml`, `lenient.yml` and `conversions.yml` (files the previous
   version loads) load in normal mode (SC-004). **Expected red**: the message has no hint (`ReportMessages` is not
   in the pipeline: T023 applies only `ReportMessages.withSources`).
-- [ ] T029 [US1] Apply `ReportMessages.rewrite` (the `missing-value` and YAML hints, the typo link) to the
+- [x] T029 [US1] Apply `ReportMessages.rewrite` (the `missing-value` and YAML hints, the typo link) to the
   merged report in `ConfigValidation.java`, instead of `withSources`. **Done when**:
   `./gradlew :modules:core:test --tests 'ExplicitNullTest' --tests 'LoadReportTest'`. **Commit (T028,
   T029)**: `feat(core): tell how to fix a null value`.

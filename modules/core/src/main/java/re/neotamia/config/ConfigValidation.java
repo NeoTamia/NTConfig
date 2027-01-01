@@ -9,9 +9,13 @@ import re.neotamia.schema.validate.Anomaly;
 import re.neotamia.schema.validate.Category;
 import re.neotamia.schema.validate.ValidationReport;
 
+import re.neotamia.schema.validate.PathSegment;
+
+import java.lang.reflect.Type;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -66,8 +70,51 @@ final class ConfigValidation {
         final List<Anomaly> anomalies = new ArrayList<>(checks.report().anomalies());
         anomalies.addAll(checks.anomalies());
         anomalies.addAll(fill.anomalies());
-        return new Outcome(fill.tree(), ReportMessages.withSources(ValidationReport.of(anomalies), fill.filled()), model, validationModel,
-                fill.filled());
+        final ModelValueWalker walker = validationModel.plan().walker();
+        final ValidationReport report = ReportMessages.rewrite(ValidationReport.of(anomalies), fill.filled(),
+                section -> declaredKeys(walker, model, section), isYaml(format));
+        return new Outcome(fill.tree(), report, model, validationModel, fill.filled());
+    }
+
+    /**
+     * The keys the model declares in the section at a path, in the order of the model: none when the path
+     * does not lead to a model section.
+     *
+     * @param walker  the walker of the format
+     * @param model   the model class
+     * @param section the path of the section
+     * @return the declared keys
+     */
+    static @NotNull List<String> declaredKeys(@NotNull ModelValueWalker walker, @NotNull Class<?> model, @NotNull re.neotamia.schema.validate.Path section) {
+        Type type = model;
+        for (final PathSegment segment : section.segments()) {
+            final Class<?> raw = SchemaTypes.rawClass(type);
+            if (raw == null) return List.of();
+            Type next = null;
+            if (walker.isSection(type)) {
+                if (segment instanceof PathSegment.Key(final String key))
+                    for (final ModelValueWalker.Member member : walker.members(type)) if (member.key().equals(key)) next = member.type();
+            } else if (Map.class.isAssignableFrom(raw)) {
+                if (segment instanceof PathSegment.Key) next = SchemaTypes.typeArgument(type, Map.class, 1);
+            } else if (raw.isArray()) {
+                if (segment instanceof PathSegment.Index) next = SchemaTypes.componentType(type);
+            } else if (Iterable.class.isAssignableFrom(raw) && SchemaTypeShapes.leafOf(raw) == null) {
+                if (segment instanceof PathSegment.Index) next = SchemaTypes.typeArgument(type, Iterable.class, 0);
+            }
+            if (next == null) return List.of();
+            type = next;
+        }
+        if (!walker.isSection(type)) return List.of();
+        final List<String> keys = new ArrayList<>();
+        for (final ModelValueWalker.Member member : walker.members(type)) keys.add(member.key());
+        return keys;
+    }
+
+    /** Whether a format is a YAML format, whose parser reads {@code yes} and {@code no} as texts (YAML 1.2). */
+    private static boolean isYaml(@NotNull ConfigFormat<?> format) {
+        for (Class<?> type = format.getClass(); type != null; type = type.getSuperclass())
+            if (type.getSimpleName().startsWith("Yaml")) return true;
+        return false;
     }
 
     /**
@@ -109,8 +156,10 @@ final class ConfigValidation {
             serdeContext.getDeserializer().deserializeFields(outcome.tree(), instance);
         } catch (Exception e) {
             final List<Anomaly> anomalies = new ArrayList<>(outcome.report().anomalies());
-            anomalies.add(DeserializationBackstop.anomalyOf(e, outcome.model(), outcome.validation().plan(), outcome.tree()));
-            final ValidationReport report = ReportMessages.withSources(ValidationReport.of(anomalies), outcome.filled());
+            // Only the new anomaly gets its source: the others already have their hints.
+            final Anomaly refusal = DeserializationBackstop.anomalyOf(e, outcome.model(), outcome.validation().plan(), outcome.tree());
+            anomalies.addAll(ReportMessages.withSources(ValidationReport.of(List.of(refusal)), outcome.filled()).anomalies());
+            final ValidationReport report = ValidationReport.of(anomalies);
             final NTConfigValidationException refused = new NTConfigValidationException(file, report, NTConfigValidationException.Operation.LOAD);
             refused.initCause(e);
             throw refused;
