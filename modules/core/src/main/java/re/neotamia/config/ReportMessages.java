@@ -102,8 +102,9 @@ final class ReportMessages {
             final FilledKey target = linked.get(index);
             if (target != null) {
                 final String name = keyOf(target.path());
-                rewritten.add(withMessage(anomaly, "Unknown key \"" + keyOf(anomaly.path()) + "\"; did you mean \"" + name + "\"? \"" + name
-                        + "\" took its " + target.value() + "."));
+                // A suggestion, never a fact: the typo may be another key.
+                rewritten.add(withMessage(anomaly, "Unknown key \"" + keyOf(anomaly.path()) + "\"; did you mean \"" + name + "\"? if so, \""
+                        + name + "\" took its " + target.value() + "."));
             } else if (anomaly.category().equals(DEFAULT_FILLED)) {
                 final String typo = typoOf.get(anomaly.path());
                 rewritten.add(typo == null ? anomaly : withMessage(anomaly, clause(anomaly.message(), "\"" + typo + "\" may be a typo of it")));
@@ -179,7 +180,8 @@ final class ReportMessages {
 
     /**
      * The Levenshtein distance of two keys, in code units as NTSchema counts them, bounded by
-     * {@link #MAX_DISTANCE}: any distance beyond it reads as {@code MAX_DISTANCE + 1}. As in NTSchema 0.1.0
+     * {@link #MAX_DISTANCE}: a distance of more than {@code MAX_DISTANCE} is returned as
+     * {@code MAX_DISTANCE + 1}. As in NTSchema 0.1.0
      * ({@code internal/Suggestions}), only the band of the cells at most {@code MAX_DISTANCE} away from the
      * diagonal is computed, and the computation stops as soon as a row cannot come back under the bound, so two
      * long keys cost a few cells per character.

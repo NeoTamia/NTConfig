@@ -128,7 +128,7 @@ final class ValueChecks {
     /**
      * A number read for a {@code float} or a {@code double} (research R8): one the fork cannot read at all (a
      * lossy {@code Float}, an integer beyond 64 bits) is an error in every mode; an integer the conversion
-     * accepts but does not keep exactly is a warning, an error in strict mode.
+     * accepts but does not keep exactly is a warning (which the strict mode of research R12 makes an error).
      */
     private static @Nullable Anomaly floating(@NotNull ModelValueWalker.Visit visit, @NotNull SerdeContext serdeContext) {
         if (!(visit.value() instanceof Number number)) return null;

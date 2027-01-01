@@ -796,8 +796,9 @@ public class NTConfig {
      * Loads and deserializes a configuration file into the provided instance, as
      * {@link #load(Path, Object)} does, with the strict mode chosen for this call.
      * <p>
-     * The file is validated before anything is deserialized, so a refused load leaves {@code instance}
-     * as it was, in every mode.
+     * The file is validated before anything is deserialized, so a load the validation refuses leaves
+     * {@code instance} as it was, in every mode. When night-config refuses a tree the validation accepted
+     * (an {@link NTConfigValidationException} from its deserialization), the instance may be partly filled.
      *
      * @param <T>        the type of the configuration object
      * @param path       the path to the configuration file; must not be null
@@ -807,13 +808,15 @@ public class NTConfig {
      *                   the one of the instance, see {@link #setStrictMode(boolean)}
      * @return the provided instance populated with the deserialized configuration data
      * @throws NTConfigValidationException when the report of the file holds an error (in strict mode, an
-     *                                     unknown key); the instance is then left as it was
+     *                                     unknown key), the instance then left as it was; or when
+     *                                     night-config refuses the validated tree, the instance then
+     *                                     possibly partly filled
      * @throws RuntimeException  if any errors occur during the deserialization process
      */
     public <T> @Nullable T load(@NotNull Path path, @NotNull T instance, @NotNull Strictness strictness) throws RuntimeException {
         final boolean strict = isStrict(strictness);
         if (detectsOnLoad(instance)) requireFile(path, instance.getClass(), instance);
-        try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
+        try (FileConfig fileConfig = openFile(path, detectsOnLoad(instance))) {
             final Conversion conversion = conversion(fileConfig.configFormat());
             if (!detectsOnLoad(instance)) {
                 fileConfig.load();
@@ -928,7 +931,7 @@ public class NTConfig {
     private @NotNull ValidationReport validateFile(@NotNull Path path, @NotNull Class<?> type, @NotNull Object instance,
                                                    @NotNull DefaultFiller.Source source, boolean strict) {
         requireFile(path, type, instance);
-        try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
+        try (FileConfig fileConfig = openFile(path, true)) {
             final Conversion conversion = conversion(fileConfig.configFormat());
             readFile(fileConfig);
             final ConfigValidation.Outcome outcome = validation.validate(fileConfig, type, fileConfig.configFormat(), source, instance, strict, false);
@@ -973,9 +976,27 @@ public class NTConfig {
     private void requireFile(@NotNull Path path, @NotNull Class<?> model, @NotNull Object instance) {
         final ConfigFormat<?> format = FormatDetector.detect(path);
         if (format != null) validationModels.get(model, format, instance);
-        if (!Files.exists(path))
-            throw new NTConfigException("The configuration file " + path + " does not exist: a load never creates it. Create it, or use"
-                    + " migrateAndLoad, which writes the template when the file is missing.");
+        if (!Files.exists(path)) throw missingFile(path, null);
+    }
+
+    private static @NotNull NTConfigException missingFile(@NotNull Path path, @Nullable Throwable cause) {
+        return new NTConfigException("The configuration file " + path + " does not exist: a load never creates it. Create it, or use"
+                + " migrateAndLoad, which writes the template when the file is missing.", cause);
+    }
+
+    /**
+     * The file configuration of a plain load or a {@code validate}. A validated one never creates a missing
+     * file, even one deleted after the existence check ({@link #requireFile(Path, Class, Object)}): its read
+     * then fails, see {@link #readFile(FileConfig)}. A {@code Saveable} root keeps the default of night-config.
+     *
+     * @param path      the file
+     * @param validated whether the model is validated (not a {@code Saveable} root)
+     * @return the file configuration, not read yet
+     */
+    static @NotNull FileConfig openFile(@NotNull Path path, boolean validated) {
+        final var builder = FileConfig.builder(path).sync();
+        if (validated) builder.onFileNotFound(re.neotamia.nightconfig.core.file.FileNotFoundAction.THROW_ERROR);
+        return builder.build();
     }
 
     /**
@@ -984,11 +1005,15 @@ public class NTConfig {
      *
      * @param fileConfig the file configuration to read
      */
-    private static void readFile(@NotNull FileConfig fileConfig) {
+    static void readFile(@NotNull FileConfig fileConfig) {
         try {
             fileConfig.load();
         } catch (ParsingException e) {
             throw new NTConfigException(unparseableOnLoadMessage(fileConfig.getNioPath(), e), e);
+        } catch (RuntimeException e) {
+            // The file was deleted between the existence check and the read: it is not created.
+            if (!Files.exists(fileConfig.getNioPath())) throw missingFile(fileConfig.getNioPath(), e);
+            throw e;
         }
     }
 
@@ -1040,7 +1065,7 @@ public class NTConfig {
             final T instance = instantiate(clazz);
             if (detectsOnLoad(instance)) requireFile(path, clazz, instance);
         }
-        try (FileConfig fileConfig = FileConfig.builder(path).sync().build()) {
+        try (FileConfig fileConfig = openFile(path, !Saveable.class.isAssignableFrom(clazz) && !SaveableCommented.class.isAssignableFrom(clazz))) {
             return load(fileConfig, clazz, strictness);
         }
     }

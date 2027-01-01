@@ -63,7 +63,7 @@ A numeric text or a number for `BigInteger`/`BigDecimal` gives no anomaly (forme
 | `wrong-type`, expected `boolean`, found `"yes"`, `"no"`, `"on"`, `"off"` (any case) | `YAML 1.2 reads yes/no/on/off as text; write true or false` |
 | `missing-value` of a `@SerdeAssert(NOT_NULL)` field, `invalid-length` or `invalid-size` of a `@SerdeAssert(NOT_EMPTY)` minimum | `(@SerdeAssert NOT_NULL)` or `(@SerdeAssert NOT_EMPTY)` |
 | `ntconfig:adapter`, `ntconfig:assertion`, `ntconfig:deserialization`, and every anomaly from a night-config violation | the message of night-config or of the adapter |
-| `unknown-key` whose closest declared key of the section (NTSchema's suggestion rule: keys compared case-folded, a distance at most two and smaller than the longer key) is a key filled with its default | each names the other: `did you mean "port"? "port" took its default value 25565` / `"prot" may be a typo of it` |
+| `unknown-key` whose closest declared key of the section (NTSchema's suggestion rule: keys compared case-folded, a distance at most two and smaller than the longer key) is a key filled with its default | each names the other: `did you mean "port"? if so, "port" took its default value 25565` / `"prot" may be a typo of it` |
 | an anomaly at or below a value filled from its source (R27) | `(the value was filled from the template)` / `(from the given instance)` / `(from the defaults of <class>)` |
 
 The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (case) come from NTSchema.
@@ -98,7 +98,7 @@ ERROR $.port [missing-value] Expected integer, found null; remove the key to use
 ```
 
 ```text
-WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"? "port" took its default value 25565.
+WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"? if so, "port" took its default value 25565.
 WARNING: config.yml: WARNING $.ratio [decimal-for-integer] Expected integer, found 2.0 (accepted as 2).
 WARNING: config.yml: WARNING $.port [ntconfig:default-filled] Key "port" is missing; the default value 25565 is used; "prot" may be a typo of it.
 ```

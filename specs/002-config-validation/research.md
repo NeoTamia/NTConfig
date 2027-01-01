@@ -888,7 +888,7 @@ whole value validates alone").
     distance **at most two** and smaller than the length of the longer key, so `x` and `y` are not close,
     `timeout` is not a typo of `port`, and `PORT` is one), ties broken by the order of the model; the two anomalies are linked only
     when that closest key is one a `ntconfig:default-filled` anomaly of the same section filled. The unknown
-    key then gets `did you mean "port"? "port" took its default value 25565`, the filled key gets `"prot"
+    key then gets `did you mean "port"? if so, "port" took its default value 25565`, the filled key gets `"prot"
     may be a typo of it`. Since the link names the closest declared key, which is the key NTSchema suggests
     with the same rule, the message never carries two different "did you mean". The rule is computed on
     the paths and the keys of the model (never on the text of an NTSchema message), and kept simple: a pair

@@ -141,7 +141,7 @@ class ReportMessagesTest {
 
         assertSameExceptMessage(typo, after[0])
         assertSameExceptMessage(port, after[1])
-        assertTrue(after[0].message().contains("did you mean \"port\"? \"port\" took its default value 25565"), after[0].message())
+        assertTrue(after[0].message().contains("did you mean \"port\"? if so, \"port\" took its default value 25565"), after[0].message())
         assertEquals(1, Regex("did you mean").findAll(after[0].message()).count(), after[0].message())
         assertTrue(after[1].message().contains("\"prot\" may be a typo of it"), after[1].message())
     }
@@ -164,7 +164,7 @@ class ReportMessagesTest {
 
     @Test
     fun aTypoInAnotherCaseIsLinked() {
-        assertTrue(linkOf("PORT")!!.contains("did you mean \"port\"? \"port\" took its default value 25565"))
+        assertTrue(linkOf("PORT")!!.contains("did you mean \"port\"? if so, \"port\" took its default value 25565"))
     }
 
     @Test

@@ -76,7 +76,7 @@ class ExplicitNullTest {
         val anomalies = warnings.single().report().anomalies()
         val unknown = anomalies.single { it.category() == Category.UNKNOWN_KEY }
         val filled = anomalies.single { it.category() == NTConfigCategories.DEFAULT_FILLED }
-        assertTrue(unknown.message().contains("did you mean \"port\"? \"port\" took its default value 25565"), unknown.message())
+        assertTrue(unknown.message().contains("did you mean \"port\"? if so, \"port\" took its default value 25565"), unknown.message())
         assertTrue(filled.message().contains("\"prot\" may be a typo of it"), filled.message())
     }
 
