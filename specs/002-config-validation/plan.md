@@ -204,7 +204,11 @@ says something else than B:
    and every other field (primitives included) not nullable. C overrides it both ways: a field with a
    read-phase `@SerdeAssert(NOT_NULL)` is not nullable whatever its default; a field with a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip is nullable, a primitive included, since night-config
    accepts an explicit null there (only those: an `IS_EMPTY` default or skip does not touch a null, R28);
-   when both apply, nullable wins.
+   when both apply, nullable wins. The `NULLABLE` side for a read-phase `@SerdeDefault(whenValue = IS_NULL)`
+   and a `@SerdeSkipDeserializingIf(IS_NULL)` is brought forward to phase 2 (review of phase 2: an explicit
+   null there loads before C, SC-004), in `SchemaNullability` (B's single place of the rule), so the schema
+   of `generateSchema` marks them nullable too; the `CUSTOM` read skip, the `NOT_NULLABLE` of `NOT_NULL` and
+   the "nullable wins" rule stay in phase 4 (T045).
 4. **`NOT_EMPTY` exported** (R25): a minimum length, item count or entry count of 1, which B never writes.
 5. **`SchemaWarning.Reason.CONSTRAINT_NOT_EXPORTED`** (R26, R28): a new reason beside B's six, for adapted
    fields, the text form of `BigInteger`/`BigDecimal`, read-phase defaults and conditional read skips, and

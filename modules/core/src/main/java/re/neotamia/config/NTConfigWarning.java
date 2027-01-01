@@ -14,8 +14,9 @@ import java.util.Objects;
  *
  * @param file        the configuration file concerned
  * @param kind        what happened
- * @param unknownKeys the unknown key paths, in JSONPath form ({@code $.server.prot},
- *                    {@code $.servers[2].nmae}, {@code $['my key']}); for {@link Kind#VALIDATION},
+ * @param unknownKeys the unknown key paths, in the JSONPath notation of NTSchema ({@code $.server.prot},
+ *                    {@code $.servers[2].nmae}, {@code $['my key']}, {@code $['server-port']}); for
+ *                    {@link Kind#VALIDATION},
  *                    the paths of the {@code unknown-key} anomalies of its report; empty for the other
  *                    kinds
  * @param backupPath  the backup that holds the file as it was before the change, or {@code null}
@@ -82,8 +83,8 @@ public record NTConfigWarning(
      */
     public enum Kind {
         /**
-         * The file holds keys that the model does not know. They are removed by the save that
-         * reports them, after a backup, or only reported by a load: the next save removes them.
+         * The file holds keys that the model does not know, and the save that reports them removes
+         * them, after a backup. A load reports its unknown keys in a {@link #VALIDATION} warning instead.
          */
         UNKNOWN_KEYS,
         /**

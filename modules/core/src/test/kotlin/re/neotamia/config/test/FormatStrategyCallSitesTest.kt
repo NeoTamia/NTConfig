@@ -95,7 +95,7 @@ class FormatStrategyCallSitesTest {
         assertFalse(jsonResult.wasMigrated())
         assertFalse(yamlResult.wasMigrated())
         assertTrue(ran.isEmpty(), ran.toString())
-        assertEquals(listOf("$.config-version"), jsonResult.unknownKeys())
+        assertEquals(listOf("$['config-version']"), jsonResult.unknownKeys())
         assertEquals(listOf("$.configVersion"), yamlResult.unknownKeys())
     }
 }

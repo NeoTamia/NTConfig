@@ -160,6 +160,6 @@ class KotlinNestedContainersTest {
         // A save renders the empty model: the keys of the file are checked against the declared types.
         ntConfig.save(path, EmptyInventory()).close()
 
-        assertEquals(listOf(listOf("$.grid-rows[0][0].item-nmae", "$.named-lists.mainBag[0].item-nmae")), warnings.map { it.unknownKeys() })
+        assertEquals(listOf(listOf("$['grid-rows'][0][0]['item-nmae']", "$['named-lists'].mainBag[0]['item-nmae']")), warnings.map { it.unknownKeys() })
     }
 }

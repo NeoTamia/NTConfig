@@ -113,11 +113,13 @@ class AssertedModel {
 }
 
 /**
- * A default the schema of spec B refuses: a null item (the item type is nullable in Kotlin so it compiles,
- * and the schema reads no Kotlin nullability).
+ * A default the schema of spec B refuses: an address with a space, which its `uri` format refuses (B leaves
+ * the `default` out, with a `DEFAULT_REFUSED` warning). A null item would not do: B makes the items of a list
+ * nullable when the written default holds a null item.
  */
 class BadDefaultModel {
-    var names: List<String?> = listOf("a", null)
+    @Suppress("DEPRECATION")
+    var site: URL = URL("https://example.com/a b")
 }
 
 /** A `Saveable` root: not validated (research R18). */

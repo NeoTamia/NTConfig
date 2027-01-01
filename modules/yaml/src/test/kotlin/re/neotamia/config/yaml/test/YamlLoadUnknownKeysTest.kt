@@ -51,9 +51,14 @@ class YamlLoadUnknownKeysTest {
         return path
     }
 
-    private fun assertReportedWithoutRemoval(path: Path, vararg keys: String) {
+    /** Spec 002: a load, migrateAndLoad included, reports its unknown keys in a VALIDATION warning. */
+    private fun assertReportedWithoutRemoval(
+        path: Path,
+        vararg keys: String,
+        kind: NTConfigWarning.Kind = NTConfigWarning.Kind.VALIDATION,
+    ) {
         val warning = warnings.single()
-        assertEquals(NTConfigWarning.Kind.UNKNOWN_KEYS, warning.kind())
+        assertEquals(kind, warning.kind())
         assertEquals(path, warning.file())
         assertEquals(keys.toList(), warning.unknownKeys())
         assertFalse(warning.removing())
@@ -117,7 +122,9 @@ class YamlLoadUnknownKeysTest {
         val result = ntConfig.loadAndUpdate(path, VersionedConfig::class.java, VersionedConfig())
 
         assertEquals(listOf("$.nmae"), result.unknownKeys())
-        val warning = warnings.single()
+        // Spec 002 (research R10): the load reports the key (VALIDATION), then the save removes it.
+        assertEquals(listOf(NTConfigWarning.Kind.VALIDATION, NTConfigWarning.Kind.UNKNOWN_KEYS), warnings.map { it.kind() })
+        val warning = warnings.last()
         assertTrue(warning.removing())
         assertEquals(listOf("$.nmae"), warning.unknownKeys())
     }

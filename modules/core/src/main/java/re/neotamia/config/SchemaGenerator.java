@@ -69,6 +69,8 @@ final class SchemaGenerator {
     private final Function<Object, UnmodifiableConfig> render;
     private final Predicate<Type> adapted;
     private final @Nullable String rootKey;
+    /** Whether a field night-config may replace or ignore on read is described as any value (spec 002). */
+    private boolean permissiveOnRead;
     private final List<SchemaWarning> warnings = new ArrayList<>();
     /** The resolved types being described, by type name, outermost first (research R5). */
     private List<String> stack = new ArrayList<>();
@@ -141,6 +143,22 @@ final class SchemaGenerator {
      * @return the generated schema
      */
     @NotNull GeneratedSchema generate(@NotNull Class<?> type, @NotNull Object defaults, @NotNull UnmodifiableConfig rendered) {
+        final SchemaDocument document = document(type, defaults, rendered);
+        // The version of the default instance names the schema file of this release (research R19).
+        return GeneratedSchema.of(document, NTConfig.schemaVersion(defaults), warnings);
+    }
+
+    /**
+     * Generates the schema document of {@code type} from its default instance, already rendered, without
+     * reading its version: the validation of spec 002 needs no version, which only names the schema files and
+     * the references, so a model whose version names no schema ({@code "1.0"}) still validates.
+     *
+     * @param type     the model class
+     * @param defaults the default instance
+     * @param rendered the tree a save renders for {@code defaults}
+     * @return the schema document
+     */
+    @NotNull SchemaDocument document(@NotNull Class<?> type, @NotNull Object defaults, @NotNull UnmodifiableConfig rendered) {
         if (defaults instanceof Saveable || defaults instanceof SaveableCommented) return inferSaveable(rendered, defaults);
         observeNulls(type, rendered);
         try {
@@ -159,8 +177,7 @@ final class SchemaGenerator {
             resetPass();
             final SchemaDocument built = describeDocument(type, rendered, defaults);
             checkDescribes(built, rendered);
-            // The version of the default instance names the schema file of this release (research R19).
-            return GeneratedSchema.of(built, NTConfig.schemaVersion(defaults), warnings);
+            return built;
         } catch (InvalidSchemaException e) {
             throw new NTConfigException("The generated schema of " + type.getName() + " is inconsistent: this is a bug of NTConfig, please"
                     + " report it with the model.", e);
@@ -190,7 +207,7 @@ final class SchemaGenerator {
      * A {@code Saveable} root has no fields to read: its schema is inferred from the tree its default
      * instance renders, with one {@code INFERRED_FROM_SAVEABLE} warning at the root (research R21).
      */
-    private @NotNull GeneratedSchema inferSaveable(@NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
+    private @NotNull SchemaDocument inferSaveable(@NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
         final ObjectSchema.Builder root = SchemaInference.infer(rendered);
         if (rootKey != null) root.allowExtra(rootKey);
         warnings.add(new SchemaWarning(Path.root(), defaults.getClass().getName(), SchemaWarning.Reason.INFERRED_FROM_SAVEABLE, "The root ("
@@ -198,7 +215,7 @@ final class SchemaGenerator {
                 + " instance writes, so a key that instance does not write is refused."));
         final SchemaDocument document = SchemaDocument.builder().root(root).build();
         checkDescribes(document, rendered);
-        return GeneratedSchema.of(document, NTConfig.schemaVersion(defaults), warnings);
+        return document;
     }
 
     private @NotNull SchemaDocument describeDocument(@NotNull Class<?> type, @NotNull UnmodifiableConfig rendered, @NotNull Object defaults) {
@@ -437,8 +454,25 @@ final class SchemaGenerator {
      * @param writtenNullItems the values of this key written elsewhere that hold a null item or map value,
      *                         at any depth: the items and values of this key see them too
      */
+    /**
+     * Describes a field whose read value night-config may replace or ignore ({@link ReadOverrides}) as any
+     * value, for the validation of spec 002 (research R28): its value is never refused by the validation,
+     * night-config's own read decides. The editor schema of {@code generateSchema} keeps the typed shape.
+     *
+     * @return this generator
+     */
+    @NotNull SchemaGenerator permissiveOnRead() {
+        this.permissiveOnRead = true;
+        return this;
+    }
+
     private @NotNull SchemaBuilder<?, ?> describe(@NotNull Occurrence occurrence, boolean writtenNull, @NotNull List<Object> writtenNullItems) {
         final int index = occurrenceIndex++;
+        if (permissiveOnRead && ReadOverrides.mayReplace(occurrence.field())) {
+            final SchemaBuilder<?, ?> any = Schemas.any();
+            SchemaComments.apply(any, occurrence.comment());
+            return any;
+        }
         final int refusedBefore = refusals;
         final SchemaBuilder<?, ?> shape = shapeOf(occurrence.field(), occurrence.type(), occurrence.field().getAnnotatedType(),
                 occurrence.renderedValue(), Samples.of(occurrence, writtenNullItems), occurrence.path());

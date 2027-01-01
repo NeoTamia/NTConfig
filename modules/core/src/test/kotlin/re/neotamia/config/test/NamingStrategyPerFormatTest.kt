@@ -156,7 +156,9 @@ class NamingStrategyPerFormatTest {
         ntConfig.load(yaml, Settings::class.java)
         ntConfig.load(json, Settings::class.java)
 
-        assertEquals(listOf(listOf("$.section.dispaly-name"), listOf("$.section.dispalyName")), warnings.map { it.unknownKeys() })
+        // Spec 002: a load reports its unknown keys in a VALIDATION warning, as the paths of NTSchema.
+        assertEquals(listOf(NTConfigWarning.Kind.VALIDATION, NTConfigWarning.Kind.VALIDATION), warnings.map { it.kind() })
+        assertEquals(listOf(listOf("$.section['dispaly-name']"), listOf("$.section.dispalyName")), warnings.map { it.unknownKeys() })
     }
 
     @Test

@@ -66,7 +66,8 @@ class JsonUnknownKeysTest {
 
         val result = ntConfig.loadAndUpdate(path, VersionedConfig::class.java, VersionedConfig(), MergeStrategy.MERGE_MISSING_ONLY)
 
-        assertEquals(listOf(listOf("$.prot")), reported)
+        // Spec 002 (research R10): the key is reported by the load (VALIDATION), then by the save that removes it.
+        assertEquals(listOf(listOf("$.prot"), listOf("$.prot")), reported)
         assertEquals(listOf("$.prot"), result.unknownKeys)
         assertEquals("custom", result.config.name)
         assertEquals(1, tempDir.resolve("backups").listDirectoryEntries().size)

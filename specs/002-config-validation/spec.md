@@ -150,7 +150,7 @@ The developer enables a strict mode, globally or for a given load. The anomalies
 - **A check of night-config that fires although the report had no error** (the two checks disagree): reported as an error at the path of the field when night-config names it, at the root otherwise, with the message of night-config, never as a bare exception.
 - **64-bit integer too large for a double-precision decimal**: "loss of precision" anomaly, warning in normal mode and error in strict mode, like the other implicit conversions.
 - **Integer beyond a signed 64-bit integer for a decimal field**: in YAML, "loss of precision" error in every mode, since the fork has no conversion for it; in JSON and TOML the parser wraps such an integer silently into another value, a known night-config gap that the report cannot see. A big decimal (only from a configuration changed in memory) is treated like the YAML integer.
-- **Number a single-precision field cannot hold exactly** (`16777217` for a `float`): "loss of precision" error in every mode, since the fork refuses the conversion.
+- **Number a single-precision field cannot hold exactly** (`16777217` for a `float`): "loss of precision" error in every mode where the fork refuses the conversion (a boxed `Float`, a lossy decimal); a warning (an error in strict mode) where it takes the value rounded (an integer for a primitive `float`), as for a `double`.
 - **Load with migration that replaces the file by the defaults** (merge strategy "override"): the content of the file is not loaded, so it is not validated; the file is replaced after a backup, as today.
 - **Model dictionaries** (free keys): their keys are never "unknown".
 - **Schema reference key in JSON**: never reported as unknown.

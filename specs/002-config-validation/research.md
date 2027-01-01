@@ -350,9 +350,16 @@ whole value validates alone").
   `Paths.get`, the `IllegalArgumentException` of an adapter); an `Error` propagates:
   - a field with a type adapter (`NTConfig.hasTypeAdapter`): `ntconfig:adapter`, the message of the
     adapter (edge case "fields converted by an adapter");
-  - a `float`/`Float` field: the fork refuses a lossy conversion (`RiskyNumberDeserializer`, "the
-    conversion would be lossy"); reported as `ntconfig:precision-loss` with severity ERROR in every mode,
-    since the load cannot proceed;
+  - a `float`/`Float` field: the value is converted alone; a conversion the fork refuses
+    (`RiskyNumberDeserializer`, "the conversion would be lossy", or no deserializer for a `BigInteger`) is a
+    `ntconfig:precision-loss` with severity ERROR in every mode, since the load cannot proceed; an integer
+    the conversion accepts but that `(float)` does not keep exactly is a `ntconfig:precision-loss` WARNING
+    (ERROR in strict mode), as for a `double`, expected `number exactly representable as a float`. A known
+    behaviour of night-config, measured on 3.12.0: the fork treats a boxed and a primitive float
+    differently. For a boxed `Float` it refuses a lossy `Integer` or `Long` (`16777217`); for a primitive
+    `float` it returns the integer unchanged and `Field.set` widens it to `16777216.0`, so such a file loads
+    today and is only warned (SC-004). A lossy `Double` (`0.1`, `NaN`) is refused for both, an infinity
+    accepted for both;
   - a type the fork reads from text that the schema of B does not decide (`Path`, `File` and `URI`, which
     B writes as plain `string()`s, and `URL`: B describes it with the `uri` format, which matches the read
     of the fork, `new URI(value).toURL()`, so a malformed address such as an unencoded space is an
@@ -634,8 +641,10 @@ whole value validates alone").
 
 ## R12. Strict mode as severity options
 
-- **Decision**: two `ValidationOptions` per validation model. Normal: `unknown-key -> WARNING`. Strict: the
-  defaults (`unknown-key` ERROR) plus `decimal-for-integer -> ERROR`. The NTConfig anomalies are built with
+- **Decision**: two `ValidationOptions` per validation model. Normal: `unknown-key -> WARNING` and
+  `duplicate -> WARNING` (a set drops a duplicate item silently on load, SC-004; decision of the owner after
+  the review of phase 2). Strict: the defaults (`unknown-key` and `duplicate` ERROR) plus
+  `decimal-for-integer -> ERROR`. The NTConfig anomalies are built with
   their default severity, then the merged report gets, in strict mode,
   `withSeverity(NTConfigCategories.PRECISION_LOSS, ERROR)`. The mode of a call is the existing
   `isStrict(Strictness)`: the instance setting (`setStrictMode`), overridden by `STRICT` or `LENIENT`
@@ -738,10 +747,13 @@ whole value validates alone").
   declaration, and a default value **that NTConfig builds itself** which violates a night-config
   constraint (004 is new, so no model with such a constraint loaded before, and no file can make such a
   default valid). Everything else about a default value (a failed `@SerdeAssert`, which exists today; a
-  shape the strict schema refuses, such as a `null` list item or a default `URL` B's `uri` format refuses,
-  which B reports with an `ADDRESS_DEFAULT_REFUSED` warning; any value of an instance the caller passes)
+  shape the strict schema refuses, such as a default `URL` B's `uri` format refuses, which B reports with a
+  `DEFAULT_REFUSED` warning and no `default` keyword; any value of an instance the caller passes)
   **never refuses the model**: a load whose file gives every key never uses the default, and it loads
-  today (SC-004). Such a value is checked only where a load uses it, together with the file (R27).
+  today (SC-004). Such a value is checked only where a load uses it, together with the file (R27). A null
+  in a default is no such shape: B makes a list item or a section key nullable when the written default
+  holds a null there (B R8), so the fill of that default is valid; only a default B could not render (an
+  instance whose render fails, described with no rendered value) leaves such an item non-nullable.
 - **Decision**: filling the cache entry of a model runs, before any file is read, in this order (B's
   generation renders the default instance, and that render already asserts on write, since `@SerdeAssert`
   defaults to the phase `BOTH`, and, with 004, checks the constraints of the write, C2; so the checks come
@@ -876,7 +888,7 @@ whole value validates alone").
     distance **at most two** and smaller than the length of the longer key, so `x` and `y` are not close,
     `timeout` is not a typo of `port`, and `PORT` is one), ties broken by the order of the model; the two anomalies are linked only
     when that closest key is one a `ntconfig:default-filled` anomaly of the same section filled. The unknown
-    key then gets `did you mean "port"? "port" took its default value 25565`, the filled key gets `"prot"
+    key then gets `did you mean "port"? if so, "port" took its default value 25565`, the filled key gets `"prot"
     may be a typo of it`. Since the link names the closest declared key, which is the key NTSchema suggests
     with the same rule, the message never carries two different "did you mean". The rule is computed on
     the paths and the keys of the model (never on the text of an NTSchema message), and kept simple: a pair
@@ -901,7 +913,9 @@ whole value validates alone").
   `@SerdeAssert(NOT_NULL)` from phase 4 (R25), plus those whose read replaces or skips a null (a read-phase `@SerdeDefault(IS_NULL)`, a conditional read skip with the condition `IS_NULL`, or a `CUSTOM` read skip, R28; this wins over `NOT_NULL`); NTSchema reports
   `missing-value` for an explicit null elsewhere; the report is an error in every mode (no severity option
   for it), with the message of R19. SC-004 is tested on the corpus of the existing test fixtures
-  (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails.
+  (every fixture that loads today still loads), plus one fixture with an empty `port:` that now fails. A
+  field whose read value night-config may replace or ignore is never type-checked at all, a null included
+  (R28, the permissive fields of the validation schema).
 
 ## R22. Code layout
 
@@ -1137,10 +1151,33 @@ whole value validates alone").
 
 ## R28. Where the schema would be stricter than night-config, or blind: not exported, warned
 
+- **The validation schema is permissive where night-config decides** (decision of the owner after the
+  re-check of phase 2): in the schema the validation uses (`NTConfig.validationSchema`, not the editor
+  schema of `generateSchema`, which stays typed and advisory), a field whose read value night-config may
+  replace or ignore is described as `any()`: a read skip (`@SerdeSkipDeserializingIf`) of any condition
+  but `IS_MISSING` alone (`ALWAYS`, `CUSTOM`, `IS_EMPTY`, `IS_NULL`), a conditional `@SerdeSkip` (it
+  applies on read too), a read-phase `@SerdeDefault` of any condition but `IS_MISSING` alone, standalone or
+  in `@SerdeConfig` (`ReadOverrides`). Its value is neither type-checked nor probed (R8). The fill skips
+  only a present value night-config may replace itself: a null under `IS_NULL`, an empty text, list or
+  section under `IS_EMPTY`, any value under `ALWAYS` or `CUSTOM` (a provider of an empty section must still
+  see it empty); a value it keeps (a non-empty section under `IS_NULL` or `IS_EMPTY`) is filled as usual
+  (FR-009). Night-config's own read decides, and the backstop (R4) reports what it refuses, at the key of
+  the value: when night-config's message names no field (a missing deserializer is raised outside its
+  field loop), the backstop names the member of the section whose value, converted alone, fails the same
+  way. It never converts a member night-config skips `ALWAYS`; a member under a `CUSTOM` read skip is
+  converted (its predicate is unknown here), so it may be named when it comes first. On this failure path,
+  the custom deserializers, adapters and constructors of the members before the culprit run once more,
+  their results discarded. Before this, `v: auto` for an `int` skipped by a
+  `CUSTOM` predicate, `""` for an `int` a default replaces when empty, or any value of a field skipped
+  `ALWAYS`, were refused, although they load (SC-004). Phase 4 keeps this rule for the declared rules too:
+  what night-config replaces is not checked by the schema.
+
 - **Decision**: a constraint or a read-phase assertion is **not exported** when the schema cannot give the
   verdict of night-config; the generation then adds a `SchemaWarning` `CONSTRAINT_NOT_EXPORTED` at the
   path of the field (B R11), with a message naming the reason, and the evaluation of R9 keeps checking it
-  at load (the report stays complete; only the editor misses it). The cases:
+  at load (the report stays complete; only the editor misses it). The nullability of B R8 already follows
+  the written default: a list item or a section key holding a null in the rendered default is nullable, so
+  a null there is never refused by the schema. The cases:
   - **adapted fields** (R26): the written form is unknown;
   - **`BigInteger` and `BigDecimal`**: B writes `anyOf(integer() | number(), string().pattern(...))` (B
     type mapping), and no keyword bounds a numeric text. The bounds go on the numeric member only; the text
@@ -1172,7 +1209,8 @@ whole value validates alone").
     value of the provider or skipped, so the file loads today, and a `missing-value` error (R21) would break
     SC-004. `NULLABLE` **wins** over the `NOT_NULLABLE` of a `@SerdeAssert(NOT_NULL)` on the same field
     (night-config replaces or skips the null before it asserts). This is the nullability override of the
-    seam (plan "Changes to spec B", items 0 and 3);
+    seam (plan "Changes to spec B", items 0 and 3); its part for a read-phase `@SerdeDefault(IS_NULL)` and a
+    `@SerdeSkipDeserializingIf(IS_NULL)` ships with phase 2, the rest with phase 4;
   - **`NOT_EMPTY` on a model section** (R25).
 - **Rationale**: SC-004 (a file the load accepts must not be refused by the schema of the editor, and the
   report must not refuse what night-config accepts) and SC-002, whose exceptions are exactly these cases.

@@ -27,5 +27,11 @@ public final class NTConfigCategories {
      */
     public static final Category DESERIALIZATION = Category.of("ntconfig:deserialization", Severity.ERROR);
 
+    /**
+     * A key of the model that the file lacks, filled with its default value ({@code ntconfig:default-filled}):
+     * a warning, in strict mode too, since the file is valid and only incomplete.
+     */
+    public static final Category DEFAULT_FILLED = Category.of("ntconfig:default-filled", Severity.WARNING);
+
     private NTConfigCategories() {}
 }

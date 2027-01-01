@@ -90,8 +90,9 @@ class TomlMigrationTest {
         assertTrue(result.wasMigrated())
         assertEquals(3, result.config.version)
         assertEquals("legacy", result.config.newName)
-        assertEquals(listOf(listOf("$.legacy-flag")), reported)
-        assertEquals(listOf("$.legacy-flag"), result.unknownKeys)
+        // Spec 002 (research R10): the key is reported by the load (VALIDATION), then by the save that removes it.
+        assertEquals(listOf(listOf("$['legacy-flag']"), listOf("$['legacy-flag']")), reported)
+        assertEquals(listOf("$['legacy-flag']"), result.unknownKeys)
 
         val backups = tempDir.resolve("backups").listDirectoryEntries()
         assertEquals(1, backups.size)

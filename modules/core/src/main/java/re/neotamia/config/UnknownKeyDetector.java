@@ -21,15 +21,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 /**
  * Compares the tree read from a configuration file with the tree rendered from the model and
  * collects the keys that only the file knows about.
  * <p>
  * Paths are reported in JSONPath form: {@code $.prot}, {@code $.server.prot},
- * {@code $.servers[2].nmae}, {@code $.grid[0][1].typo1}. A key that is not a plain identifier uses
- * the bracket notation, see {@link #segment(String)}: {@code $['my key']}, {@code $.server['a.b']}.
+ * {@code $.servers[2].nmae}, {@code $.grid[0][1].typo1}, in the notation of the paths of NTSchema: a
+ * key that is not a name uses the bracket notation, see {@link #segment(String)}: {@code $['my key']},
+ * {@code $.server['a.b']}, {@code $['server-port']}.
  * <p>
  * A list is compared against the merged shape of all its rendered elements, at every depth and
  * through nested lists: a key that any rendered element has somewhere is known. A section that only
@@ -77,42 +77,19 @@ final class UnknownKeyDetector {
         }
     }
 
-    private static final Pattern PLAIN_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
-
     private UnknownKeyDetector() {}
 
     /**
-     * Returns the JSONPath segment that selects a key. A plain identifier, ASCII letters, digits,
-     * underscores and hyphens not starting with a digit or a hyphen ({@code port},
-     * {@code server-port}), uses the dot notation: {@code .port}. Any other key uses the bracket
-     * notation with a quoted name, escaped as in RFC 9535: a single quote and a backslash take a
-     * backslash, the control characters below U+0020 become {@code \b}, {@code \f}, {@code \n},
-     * {@code \r}, {@code \t} or &#92;u00XX (four hexadecimal digits): {@code ['a.b']}, {@code ['my key']},
-     * {@code ['it\'s']}, {@code ['line\nbreak']}.
+     * Returns the JSONPath segment that selects a key, as the path of NTSchema writes it, so that a key has
+     * one notation in the report of a load and in the unknown keys of a save (spec 002): a key NTSchema
+     * reads as a name uses the dot notation ({@code .port}, {@code .clé}), any other key the bracket
+     * notation with a quoted and escaped name ({@code ['server-port']}, {@code ['a.b']}, {@code ['it\'s']}).
      *
      * @param key the key
      * @return the segment, with its leading dot or bracket
      */
     static @NotNull String segment(@NotNull String key) {
-        if (PLAIN_KEY.matcher(key).matches()) return "." + key;
-        final StringBuilder segment = new StringBuilder(key.length() + 4).append("['");
-        for (int index = 0; index < key.length(); index++) {
-            final char character = key.charAt(index);
-            switch (character) {
-                case '\\' -> segment.append("\\\\");
-                case '\'' -> segment.append("\\'");
-                case '\b' -> segment.append("\\b");
-                case '\f' -> segment.append("\\f");
-                case '\n' -> segment.append("\\n");
-                case '\r' -> segment.append("\\r");
-                case '\t' -> segment.append("\\t");
-                default -> {
-                    if (character < 0x20) segment.append(String.format("\\u%04x", (int) character));
-                    else segment.append(character);
-                }
-            }
-        }
-        return segment.append("']").toString();
+        return re.neotamia.schema.validate.Path.root().key(key).toString().substring(ROOT.length());
     }
 
     /**

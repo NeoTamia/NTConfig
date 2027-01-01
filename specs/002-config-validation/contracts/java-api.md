@@ -248,6 +248,19 @@ Strict mode now also makes `decimal-for-integer` and `ntconfig:precision-loss` e
   null on a non-nullable field fails (spec SC-004); `UNKNOWN_KEYS` is no longer emitted by a load; a save
   of an object that violates its constraints or assertions throws `NTConfigValidationException` instead of
   the `SerdeException` of night-config.
+- Break (phase 2, `feat(core)!: send the warnings of a load to the receiver as one report`, a commit with
+  the `!` and no `BREAKING CHANGE:` footer, so the PR of phase 2 states it): a load no longer emits
+  `UNKNOWN_KEYS`; its unknown keys are `unknown-key` anomalies of one `VALIDATION` warning, and a handler
+  that reacted to `UNKNOWN_KEYS` on a load must read `VALIDATION`. The strict load into an instance no
+  longer goes through a scratch instance.
+- Behaviour (phase 2, stated only in the body of `feat(core)!: fill the absent keys with their default
+  value and warn`): a plain load of an existing file that cannot be parsed throws an `NTConfigException`
+  naming the file (the message `migrateAndLoad` already gave), where it threw the night-config
+  `ParsingException`; the parsing error is its cause. A `Saveable` root keeps the old behaviour.
+- Notation: the unknown-key paths use the notation of the paths of NTSchema on a load (the report) and on
+  a save (`UNKNOWN_KEYS`, `UnknownKeyDetector`), one string per key: a key with a hyphen takes the
+  brackets, `$['server-port']`, where a save wrote `$.server-port` before C (a decision of the parent,
+  2027-01-01; 0.x).
 - Additions: everything else, `NTConfigValidationException.Operation`, `NTConfigCategories.DEFAULT_FILLED`
   and the `validate(Path, T)` overloads included.
 

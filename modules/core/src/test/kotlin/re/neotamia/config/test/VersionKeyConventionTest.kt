@@ -184,7 +184,10 @@ class VersionKeyConventionTest {
         assertEquals(MigrationVersion("4"), result.oldVersion())
         assertEquals(3, result.config().oldSchema)
         assertEquals(mapOf("config-version" to 4, "config_version" to 3, "display-name" to "kept"), readKeys(path))
-        assertTrue(warnings.isEmpty(), warnings.toString())
+        // Spec 002 (research R27): the absent version key is filled from the template, and warned.
+        val filled = warnings.single().report().anomalies().single()
+        assertEquals("ntconfig:default-filled", filled.category().code())
+        assertEquals("$['config-version']", filled.path().toString())
     }
 
     @Test

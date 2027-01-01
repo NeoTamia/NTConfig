@@ -5,7 +5,8 @@ anomaly, a path and a line of `format()` is the NTSchema contract
 ([report-format.md](https://github.com/NeoTamia/NTSchema/blob/dev/specs/001-schema-model-validation/contracts/report-format.md));
 this file only says which categories NTConfig produces, with which severity per mode, and what NTConfig
 adds to the messages. Contractual: the category, the severity per mode, the path, `expected` and `found`.
-Not contractual: the text of the messages. Decisions: [research.md](../research.md).
+Not contractual: the text of the messages. Decisions: [research.md](../research.md). A path is written as
+NTSchema writes it (`$['server-port']` for a key with a hyphen), on a load and on a save alike.
 
 ## Categories and severities
 
@@ -25,10 +26,12 @@ Not contractual: the text of the messages. Decisions: [research.md](../research.
 | unknown key (US4-1, US4-2) | `unknown-key` | WARNING | ERROR | `one of: host, port` | `"prot"` |
 | key of the model absent from the file, filled with its default (FR-009, R27) | `ntconfig:default-filled` | WARNING | WARNING | `key "port"` | `<absent>` |
 | absent key with no default to fill (inside a list item whose class has no default instance) | `missing-key` | ERROR | ERROR | `key "host"` | `<absent>` |
+| duplicate item of a set (`Set`, `HashSet`, `uniqueItems` of B): the load drops it silently | `duplicate` | WARNING | ERROR | `unique items` | `"a"` |
 | whole decimal for an integer (FR-010) | `decimal-for-integer` | WARNING | ERROR | `integer` | `25565.0` |
 | integer losing precision as a `double` (FR-011) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a double` | `9007199254740993` |
 | YAML integer beyond a signed 64-bit integer (from `9223372036854775808`), or a big decimal from a tree changed in memory, at a `double`/`float` field: the fork has no conversion for it (FR-011, R8); JSON and TOML wrap such an integer silently, a known gap | `ntconfig:precision-loss` | ERROR | ERROR | `number a double can read (a signed 64-bit integer or a decimal)` | `18446744073709551617`, `<integer of 1329 bits>` |
-| number a `float` cannot hold (probe) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217` |
+| number the fork refuses for a `float`/`Float` (probe: a lossy integer for a boxed `Float`, a lossy decimal for either) | `ntconfig:precision-loss` | ERROR | ERROR | `number exactly representable as a float` | `16777217`, `0.1` |
+| integer a primitive `float` takes rounded (the fork widens it silently, R8) | `ntconfig:precision-loss` | WARNING | ERROR | `number exactly representable as a float` | `16777217` |
 | type adapter refuses the value (edge case) | `ntconfig:adapter` | ERROR | ERROR | `value accepted by <adapter type>` | the value |
 | failed assertion the schema does not express (`CUSTOM`, or not yet found by NTSchema; FR-005, US1-6) | `ntconfig:assertion` | ERROR | ERROR | `@SerdeAssert(CUSTOM <check name>)`, `@SerdeAssert(NOT_EMPTY)` | the value |
 | `validate` of a model night-config cannot build (no declared no-argument constructor, not a record with a public canonical constructor), when its plan holds a read-phase assertion or a non-exported constraint on a field read with a default or a skip: what applies is not checked (R9) | `ntconfig:assertion` | WARNING | WARNING | `assertions checked` | `<not checked>` |
@@ -60,7 +63,7 @@ A numeric text or a number for `BigInteger`/`BigDecimal` gives no anomaly (forme
 | `wrong-type`, expected `boolean`, found `"yes"`, `"no"`, `"on"`, `"off"` (any case) | `YAML 1.2 reads yes/no/on/off as text; write true or false` |
 | `missing-value` of a `@SerdeAssert(NOT_NULL)` field, `invalid-length` or `invalid-size` of a `@SerdeAssert(NOT_EMPTY)` minimum | `(@SerdeAssert NOT_NULL)` or `(@SerdeAssert NOT_EMPTY)` |
 | `ntconfig:adapter`, `ntconfig:assertion`, `ntconfig:deserialization`, and every anomaly from a night-config violation | the message of night-config or of the adapter |
-| `unknown-key` whose closest declared key of the section (NTSchema's suggestion rule: keys compared case-folded, a distance at most two and smaller than the longer key) is a key filled with its default | each names the other: `did you mean "port"? "port" took its default value 25565` / `"prot" may be a typo of it` |
+| `unknown-key` whose closest declared key of the section (NTSchema's suggestion rule: keys compared case-folded, a distance at most two and smaller than the longer key) is a key filled with its default | each names the other: `did you mean "port"? if so, "port" took its default value 25565` / `"prot" may be a typo of it` |
 | an anomaly at or below a value filled from its source (R27) | `(the value was filled from the template)` / `(from the given instance)` / `(from the defaults of <class>)` |
 
 The suggestions of `unknown-key` (`did you mean "port"?`) and of `not-in-enum` (case) come from NTSchema.
@@ -95,7 +98,7 @@ ERROR $.port [missing-value] Expected integer, found null; remove the key to use
 ```
 
 ```text
-WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"? "port" took its default value 25565.
+WARNING: config.yml: WARNING $.prot [unknown-key] Unknown key "prot"; did you mean "port"? if so, "port" took its default value 25565.
 WARNING: config.yml: WARNING $.ratio [decimal-for-integer] Expected integer, found 2.0 (accepted as 2).
 WARNING: config.yml: WARNING $.port [ntconfig:default-filled] Key "port" is missing; the default value 25565 is used; "prot" may be a typo of it.
 ```

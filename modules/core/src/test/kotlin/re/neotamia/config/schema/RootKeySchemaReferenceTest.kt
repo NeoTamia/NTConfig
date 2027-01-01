@@ -327,7 +327,8 @@ abstract class RootKeyCases(
 
         handWritten(file, "old.json", key = "\$schema")
         ntConfig.load(file, RootKeyModel::class.java)
-        val unknown = warnings.single { it.kind() == NTConfigWarning.Kind.UNKNOWN_KEYS }
+        // Spec 002: a load reports its unknown keys in a VALIDATION warning.
+        val unknown = warnings.single { it.kind() == NTConfigWarning.Kind.VALIDATION }
         assertEquals(listOf("\$['\$schema']"), unknown.unknownKeys())
     }
 

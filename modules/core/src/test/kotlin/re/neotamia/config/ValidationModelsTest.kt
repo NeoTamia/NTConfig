@@ -86,7 +86,7 @@ class ValidationModelsTest {
     fun aDefaultTheSchemaRefusesDoesNotRefuseTheModel() {
         val model = ntConfig().model(BadDefaultModel::class.java)
 
-        assertEquals(true, model.normal().validate(mapOf("names" to listOf("a"))).isSuccess)
+        assertEquals(true, model.normal().validate(mapOf("site" to "https://example.com")).isSuccess)
     }
 
     /** A default the render refuses: an empty name under a `NOT_EMPTY` assertion of both phases. */
