@@ -638,7 +638,7 @@ it reports nothing and backs nothing up.
   section 2, `grep -c '"\$schema"' build/demo/server.json` prints `1` (the demo's `migrateAndLoad` saves
   the file it migrates from version 1: `NTConfig.migrateAndLoad` calls `save` when the migration changed
   it), and `ls build/demo/schemas/` lists the two files it states. **Commit**: `docs(demo): write the editor schema and its reference`.
-- [ ] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
+- [x] T070 [P] Write the user documentation in `docs/configuration.md`, section "Editor schema": enable a
   reference, write the schema at each release and publish it, versions and earlier files (FR-025), YAML,
   JSON, TOML, which fields accept an empty value (R8: JSpecify `@Nullable` or a null default, Kotlin
   nullable types), adapters and warnings, addresses (`URL` always with the `uri` format, as the load accepts, elements
