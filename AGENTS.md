@@ -7,6 +7,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 - **Project Structure**: 
   - Modules are located in the `modules/` directory.
   - Core logic resides in `modules/core`, a plain Java library.
+  - `core` has one `api` dependency besides night-config: NTSchema core (`re.neotamia.schema:ntschema-core`), pinned in `gradle/libs.versions.toml` (`ntschema`) and resolved from `repo.neotamia.re/releases`. To co-develop with NTSchema, pass `-Pntschema.local=<absolute path of an NTSchema checkout>`: `settings.gradle.kts` then includes that build and substitutes the module. Never set it in CI; every publication is refused while it is set.
   - `json`, `toml` and `yaml` are Java libraries too, with optional Kotlin extensions in `src/main/kotlin` (`JsonExtensions.kt`, `TomlExtensions.kt`, `YamlExtensions.kt`). A Java project calls `XModule.register`, the extensions are sugar for Kotlin projects.
   - The root project is the **unpublished demo** (`src/main/kotlin/Main.kt`). It applies `ntconfig-kotlin-provided` because it contains production Kotlin, and declares `runtimeOnly(libs.kotlinStdlib)` so `MainKt` can run. It must not apply `ntconfig-publish`.
   - Build logic and common configurations are in `buildSrc`, through four convention plugins:
@@ -34,6 +35,7 @@ All AI agents (Claude, Gemini, Codex, Junie, etc.) working on this project must 
 1. A module is published only if it applies `ntconfig-publish` in its `plugins {}` block. There is no `extra["publish"]` flag anymore.
 2. If a `publish` or `publishToMavenLocal` run reaches no such module, the root guard fails the build instead of succeeding with nothing published. The guard registers no task of its own, so it never appears in `./gradlew tasks` and cannot collide with `maven-publish`. `build` never triggers it.
 3. A published module must not expose the Kotlin runtime: `checkNoKotlinRuntime` fails `check` as soon as an `org.jetbrains.kotlin` artifact is published, or a `kotlin-stdlib*` is reached transitively through a published variant. The root build script registers a `checkNoKotlinRuntime` aggregator over every module, and every `publish*` task depends on it: no module publishes while another one leaks.
+4. Nothing built against a local NTSchema checkout is published: while `-Pntschema.local` is set (non-blank), a `gradle.taskGraph.whenReady` guard of the root build script fails the build as soon as the task graph holds an `AbstractPublishToMaven` task, with a message naming the property. NTSchema (`re.neotamia.schema`) is resolved only from `neotamiaReleases` (`exclusiveContent` in `ntconfig-java`), so `mavenLocal()` never shadows the pinned release.
 
 ## Development Rules
 1. **Code Style**: 

@@ -20,7 +20,7 @@ branch and one PR, mergeable on its own: it ends on a green gate.
 ## Conventions (to read before any task)
 
 - **Branches**: one linear stack from `dev` (`gh stack`), in phase order. Phase *n* is branch
-  `feat/001-editor-schema-<n>`, created from the branch of phase *n-1* (phase 1 from `dev`), so each phase
+  `feature/001-editor-schema-<n>`, created from the branch of phase *n-1* (phase 1 from `dev`), so each phase
   holds everything before it, and the PRs merge into `dev` in order. Never push from a task; the PR of a
   phase is a separate decision.
 - **Gate of a phase** (last task of each phase): `./gradlew spotlessApply` then `./gradlew build` exits with
@@ -65,34 +65,34 @@ branch and one PR, mergeable on its own: it ends on a green gate.
 
 ---
 
-## Phase 1 (PR `feat/001-editor-schema-1`): Setup, the NTSchema dependency
+## Phase 1 (PR `feature/001-editor-schema-1`): Setup, the NTSchema dependency
 
 **Purpose**: NTConfig resolves NTSchema core as a pinned release, with an opt-in composite build (R1, R2).
 
 **Prerequisite**: NTSchema 0.1.0, published on `repo.neotamia.re/releases` only (not Maven Central; plan,
 open point 1, resolved).
 
-- [ ] T001 Create branch `feat/001-editor-schema-1` from `dev` and record the baseline: `./gradlew build`
+- [x] T001 Create branch `feature/001-editor-schema-1` from `dev` and record the baseline: `./gradlew build`
   exits with code 0 on the untouched tree, and
   `curl -sfI https://repo.neotamia.re/releases/re/neotamia/schema/ntschema-core/0.1.0/ntschema-core-0.1.0.pom`
   answers 200. **Done when**: both are observed.
-- [ ] T002 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/NtSchemaDependencyTest.kt`: build a
+- [x] T002 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/NtSchemaDependencyTest.kt`: build a
   `SchemaDocument` with one closed object holding an integer property, write it with
   `SchemaWriter.draft07().toJson(...)`, assert the text contains `"additionalProperties": false`.
   **Expected red**: does not compile (no NTSchema on the classpath).
-- [ ] T003 Add `ntschema = "0.1.0"` to `[versions]` and
+- [x] T003 Add `ntschema = "0.1.0"` to `[versions]` and
   `ntschemaCore = { module = "re.neotamia.schema:ntschema-core", version.ref = "ntschema" }` to
   `[libraries]` of `gradle/libs.versions.toml`, and `api(libs.ntschemaCore)` to
   `modules/core/build.gradle.kts`, with a comment pointing at research R2. **Done when**:
   `./gradlew :modules:core:test --tests 'NtSchemaDependencyTest' :modules:core:checkNoKotlinRuntime`.
   **Commit (T002, T003)**: `build(deps): depend on NTSchema core`.
-- [ ] T004 Observe the red of the publication guard (R1). Build logic has no test source set (`buildSrc` has
+- [x] T004 Observe the red of the publication guard (R1). Build logic has no test source set (`buildSrc` has
   none, and the existing guards `checkNoKotlinRuntime` and the root publish guard are checked by commands),
   so the check is a command, and its output goes in the PR description. With
   `NTSCHEMA=/absolute/path/to/NTSchema` (a checkout of NTSchema `dev`, not a path relative to the
   worktree): `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:publishToMavenLocal --dry-run` exits with
   code 0. **Expected red**: it exits 0 (nothing refuses the publication; the property is not read yet).
-- [ ] T005 Add the opt-in composite build to `settings.gradle.kts`: when `ntschema.local` is set,
+- [x] T005 Add the opt-in composite build to `settings.gradle.kts`: when `ntschema.local` is set,
   `includeBuild(<that path>)` with
   `dependencySubstitution { substitute(module("re.neotamia.schema:ntschema-core")).using(project(":modules:core")) }`;
   nothing otherwise. In the root `build.gradle.kts`, beside the existing publish guard, a
@@ -105,7 +105,7 @@ open point 1, resolved).
   project of the included build;
   `./gradlew -Pntschema.local=$NTSCHEMA :modules:core:test --tests 'NtSchemaDependencyTest'`
   passes. **Commit (T004, T005)**: `build: allow a local NTSchema checkout through -Pntschema.local, never published`.
-- [ ] T006 [P] Document the dependency: `AGENTS.md` (Technical Context: NTSchema core is an `api`
+- [x] T006 [P] Document the dependency: `AGENTS.md` (Technical Context: NTSchema core is an `api`
   dependency of `core`, pinned in the catalog; `-Pntschema.local=<absolute path>` for co-development,
   never in CI, publication refused while it is set), `CONTRIBUTING.md` (how to work on NTConfig and
   NTSchema together), and `docs/roadmap.md` (the sentence "NTConfig does not depend on NTSchema yet" of
@@ -114,11 +114,11 @@ open point 1, resolved).
   `grep -n "ntschema.local" AGENTS.md CONTRIBUTING.md` shows both and
   `grep -c "does not depend on NTSchema yet" docs/roadmap.md` prints `0`. **Commit**:
   `docs: explain the NTSchema dependency and its local override`.
-- [ ] T007 Gate of phase 1 (see Conventions).
+- [x] T007 Gate of phase 1 (see Conventions).
 
 ---
 
-## Phase 2 (PR `feat/001-editor-schema-2`): Foundations
+## Phase 2 (PR `feature/001-editor-schema-2`): Foundations
 
 **Purpose**: the building blocks every story uses: value bridge, comments, nullability, bounds, the walker,
 the public value types.
@@ -220,7 +220,7 @@ the public value types.
 
 ---
 
-## Phase 3 (PR `feat/001-editor-schema-3`): User Story 1 - The schema of a model (Priority: P1) 🎯 MVP
+## Phase 3 (PR `feature/001-editor-schema-3`): User Story 1 - The schema of a model (Priority: P1) 🎯 MVP
 
 **Goal**: `NTConfig.generateSchema` describes every key with its written name, its type, its default and
 its description (FR-001 to FR-011).
@@ -414,7 +414,7 @@ release before phase 5 (plan, "Release constraint").
 
 ---
 
-## Phase 4 (PR `feat/001-editor-schema-4`): User Story 1 - The YAML reference and the editor (Priority: P1)
+## Phase 4 (PR `feature/001-editor-schema-4`): User Story 1 - The YAML reference and the editor (Priority: P1)
 
 **Goal**: a YAML file saved with a reference points to its schema on its first line, the declared header
 kept (FR-021, FR-022, FR-027), and the schema behaves as the editor must (US1 scenarios 2 to 9).
@@ -481,7 +481,7 @@ fixtures with the NTSchema validator against the generated schema.
 
 ---
 
-## Phase 5 (PR `feat/001-editor-schema-5`): User Story 2 - One schema per version (Priority: P2)
+## Phase 5 (PR `feature/001-editor-schema-5`): User Story 2 - One schema per version (Priority: P2)
 
 **Goal**: the reference names the schema of the current version of the model that writes the file, after a
 migration as without one (FR-023 to FR-025, R19, decision of the user).
@@ -517,7 +517,7 @@ v3, with one reference line, and the saved file validates against the v3 schema.
 
 ---
 
-## Phase 6 (PR `feat/001-editor-schema-6`): User Story 3 - JSON and TOML files (Priority: P3)
+## Phase 6 (PR `feature/001-editor-schema-6`): User Story 3 - JSON and TOML files (Priority: P3)
 
 **Goal**: JSON and TOML files carry a root `$schema` key (FR-026, US3 scenarios 1 to 3, R16, R17, decision of
 the user); the TOML `#:schema` directive (US3 scenario 4) waits for the night-config spec (plan open point 2).
@@ -601,7 +601,7 @@ it reports nothing and backs nothing up.
 
 ---
 
-## Phase 7 (PR `feat/001-editor-schema-7`): Polish & cross-cutting concerns
+## Phase 7 (PR `feature/001-editor-schema-7`): Polish & cross-cutting concerns
 
 - [ ] T067 Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaInferenceTest.kt` (R21;
   data-model.md `SchemaWarning.reason`): the schema of a `SaveableCommented` root is inferred from its
@@ -687,12 +687,12 @@ One linear stack from `dev`, merged in this order.
 | Phase (PR) | Tasks | Based on | Uses from below in the stack |
 |---|---|---|---|
 | 1 Setup | T001 to T007 | `dev` | NTSchema 0.1.0 (published) |
-| 2 Foundations | T008 to T022 | `feat/001-editor-schema-1` | the dependency |
-| 3 US1 generation | T023 to T044, with T074 and T075 after T035 | `feat/001-editor-schema-2` | every foundation |
-| 4 US1 YAML reference | T045 to T052 | `feat/001-editor-schema-3` | `generateSchema`, `SchemaReference` |
-| 5 US2 versions | T053 to T057 | `feat/001-editor-schema-4` | the reference splice |
-| 6 US3 JSON and TOML | T058 to T066 | `feat/001-editor-schema-5` | the splice, the versioned names |
-| 7 Polish | T067 to T073 | `feat/001-editor-schema-6` | everything |
+| 2 Foundations | T008 to T022 | `feature/001-editor-schema-1` | the dependency |
+| 3 US1 generation | T023 to T044, with T074 and T075 after T035 | `feature/001-editor-schema-2` | every foundation |
+| 4 US1 YAML reference | T045 to T052 | `feature/001-editor-schema-3` | `generateSchema`, `SchemaReference` |
+| 5 US2 versions | T053 to T057 | `feature/001-editor-schema-4` | the reference splice |
+| 6 US3 JSON and TOML | T058 to T066 | `feature/001-editor-schema-5` | the splice, the versioned names |
+| 7 Polish | T067 to T073 | `feature/001-editor-schema-6` | everything |
 
 ### Within each phase
 

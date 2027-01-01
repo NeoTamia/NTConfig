@@ -37,7 +37,8 @@ Sources read: the constitution, `AGENTS.md`, `docs/roadmap.md`, the specs `001-e
   `re.neotamia.schema:ntschema-core:0.1.0` (and `ntschema-kotlin:0.1.0`, which NTConfig does not use); the
   POM answers 200. It is not on Maven Central: the `neotamiaReleases` repository that `ntconfig-build`
   already declares resolves it, and a consumer of NTConfig already needs that repository for NTConfig
-  itself. 0.1.0 holds spec 001 and phases 1 and 2 of spec 002 (logic, `ConstSchema`, required keys): the
+  itself. 0.1.0 holds spec 001 and phases 1 and 2 of spec 002 (#19, #21 and its follow-up #22: logic,
+  `ConstSchema`, required keys, the keyword of held anomalies), the changes `docs/roadmap.md` announces: the
   sealed `Schema` has 13 permits; `UnionSchema`, `VerdictSchema` and the later phases come with later 0.x
   releases (R12).
 - **Composite build**: the opt-in `-Pntschema.local` override is for working against NTSchema `dev`

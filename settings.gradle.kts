@@ -25,3 +25,17 @@ file("modules").listFiles()?.forEach { file ->
         include(":modules:${file.name}")
     }
 }
+
+// Opt-in co-development with NTSchema (research R1 of specs/001-editor-schema): with
+// `-Pntschema.local=/absolute/path/to/NTSchema`, the build uses that checkout instead of the pinned
+// release of the catalog. CI never sets it, and the root build script refuses every publication
+// while it is set: the POM would name the pinned release while the classes were compiled against
+// the checkout.
+// A blank value (`-Pntschema.local=`) counts as unset.
+providers.gradleProperty("ntschema.local").orNull?.takeIf { it.isNotBlank() }?.let { ntschemaLocal ->
+    includeBuild(ntschemaLocal) {
+        dependencySubstitution {
+            substitute(module("re.neotamia.schema:ntschema-core")).using(project(":modules:core"))
+        }
+    }
+}
