@@ -1,0 +1,27 @@
+version = 1
+difficulty = "NORMAL"
+port = 25565
+ratio = 1
+big = 12
+precise = 1.5
+small = 0.5
+day = "2026-01-01"
+path = "data"
+uri = "https://example.com/config"
+url = "https://example.com"
+
+[[servers]]
+host = "localhost"
+port = 25565
+
+[[servers]]
+host = "backup"
+port = 25566
+
+[[servers]]
+host = "third"
+port = 25567
+
+[names]
+a = "alpha"
+b = "beta"

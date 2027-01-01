@@ -1,0 +1,21 @@
+version: 1
+servers:
+  - host: localhost
+    port: 25565
+  - host: backup
+    port: 25566
+  - host: third
+    port: 25567
+difficulty: NORMAL
+port: 25565
+ratio: 3.0
+big: "123456789012345678901234567890"
+precise: 9007199254740993
+small: 0.5
+day: "2026-01-01"
+path: data
+uri: https://example.com/config
+url: https://example.com
+names:
+  a: alpha
+  b: beta
