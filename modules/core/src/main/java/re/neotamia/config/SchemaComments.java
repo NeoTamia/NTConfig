@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
  * the text with its line breaks, and {@code markdownDescription}, the form editors show on hover, where
  * the text must read as written: every line break is a hard line break ({@code \} + LF), so that the
  * lines do not fold into one, and nothing the text holds starts a CommonMark construct. The inline
- * punctuation ({@code \ * _ ` [ ] # < > &}) is escaped everywhere; at the start of a line, the leading
+ * punctuation ({@code \ * _ ` [ ] # < > & ~ |}: emphasis, code, links, HTML, entities, GFM fences,
+ * strikethrough and tables) is escaped everywhere; at the start of a line, the leading
  * spaces are trimmed (four would start a code block) and a block marker is escaped: a {@code -},
  * {@code +} or {@code =} (lists, setext headings), or the {@code .} or {@code )} after leading digits
  * (ordered lists).
@@ -22,7 +23,7 @@ import java.util.regex.Pattern;
  * end; {@code \r\n} and a lone {@code \r} are line breaks.
  */
 final class SchemaComments {
-    private static final String MARKDOWN_PUNCTUATION = "\\*_`[]#<>&";
+    private static final String MARKDOWN_PUNCTUATION = "\\*_`[]#<>&~|";
     private static final Pattern ORDERED_ITEM = Pattern.compile("^([0-9]+)([.)])");
 
     private SchemaComments() {}

@@ -73,6 +73,9 @@ class SchemaCommentsTest {
         assertEquals("""12\. step""", metadataOf("12. step").markdownDescription().get())
         assertEquals("""3\) step""", metadataOf("3) step").markdownDescription().get())
         assertEquals("in-line - and 1. stay", metadataOf("in-line - and 1. stay").markdownDescription().get())
+        assertEquals("""\~\~\~""", metadataOf("~~~").markdownDescription().get())
+        assertEquals("""\~\~struck\~\~""", metadataOf("~~struck~~").markdownDescription().get())
+        assertEquals("""\|---\|""", metadataOf("|---|").markdownDescription().get())
     }
 
     @Test
