@@ -789,7 +789,7 @@ constraint parts of T058 (quickstart steps on declared constraints). Each task b
 - [x] T055 [P] Add a short "Validation" paragraph with the console example of contract report to
   `README.md`. **Done when**: `grep -c "is not a valid configuration" README.md` prints at least `1`.
   **Commit**: `docs: show the validation report in the README`.
-- [ ] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
+- [x] T056 Extend the root demo `src/main/kotlin/Main.kt` (quickstart section 2): write `broken.yml` and
   `lenient.yml` under the demo directory only when they do not exist (a fix made by hand survives the next
   run), load both, print the message of the exception. **Done when**: after `rm -f build/demo/broken.yml`,
   `./gradlew runDemo` exits 0 and its output contains `is not a valid configuration: 3 error(s)`, and a
