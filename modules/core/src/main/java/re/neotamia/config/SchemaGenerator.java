@@ -181,36 +181,32 @@ final class SchemaGenerator {
      */
     private @NotNull SchemaDocument checkDocument(@NotNull SchemaDocument shapes) {
         checkDigits = Math.max(1, String.valueOf(Math.max(0, checkedShapes.size() - 1)).length());
-        final Map<String, Object> tree = new LinkedHashMap<>();
+        final CheckLevel tree = new CheckLevel();
         for (int index = 0; index < checkedShapes.size(); index++) {
             final Schema shape = checkedShapes.get(index);
             if (shape == null) continue;
-            Map<String, Object> level = tree;
+            CheckLevel level = tree;
             final List<String> digits = checkedKey(index);
-            for (int depth = 0; depth < digits.size() - 1; depth++) {
-                @SuppressWarnings("unchecked")
-                final Map<String, Object> child = (Map<String, Object>) level.computeIfAbsent(digits.get(depth), ignored -> new LinkedHashMap<>());
-                level = child;
-            }
-            level.put(digits.getLast(), shape);
+            for (int depth = 0; depth < digits.size() - 1; depth++) level = level.levels.computeIfAbsent(digits.get(depth), ignored -> new CheckLevel());
+            level.shapes.put(digits.getLast(), shape);
         }
-        final SchemaDocument.Builder document = SchemaDocument.builder().root(checkLevel(tree));
+        final SchemaDocument.Builder document = SchemaDocument.builder().root(tree.build());
         for (final Map.Entry<String, Schema> definition : shapes.definitions().entrySet())
             document.define(definition.getKey(), definition.getValue());
         return document.build();
     }
 
-    private static @NotNull ObjectSchema.Builder checkLevel(@NotNull Map<String, Object> level) {
-        final ObjectSchema.Builder object = Schemas.object().open();
-        for (final Map.Entry<String, Object> entry : level.entrySet()) {
-            if (entry.getValue() instanceof Schema shape) object.property(entry.getKey(), shape);
-            else {
-                @SuppressWarnings("unchecked")
-                final Map<String, Object> child = (Map<String, Object>) entry.getValue();
-                object.property(entry.getKey(), checkLevel(child));
-            }
+    /** One level of the check document: the shapes at its last digit, and the deeper levels. */
+    private static final class CheckLevel {
+        private final Map<String, Schema> shapes = new LinkedHashMap<>();
+        private final Map<String, CheckLevel> levels = new LinkedHashMap<>();
+
+        @NotNull ObjectSchema.Builder build() {
+            final ObjectSchema.Builder object = Schemas.object().open();
+            for (final Map.Entry<String, Schema> shape : shapes.entrySet()) object.property(shape.getKey(), shape.getValue());
+            for (final Map.Entry<String, CheckLevel> level : levels.entrySet()) object.property(level.getKey(), level.getValue().build());
+            return object;
         }
-        return object;
     }
 
     /** The keys of an index in the check document: its digits, left-padded to {@link #checkDigits}. */
