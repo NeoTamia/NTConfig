@@ -454,10 +454,10 @@ fixtures with the NTSchema validator against the generated schema.
   and `getSchemaReference` to `NTConfig.java` (thread-safe as the naming strategies). **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaReferenceStyleRegistrationTest'`.
   **Commit (T045, T046)**: `feat(core): register schema reference styles and references`.
-- [ ] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
+- [x] T047 [US1] Write `modules/yaml/src/test/kotlin/re/neotamia/config/yaml/test/YamlModuleSchemaStyleTest.kt`:
   after `YamlModule.register(ntConfig)` and after `registerYaml()`, the style of `YamlFormat` is
   `headerLine("yaml-language-server: \$schema=")`. **Expected red**: the style is `none()`.
-- [ ] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
+- [x] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
   **Done when**: `./gradlew :modules:yaml:test --tests 'YamlModuleSchemaStyleTest'`.
   **Commit (T047, T048)**: `feat(yaml): write schema references as a header line`.
 - [ ] T049 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceTest.kt`
