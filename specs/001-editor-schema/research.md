@@ -513,11 +513,15 @@ The full table is in [data-model.md](data-model.md#type-mapping). Choices that n
 - **Refused default**: for each `URL` field, the generator checks the address its default instance writes
   (each element of a collection) with NTSchema's `Validator` against the `uri` shape (the validate API, not
   an inspection of the shape, R12). When one is refused, the field keeps `string().format(URI)` and its
-  `default` stays as written (the schema stays true to what the fork can read: that default could not be
-  loaded back either), and the generation adds one `SchemaWarning` with the new reason
-  `ADDRESS_DEFAULT_REFUSED` at the path of the field, naming the first refused value, saying that the fork
-  cannot load it back (`new URI(value).toURL()` refuses it) and that a file saved from the defaults will be
-  refused at load. One warning per field, however many elements are refused.
+  `default` is left out (the whole default of the key for a collection or a map): NTSchema 0.1.0 refuses to
+  build a shape whose default its own shape refuses, format included, and the schema stays true to what the
+  fork can read (that default could not be loaded back either). The generation adds one `SchemaWarning` with
+  the new reason `ADDRESS_DEFAULT_REFUSED` at the path of the field, naming the first refused value, saying
+  that the fork cannot load it back (`new URI(value).toURL()` refuses it), that a file saved from the
+  defaults will be refused at load, and that the default is left out. One warning per field, however many
+  elements are refused; a section that holds such a field leaves its own default out too, and the warning to
+  the field (decision of the user, 2027-01-01, after the implementation met the NTSchema check; keeping the
+  default was the first wording).
 - **Alternatives considered**:
   - a plain text for `URL` (the first choice of this research, on the leniency of `java.net.URL`): lets the
     editor accept values the load refuses;

@@ -326,7 +326,7 @@ the key-superset test passes for every test model.
 - [x] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
-- [ ] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressTest.kt`
+- [x] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressTest.kt`
   (FR-012, R25; type mapping rows `URL` and `URI`; data-model.md `SchemaWarning.path`,
   `SchemaWarning.reason`), on the address models of T023:
   - a `URL` field is `string().format(URI)`; the NTSchema `Validator` refuses `https://example.com/a b`
@@ -335,17 +335,19 @@ the key-superset test passes for every test model.
     and the `URL` field of a nested section all have items or values `string().format(URI)`;
   - a `URI` field is a plain `string()` (a relative `URI` default validates; `uri-reference` is deferred);
   - refused default: a `URL` field whose default is `URL("https://example.com/a b")` keeps
-    `string().format(URI)` and its `default` as written, with exactly one `ADDRESS_DEFAULT_REFUSED` warning
-    whose path is the field and whose message names the value and says the fork cannot load it back
-    (`new URI(value).toURL()`); the `Validator` refuses that default against the generated schema; a
-    `List<URL>` whose default holds one or two such items gets one warning for the field, naming the first
-    refused value, and keeps the format on its items; `generateSchema` does not throw in either case.
+    `string().format(URI)` and has no `default` (NTSchema refuses a default its shape refuses), with exactly
+    one `ADDRESS_DEFAULT_REFUSED` warning whose path is the field and whose message names the value and says
+    the fork cannot load it back (`new URI(value).toURL()`) and the default is left out; the `Validator`
+    refuses that value against the generated schema; a `List<URL>` whose default holds one or two such items
+    gets one warning for the field, naming the first refused value, keeps the format on its items and has no
+    `default`; `generateSchema` does not throw in either case.
 
-  **Expected red**: no `ADDRESS_DEFAULT_REFUSED` warning is produced (no check of the defaults exists; the
-  format and element assertions already pass through T031 and T035, and pin them).
-- [ ] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` to `SchemaWarning.Reason` (contract java-api, with its
+  **Expected red**: `generateSchema` throws NTSchema's `InvalidSchemaException` ("the default value does not
+  conform to its shape"), since no check of the defaults exists; the format and element assertions already
+  pass through T031 and T035, and pin them.
+- [x] T075 [US1] Add `ADDRESS_DEFAULT_REFUSED` to `SchemaWarning.Reason` (contract java-api, with its
   Javadoc), and in `SchemaGenerator.java` check the written default of each `URL` field (each element of a collection) with
-  the NTSchema `Validator` and add the warning, keeping the format and the default. **Done when**:
+  the NTSchema `Validator` and add the warning, keeping the format and leaving the default out. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationAddressTest' --tests 'SchemaGenerationTextFormatsTest'`
   and the whole `:modules:core:test` suite. **Commit (T074, T075)**: `feat(core): describe URL with the uri format` (the row itself comes with T031;
   this commit adds the elements test and the warning on a refused default).

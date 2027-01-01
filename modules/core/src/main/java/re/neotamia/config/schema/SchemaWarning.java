@@ -44,6 +44,13 @@ public record SchemaWarning(@NotNull Path path, @NotNull String javaType, @NotNu
         /** A type converted by an adapter whose written form is not known. */
         ADAPTER_FORM_UNKNOWN,
         /** A {@code Saveable} root, described from its rendered default. */
-        INFERRED_FROM_SAVEABLE
+        INFERRED_FROM_SAVEABLE,
+        /**
+         * The {@code uri} format refuses the default of a {@code URL} field (or of one of its elements): the
+         * fork cannot load it back, so a file saved from the defaults is refused at load. The field keeps
+         * the format; its {@code default} is left out, as NTSchema refuses a default its shape refuses
+         * (research R25).
+         */
+        ADDRESS_DEFAULT_REFUSED
     }
 }

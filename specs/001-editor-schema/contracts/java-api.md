@@ -85,8 +85,8 @@ Errors:
   bug of NTConfig, with the path). A model that declares a root key `$schema` is not refused: the schema
   describes that key like any other (research R16). A default holding a `NaN` or an infinite number is not
   an error either: its `default` keyword is left out (data-model "Metadata of an occurrence"). Nor is a
-  default `URL` the `uri` format refuses: the field keeps the format and its default, with an
-  `ADDRESS_DEFAULT_REFUSED` warning (research R25).
+  default `URL` the `uri` format refuses: the field keeps the format, its `default` keyword is left out
+  (NTSchema refuses a default its shape refuses), with an `ADDRESS_DEFAULT_REFUSED` warning (research R25).
 - `setSchemaReference(Class, SchemaReference)` with a non-null reference throws `NTConfigException` when
   the class has no public no-argument constructor (the message names the other overload).
 - `setSchemaReference` with a non-null reference throws `NTConfigException` when a root field has, as its
@@ -179,7 +179,8 @@ public record SchemaWarning(@NotNull JsonPath path, @NotNull String javaType, @N
         /**
          * The {@code uri} format refuses the default of a {@code URL} field (or of one of its elements): the
          * fork cannot load it back, so a file saved from the defaults is refused at load. The field keeps
-         * the format and its default (research R25).
+         * the format; its {@code default} is left out, as NTSchema refuses a default its shape refuses
+         * (research R25).
          */
         ADDRESS_DEFAULT_REFUSED
     }

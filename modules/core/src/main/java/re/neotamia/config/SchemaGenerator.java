@@ -13,12 +13,15 @@ import re.neotamia.schema.ObjectSchema;
 import re.neotamia.schema.SchemaBuilder;
 import re.neotamia.schema.SchemaDocument;
 import re.neotamia.schema.Schemas;
+import re.neotamia.schema.StringFormat;
 import re.neotamia.schema.validate.Path;
+import re.neotamia.schema.validate.Validator;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -37,6 +40,9 @@ import java.util.function.Predicate;
  * An instance generates one schema: it holds the warnings and the definitions of that generation.
  */
 final class SchemaGenerator {
+    /** The shape of an address, to check the defaults of the {@code URL} fields (research R25). */
+    private static final Validator ADDRESSES = Validator.of(SchemaDocument.of(Schemas.string().format(StringFormat.URI).build()));
+
     /** The value of a field with no instance to read it from: not a null default. */
     private static final Object NO_INSTANCE_VALUE = new Object();
 
@@ -125,9 +131,71 @@ final class SchemaGenerator {
         // A field skipped on a condition has no default (rule 3), nor a value JSON cannot hold (FR-007).
         if (occurrence.written()) {
             final Object json = SchemaJsonValues.toJson(occurrence.renderedValue());
-            if (json != SchemaJsonValues.NO_VALUE) shape.defaultValue(json);
+            if (json != SchemaJsonValues.NO_VALUE && acceptsAddresses(occurrence, json)) shape.defaultValue(json);
         }
         return shape;
+    }
+
+    /**
+     * Checks the addresses a default holds against the {@code uri} format (research R25): the fork reads a
+     * {@code URL} with {@code new URI(value).toURL()}, which refuses what the format refuses, and NTSchema
+     * refuses a default its shape refuses. A refused default is left out, with one
+     * {@code ADDRESS_DEFAULT_REFUSED} warning naming the first refused value; an inlined section leaves the
+     * warning to the occurrence of its own field.
+     *
+     * @return true when the default can be written
+     */
+    private boolean acceptsAddresses(@NotNull Occurrence occurrence, @Nullable Object json) {
+        final String refused = refusedAddress(occurrence.type(), json);
+        if (refused == null) return true;
+        final Class<?> raw = SchemaTypes.rawClass(occurrence.type());
+        if (raw == null || !ConfigKeys.isModelType(raw) || Iterable.class.isAssignableFrom(raw))
+            warn(occurrence.path(), occurrence.type(), SchemaWarning.Reason.ADDRESS_DEFAULT_REFUSED, "its default holds the address \""
+                    + refused + "\", which the uri format refuses, and so does the load (new URI(value).toURL()): a file saved from the"
+                    + " defaults is refused at load. The format is kept and the default left out");
+        return false;
+    }
+
+    /**
+     * The first address of a JSON default, walked along its declared type, that the {@code uri} format
+     * refuses; null when there is none. Adapted types are not walked: their written form is theirs.
+     */
+    private @Nullable String refusedAddress(@NotNull Type type, @Nullable Object json) {
+        if (json == null || isAdapted(type)) return null;
+        final Class<?> raw = SchemaTypes.rawClass(type);
+        if (raw == null) return null;
+        if (raw == URL.class) return json instanceof String text && !ADDRESSES.validate(text).isSuccess() ? text : null;
+        if (Map.class.isAssignableFrom(raw)) {
+            final Type value = SchemaTypes.typeArgument(type, Map.class, 1);
+            if (value == null || !(json instanceof Map<?, ?> entries)) return null;
+            for (final Object entry : entries.values()) {
+                final String refused = refusedAddress(value, entry);
+                if (refused != null) return refused;
+            }
+            return null;
+        }
+        if (Iterable.class.isAssignableFrom(raw) || raw.isArray()) {
+            final Type element = raw.isArray() ? SchemaTypes.componentType(type) : SchemaTypes.typeArgument(type, Iterable.class, 0);
+            if (element == null || !(json instanceof List<?> items)) return null;
+            for (final Object item : items) {
+                final String refused = refusedAddress(element, item);
+                if (refused != null) return refused;
+            }
+            return null;
+        }
+        if (ConfigKeys.isModelType(raw) && json instanceof Map<?, ?> section) {
+            Map<TypeVariable<?>, Type> bindings = SchemaTypes.bindingsOf(type);
+            for (Class<?> owner = raw; owner != null && owner != Object.class; owner = owner.getSuperclass()) {
+                for (final Field field : owner.getDeclaredFields()) {
+                    if (ConfigKeys.isIgnoredBySerde(field)) continue;
+                    final String refused = refusedAddress(SchemaTypes.resolve(field.getGenericType(), bindings),
+                            section.get(ConfigKeys.keyOf(field, namingStrategy)));
+                    if (refused != null) return refused;
+                }
+                bindings = SchemaTypes.superclassBindings(owner, bindings);
+            }
+        }
+        return null;
     }
 
     private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Occurrence occurrence) {

@@ -24,7 +24,7 @@ Expected: every test passes, among them:
 | Suite | Proves |
 |---|---|
 | `modules/core` `SchemaGeneration*Test` | type mapping, bounds, defaults, comments, closed sections, recursion, warnings (US1, FR-001 to FR-011) |
-| `modules/core` `SchemaGenerationAddressTest` | `URL` with the `uri` format, elements included (`https://example.com/a b` refused, as the load refuses it), `URI` plain, a refused default kept with one `ADDRESS_DEFAULT_REFUSED` warning (US1 scenarios 10 and 11, FR-012) |
+| `modules/core` `SchemaGenerationAddressTest` | `URL` with the `uri` format, elements included (`https://example.com/a b` refused, as the load refuses it), `URI` plain, a refused default left out with one `ADDRESS_DEFAULT_REFUSED` warning (US1 scenarios 10 and 11, FR-012) |
 | `modules/core` `SchemaKeySupersetTest` | the schema keys cover every saved key of every test model (FR-008, SC-002) |
 | `modules/core` `ExampleModelSchemaGoldenTest` | the schema of the example model, draft-07 and 2020-12, byte for byte |
 | `modules/core` `YamlSchemaReference*Test` | first line, header kept, one line after 10 cycles, versions and migration (US1-3, US2, SC-003, SC-004) |
