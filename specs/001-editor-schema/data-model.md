@@ -182,8 +182,10 @@ save(model, file)
 
 A model **declares** `$schema` (more generally, the key of the root-key style of the format) when a root field that serde does not ignore has that key in the format, or,
 for a `Saveable`, when the save of its default instance (given to `setSchemaReference`, else built through
-the public no-argument constructor) writes that root key, decided once per class and format and kept,
-whatever the current object writes (R16).
+the public no-argument constructor) writes that root key, whatever the current object writes: decided per
+class and format, kept until the reference of the class changes; without a default instance, decided from
+the render of the current object on each save (R16). `generateSchema` decides from the default instance
+it is given.
 
 `version` is the current version of the model, read once by `setSchemaReference` from the default instance
 (R19). The file never holds more than one reference (FR-027, SC-004).

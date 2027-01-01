@@ -1116,15 +1116,16 @@ public class NTConfig {
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
         // The current version of the model, read once: every file a release writes names its schema (R19).
         updated.put(type, new SchemaReferenceSetting(reference, defaults, schemaVersion(defaults)));
-        forgetRootKeyOwnership(type);
         this.schemaReferences = Collections.unmodifiableMap(updated);
+        // After the new setting is published, so that a concurrent save cannot cache the old answer.
+        forgetRootKeyOwnership(type);
     }
 
     private synchronized void removeSchemaReference(@NotNull Class<?> type) {
         final Map<Class<?>, SchemaReferenceSetting> updated = new LinkedHashMap<>(schemaReferences);
         updated.remove(type);
-        forgetRootKeyOwnership(type);
         this.schemaReferences = Collections.unmodifiableMap(updated);
+        forgetRootKeyOwnership(type);
     }
 
     /**
