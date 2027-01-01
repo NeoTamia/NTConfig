@@ -106,7 +106,10 @@ final class ValidationModels {
      * @param walker   the walker of the format
      * @param sections the fields of each model section, with their keys, by resolved type: a generic class
      *                 used under two type arguments ({@code Box<String>}, {@code Box<Integer>}) is two
-     *                 sections
+     *                 sections, so a lookup uses the resolved type, never the raw class. A class met again
+     *                 on a descent under other type arguments is kept once, raw (its variables unresolved, as
+     *                 the walk of research R7 follows it): a section reachable only below such a raw
+     *                 re-entry, through a variable its raw form leaves unresolved, is absent
      */
     record Plan(@NotNull ModelValueWalker walker, @NotNull Map<Type, List<ModelValueWalker.Member>> sections) {
         private static final Set<Class<?>> FLOATING = Set.of(float.class, Float.class, double.class, Double.class);
