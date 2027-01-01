@@ -460,7 +460,7 @@ fixtures with the NTSchema validator against the generated schema.
 - [x] T048 [US1] Register the style in `modules/yaml/src/main/java/re/neotamia/config/yaml/YamlModule.java`.
   **Done when**: `./gradlew :modules:yaml:test --tests 'YamlModuleSchemaStyleTest'`.
   **Commit (T047, T048)**: `feat(yaml): write schema references as a header line`.
-- [ ] T049 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceTest.kt`
+- [x] T049 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/YamlSchemaReferenceTest.kt`
   (FR-022, FR-027, R15, contract schema-reference "YAML"; YAML registered with the header-line style): the
   first line of a saved file is `# yaml-language-server: $schema=<resolve(null)>` for a model without a
   version; the `@ConfigHeader` lines follow, then a blank line; a file whose header the user edited keeps
@@ -469,7 +469,7 @@ fixtures with the NTSchema validator against the generated schema.
   that comment; with no reference set, the header of the file, a hand-written reference included, is
   written back unchanged; the unknown-key report and the backup of a save are unchanged with a reference.
   **Expected red**: no reference line is written.
-- [ ] T050 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaReferences.java` (header-line
+- [x] T050 [US1] Create `modules/core/src/main/java/re/neotamia/config/SchemaReferences.java` (header-line
   splice of data-model "Reference on save") and call it in the private `save` of `NTConfig.java`, after
   `copyUserComments` and before `writeTree`. **Done when**:
   `./gradlew :modules:core:test --tests 'YamlSchemaReferenceTest'` and the whole

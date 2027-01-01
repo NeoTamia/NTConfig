@@ -327,6 +327,9 @@ public class NTConfig {
                         fileLosesKeys, describeUnknownKeys(path, found.inFile(), found.inMemoryOnly(), backupPath), null));
             }
             if (fileTree != null) copyUserComments(fileTree, rendered);
+            final SchemaReferenceSetting referenceSetting = schemaReferences.get(config.getClass());
+            SchemaReferences.splice(rendered, getSchemaReferenceStyle(fileConfig.configFormat()),
+                    referenceSetting == null ? null : referenceSetting.reference().resolve(null));
 
             fileConfig.setSerdeContext(conversion.serdeContext());
             writeTree(rendered, fileConfig);
