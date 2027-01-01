@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -129,20 +130,66 @@ final class SchemaGenerator {
         return shape;
     }
 
-    /**
-     * The shape of an occurrence: an adapter wins (research R10), then the scalar and text rows with the
-     * bounds of the field contributors, written once (R7), then the model classes; {@code any()} for a type
-     * no row maps.
-     */
     private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Occurrence occurrence) {
-        final Type type = occurrence.type();
+        return shapeOf(occurrence.field(), occurrence.type(), occurrence.renderedValue(), occurrence.fieldValue(), occurrence.path());
+    }
+
+    /**
+     * The shape of a declared type: an adapter wins (research R10), then the scalar and text rows with the
+     * bounds of the field contributors, written once (R7), then the containers, in the order of the
+     * serializers of night-config (a map, then any iterable or array), then the model classes;
+     * {@code any()} for a type no row maps.
+     *
+     * @param field         the field the type belongs to (the bounds of its items too)
+     * @param type          the resolved type
+     * @param renderedValue the rendered value of the occurrence, null for an item or a map value
+     * @param fieldValue    the value in the instance, {@link #NO_INSTANCE_VALUE} for an item or a map value
+     * @param path          the path of the key; the items and the values of a map share it
+     */
+    private @NotNull SchemaBuilder<?, ?> shapeOf(@NotNull Field field, @NotNull Type type, @Nullable Object renderedValue,
+                                                 @Nullable Object fieldValue, @NotNull Path path) {
         if (isAdapted(type)) return Schemas.any();
         final Class<?> raw = SchemaTypes.rawClass(type);
         if (raw == null) return Schemas.any();
         final SchemaTypeShapes.Leaf leaf = SchemaTypeShapes.leafOf(raw);
-        if (leaf != null) return bounded(leaf, occurrence.field(), raw);
-        if (ConfigKeys.isModelType(raw)) return modelSection(raw, type, occurrence.renderedValue(), occurrence.fieldValue(), occurrence.path());
+        if (leaf != null) return bounded(leaf, field, raw);
+        if (Map.class.isAssignableFrom(raw)) return mapShape(field, type, path);
+        if (Iterable.class.isAssignableFrom(raw) || raw.isArray()) {
+            final Type element = raw.isArray() ? SchemaTypes.componentType(type) : SchemaTypes.typeArgument(type, Iterable.class, 0);
+            final SchemaBuilder<?, ?> items = element == null ? Schemas.any() : itemShape(field, element, path);
+            return Set.class.isAssignableFrom(raw) ? Schemas.set(items) : Schemas.list(items);
+        }
+        if (ConfigKeys.isModelType(raw)) return modelSection(raw, type, renderedValue, fieldValue, path);
         return Schemas.any();
+    }
+
+    /**
+     * The shape of the items of a list or of the values of a map: one shape for every entry, with no
+     * rendered value of its own; a model class gets the defaults of a fresh instance (research R4, R5).
+     */
+    private @NotNull SchemaBuilder<?, ?> itemShape(@NotNull Field field, @NotNull Type element, @NotNull Path path) {
+        return shapeOf(field, element, null, NO_INSTANCE_VALUE, path);
+    }
+
+    /**
+     * A map with text keys is a map of its values; with other keys the serializer refuses its entries, so
+     * only an empty or null default reaches here: {@code any()} with a {@code NON_TEXT_MAP_KEY} warning.
+     */
+    private @NotNull SchemaBuilder<?, ?> mapShape(@NotNull Field field, @NotNull Type type, @NotNull Path path) {
+        final Type key = SchemaTypes.typeArgument(type, Map.class, 0);
+        final Type value = SchemaTypes.typeArgument(type, Map.class, 1);
+        if (key == null || value == null) return Schemas.any();
+        if (key != String.class) {
+            warn(path, type, SchemaWarning.Reason.NON_TEXT_MAP_KEY, "its keys are " + key.getTypeName()
+                    + ", not texts: the serializer refuses such a map with entries, so it is described as any value");
+            return Schemas.any();
+        }
+        return Schemas.map(itemShape(field, value, path));
+    }
+
+    private void warn(@NotNull Path path, @NotNull Type type, @NotNull SchemaWarning.Reason reason, @NotNull String detail) {
+        warnings.add(new SchemaWarning(path, type.getTypeName(), reason, "The key " + path + " (" + type.getTypeName() + ") is described "
+                + "permissively: " + detail + "."));
     }
 
     /** Writes the final bounds of the field contributors to a numeric leaf, once. */

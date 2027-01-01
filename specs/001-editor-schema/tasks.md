@@ -313,7 +313,7 @@ the key-superset test passes for every test model.
   resolution) in `SchemaGenerator.java`. **Done when**:
   `./gradlew :modules:core:test --tests 'SchemaGenerationSectionsTest'`.
   **Commit (T032, T033)**: `feat(core): describe nested sections`.
-- [ ] T034 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationContainersTest.kt`
+- [x] T034 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationContainersTest.kt`
   (FR-002; type mapping rows `Set` to `Map<K, V>`): sets are unique lists, lists, iterables and arrays
   (primitive ones too, with the bounds on the items) are lists, nested lists, `Map<String, V>` a map of
   `V`, `Map<Int, V>` `any()` with a `NON_TEXT_MAP_KEY` warning at its path (data-model.md
@@ -323,7 +323,7 @@ the key-superset test passes for every test model.
   class (empty or not: the written items are the default of the list key) with a public no-argument
   constructor get the per-key defaults of a fresh instance, none otherwise (FR-007, R4; moved here from
   T032, since lists are `any()` until T035). **Expected red**: containers are `any()` (the fallback of T025).
-- [ ] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
+- [x] T035 [US1] Implement the container rows in `SchemaTypeShapes.java` and `SchemaGenerator.java`.
   **Done when**: `./gradlew :modules:core:test --tests 'SchemaGenerationContainersTest'`.
   **Commit (T034, T035)**: `feat(core): describe lists, sets and dictionaries`.
 - [ ] T074 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/schema/SchemaGenerationAddressTest.kt`

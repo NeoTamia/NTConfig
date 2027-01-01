@@ -18,7 +18,9 @@ import java.util.StringJoiner;
 /**
  * Resolves the declared types of the fields of a model through the type arguments of its owner
  * (data-model "Field occurrence", declared type): {@code Holder<String>} gives its field {@code T value}
- * the type {@code String}. A type variable with no binding, and a wildcard, stay as they are.
+ * the type {@code String}. A wildcard with an upper bound other than {@code Object} resolves to that bound
+ * ({@code ? extends B} holds B values; Kotlin writes it for the covariant arguments of a field type); a type
+ * variable with no binding, {@code ?} and {@code ? super X} stay as they are.
  */
 final class SchemaTypes {
     private SchemaTypes() {}
@@ -74,6 +76,11 @@ final class SchemaTypes {
             if (component instanceof Class<?> componentClass) return Array.newInstance(componentClass, 0).getClass();
             return new GenericArray(component);
         }
+        if (type instanceof WildcardType wildcard && wildcard.getLowerBounds().length == 0 && wildcard.getUpperBounds().length == 1
+                && wildcard.getUpperBounds()[0] != Object.class)
+            // `? extends B`, which Kotlin writes for the covariant arguments of a field type
+            // (`List<List<Int>>` is `List<? extends List<Integer>>`): the values are B.
+            return resolve(wildcard.getUpperBounds()[0], bindings);
         return type;
     }
 
@@ -91,6 +98,49 @@ final class SchemaTypes {
             return component == null ? null : Array.newInstance(component, 0).getClass();
         }
         return null;
+    }
+
+    /**
+     * The type argument a resolved type gives to a type parameter of one of its supertypes:
+     * {@code typeArgument(List<String>, Iterable.class, 0)} is {@code String}.
+     *
+     * @param type   the resolved type
+     * @param target the generic supertype, a class or an interface
+     * @param index  the index of the type parameter of {@code target}
+     * @return the argument, resolved as far as the declarations allow, or null when {@code type} does not
+     *         give one (a raw type)
+     */
+    static @Nullable Type typeArgument(@NotNull Type type, @NotNull Class<?> target, int index) {
+        final Class<?> raw = rawClass(type);
+        if (raw == null || !target.isAssignableFrom(raw)) return null;
+        if (raw == target) {
+            if (!(type instanceof ParameterizedType parameterized)) return null;
+            final Type[] arguments = parameterized.getActualTypeArguments();
+            return index < arguments.length ? arguments[index] : null;
+        }
+        final Map<TypeVariable<?>, Type> bindings = bindingsOf(type);
+        if (raw.getTypeParameters().length > 0 && bindings.isEmpty()) return null;
+        final Type superclass = raw.getGenericSuperclass();
+        if (superclass != null) {
+            final Type found = typeArgument(resolve(superclass, bindings), target, index);
+            if (found != null) return found;
+        }
+        for (final Type implemented : raw.getGenericInterfaces()) {
+            final Type found = typeArgument(resolve(implemented, bindings), target, index);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /**
+     * The type of the items of an array.
+     *
+     * @param type a resolved array type
+     * @return the component type
+     */
+    static @NotNull Type componentType(@NotNull Type type) {
+        if (type instanceof GenericArrayType array) return array.getGenericComponentType();
+        return ((Class<?>) type).getComponentType();
     }
 
     /**
