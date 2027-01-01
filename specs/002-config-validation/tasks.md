@@ -301,7 +301,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   `./gradlew :modules:core:test --tests 'DefaultFillTest' --tests 'NTConfigCategoriesTest'`,
   `./gradlew :modules:json:test --tests 'JsonEmptyFileTest'` and `./gradlew test`. **Commit (T022, T023)**: `feat(core)!: fill the absent keys with their default value
   and warn`.
-- [ ] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
+- [x] T024 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/ImplicitConversionTest.kt`
   (FR-010, FR-011, FR-014, R8, R20, data-model.md `Probe kind`, contract report rows): `ratio: 2.0` gives
   `decimal-for-integer` WARNING and loads `2`; `precise: 9007199254740993` gives
   `ntconfig:precision-loss` WARNING and loads; in YAML, `precise: 9223372036854775808` (2^63),
@@ -330,13 +330,13 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   date-time for `moment` loads; a TOML native date for `day` gives no anomaly. **Expected red**: no
   `ntconfig:precision-loss` anomaly, and `path`/`small`/`moment` fail through night-config or escape as raw
   exceptions.
-- [ ] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/ValueChecks.java` (precision loss and
+- [x] T025 [US1] Create `modules/core/src/main/java/re/neotamia/config/ValueChecks.java` (precision loss and
   the `FLOATING`, `TEXT_TYPE` and `UNREADABLE_TEXT` probes through `SerdeContext.deserialize(Object, Type)`,
   catching every exception of the conversion, only on values with no conversion error at or above their
   path, R8) and run it from `ConfigValidation`. **Done when**:
   `./gradlew :modules:core:test --tests 'ImplicitConversionTest'`. **Commit (T024, T025)**:
   `feat(core): report the implicit conversions of a load`.
-- [ ] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AdapterAndBackstopTest.kt`
+- [x] T026 [US1] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/AdapterAndBackstopTest.kt`
   (R4, R8, edge case "fields converted by an adapter"): `AdaptedModel` with both fields `"bad"` gives two
   `ntconfig:adapter` errors at their paths with the message of the adapter, whose test adapter throws an
   `IllegalArgumentException` (a raw exception of a standalone conversion, caught by the probe, R8); `AssertedModel` with both fields
@@ -357,7 +357,7 @@ paths; load `lenient.yml` with a receiver: exactly two warnings in one `VALIDATI
   without `name` reports one `ntconfig:assertion` at `$.name` through the backstop with the hint
   `(from the defaults of <class>)` (moved from T022, which has no backstop yet). **Expected red**: the
   adapter error is a plain `NTConfigException` of the first field.
-- [ ] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
+- [x] T027 [US1] Add the `ADAPTER` probe to `ValueChecks.java` and create
   `modules/core/src/main/java/re/neotamia/config/DeserializationBackstop.java` (the Java field chain of the
   exception, as `SerdeErrorFormatter` reads it, mapped to keys through `ModelValueWalker`, R4), with a
   `catch (Exception)` (an `Error` propagates, R4), wrapping the `deserializeFields` call of `loadFromConfig` and

@@ -820,7 +820,7 @@ public class NTConfig {
             // absent keys keep the values of the instance (research R27 of spec 002).
             final ConfigValidation.Outcome outcome = validation.check(path, fileConfig, instance.getClass(), fileConfig.configFormat(),
                     DefaultFiller.Source.instance(instance), instance, strict, false);
-            deserializeTree(outcome.tree(), instance, conversion);
+            validation.deserialize(path, outcome, instance, conversion.serdeContext());
             warnValidation(path, outcome.report());
             return instance;
         }
@@ -969,7 +969,7 @@ public class NTConfig {
         readFile(fileConfig);
         final ConfigValidation.Outcome outcome = validation.check(fileConfig.getNioPath(), fileConfig, clazz, fileConfig.configFormat(),
                 DefaultFiller.Source.defaultsOf(instance), instance, strict, false);
-        deserializeTree(outcome.tree(), instance, conversion);
+        validation.deserialize(fileConfig.getNioPath(), outcome, instance, conversion.serdeContext());
         warnValidation(fileConfig.getNioPath(), outcome.report());
         return instance;
     }
@@ -985,21 +985,6 @@ public class NTConfig {
             return clazz.getDeclaredConstructor().newInstance();
         } catch (Exception e) {
             throw new RuntimeException("Failed to create instance of class: " + clazz.getName(), e);
-        }
-    }
-
-    /**
-     * Deserializes a validated and filled tree into a model object that is not a {@code Saveable} root.
-     *
-     * @param tree       the filled tree
-     * @param instance   the object to fill
-     * @param conversion the naming strategy and the context of the format of the file
-     */
-    private <T> void deserializeTree(@NotNull Config tree, @NotNull T instance, @NotNull Conversion conversion) throws NTConfigException {
-        try {
-            conversion.serdeContext().getDeserializer().deserializeFields(tree, instance);
-        } catch (SerdeException e) {
-            throw new NTConfigException(SerdeErrorFormatter.buildSerdeMessage("deserialize", instance.getClass().getName(), e), e);
         }
     }
 
@@ -1106,10 +1091,21 @@ public class NTConfig {
      * @return true if an adapter handles the type
      */
     public boolean hasTypeAdapter(@NotNull Type type) {
+        return typeAdapterFor(type) != null;
+    }
+
+    /**
+     * The first type adapter registered with {@link #registerTypeAdapter(TypeAdapter)} that handles a type,
+     * to name it in a report (spec 002).
+     *
+     * @param type the declared type
+     * @return the adapter, or null when none handles the type
+     */
+    @Nullable TypeAdapter<?, ?> typeAdapterFor(@NotNull Type type) {
         for (TypeAdapter<?, ?> adapter : typeAdapters) {
-            if (adapter.canHandle(type)) return true;
+            if (adapter.canHandle(type)) return adapter;
         }
-        return false;
+        return null;
     }
 
     /**

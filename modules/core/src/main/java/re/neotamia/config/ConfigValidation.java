@@ -32,10 +32,14 @@ final class ConfigValidation {
     /**
      * The filled tree of a call and its report.
      *
-     * @param tree   the filled copy of the read tree, the one to deserialize
-     * @param report the report of the filled tree
+     * @param tree       the filled copy of the read tree, the one to deserialize
+     * @param report     the report of the filled tree
+     * @param model      the model class
+     * @param validation the validation model of the class and the format
+     * @param filled     the keys the fill gave a value, for the hints of a later anomaly
      */
-    record Outcome(@NotNull Config tree, @NotNull ValidationReport report) {}
+    record Outcome(@NotNull Config tree, @NotNull ValidationReport report, @NotNull Class<?> model, @NotNull ValidationModels.Model validation,
+                   @NotNull List<ReportMessages.FilledKey> filled) {}
 
     /**
      * Fills the absent keys of a read tree and validates the filled copy against the model (research R2 and
@@ -62,7 +66,8 @@ final class ConfigValidation {
         final List<Anomaly> anomalies = new ArrayList<>(checks.report().anomalies());
         anomalies.addAll(checks.anomalies());
         anomalies.addAll(fill.anomalies());
-        return new Outcome(fill.tree(), ReportMessages.withSources(ValidationReport.of(anomalies), fill.filled()));
+        return new Outcome(fill.tree(), ReportMessages.withSources(ValidationReport.of(anomalies), fill.filled()), model, validationModel,
+                fill.filled());
     }
 
     /**
@@ -85,6 +90,31 @@ final class ConfigValidation {
         if (!outcome.report().isSuccess())
             throw new NTConfigValidationException(file, outcome.report(), NTConfigValidationException.Operation.LOAD);
         return outcome;
+    }
+
+    /**
+     * Deserializes a validated tree into a model object, with the backstop of research R4: any exception of
+     * the deserialization ({@code catch (Exception)}, an {@code Error} propagates) becomes an anomaly of the
+     * report, which then refuses the load.
+     *
+     * @param file         the file the tree was read from
+     * @param outcome      the validated tree and its report
+     * @param instance     the object to fill, not a {@code Saveable}
+     * @param serdeContext the serde context of the format
+     * @throws NTConfigValidationException when night-config refuses the tree
+     */
+    void deserialize(@NotNull Path file, @NotNull Outcome outcome, @NotNull Object instance,
+                     @NotNull re.neotamia.nightconfig.core.serde.SerdeContext serdeContext) {
+        try {
+            serdeContext.getDeserializer().deserializeFields(outcome.tree(), instance);
+        } catch (Exception e) {
+            final List<Anomaly> anomalies = new ArrayList<>(outcome.report().anomalies());
+            anomalies.add(DeserializationBackstop.anomalyOf(e, outcome.model(), outcome.validation().plan(), outcome.tree()));
+            final ValidationReport report = ReportMessages.withSources(ValidationReport.of(anomalies), outcome.filled());
+            final NTConfigValidationException refused = new NTConfigValidationException(file, report, NTConfigValidationException.Operation.LOAD);
+            refused.initCause(e);
+            throw refused;
+        }
     }
 
     /**

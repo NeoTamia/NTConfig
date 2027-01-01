@@ -112,8 +112,10 @@ final class ValidationModels {
      *                 on a descent under other type arguments is kept once, raw (its variables unresolved, as
      *                 the walk of research R7 follows it): a section reachable only below such a raw
      *                 re-entry, through a variable its raw form leaves unresolved, is absent
+     * @param adapters the name of the type adapter registered on NTConfig that converts a type
      */
-    record Plan(@NotNull ModelValueWalker walker, @NotNull Map<Type, List<ModelValueWalker.Member>> sections) {
+    record Plan(@NotNull ModelValueWalker walker, @NotNull Map<Type, List<ModelValueWalker.Member>> sections,
+                @NotNull java.util.function.Function<Type, String> adapters) {
         private static final Set<Class<?>> FLOATING = Set.of(float.class, Float.class, double.class, Double.class);
         /** The temporals the fork reads from a text, with a format the schema checks. */
         private static final Set<Class<?>> READABLE_TEMPORALS = Set.of(LocalDate.class, LocalTime.class, LocalDateTime.class, Instant.class);
@@ -245,7 +247,11 @@ final class ValidationModels {
             throw new NTConfigException("Cannot build a default instance of " + model.getName() + ": it has no public no-argument constructor");
         final SchemaDocument schema = ntConfig.validationSchema(model, defaults, format);
         final ModelValueWalker walker = ntConfig.walker(format);
-        return new Model(schema, Validator.of(schema, NORMAL), Validator.of(schema, STRICT), new Plan(walker, sections(walker, model)));
+        final java.util.function.Function<Type, String> adapters = type -> {
+            final Object adapter = ntConfig.typeAdapterFor(type);
+            return adapter == null ? "a type adapter" : adapter.getClass().getName();
+        };
+        return new Model(schema, Validator.of(schema, NORMAL), Validator.of(schema, STRICT), new Plan(walker, sections(walker, model), adapters));
     }
 
     /**

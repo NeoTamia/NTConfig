@@ -67,7 +67,8 @@ final class ValueChecks {
                 case FLOATING -> floating(visit, serdeContext);
                 case TEXT_TYPE -> visit.value() instanceof String ? textType(visit, serdeContext) : null;
                 case UNREADABLE_TEXT -> visit.value() instanceof String ? unreadableText(visit, serdeContext) : null;
-                case ADAPTER, NONE -> null;
+                case ADAPTER -> adapter(visit, serdeContext, plan);
+                case NONE -> null;
             };
             if (anomaly != null) anomalies.add(anomaly);
         }
@@ -152,6 +153,18 @@ final class ValueChecks {
                 .foundValue(exact)
                 .message("The integer " + exact + " is not exactly representable as a " + type + ": it is read as " + BigDecimal.valueOf(converted)
                         .toPlainString() + ".")
+                .build();
+    }
+
+    /** A value the type adapter of its field refuses: the message of the adapter (edge case of spec 002). */
+    private static @Nullable Anomaly adapter(@NotNull ModelValueWalker.Visit visit, @NotNull SerdeContext serdeContext,
+                                             @NotNull ValidationModels.Plan plan) {
+        final String failure = conversionFailure(visit, serdeContext);
+        if (failure == null) return null;
+        final String adapter = plan.adapters().apply(visit.type());
+        return Anomaly.builder(visit.path(), NTConfigCategories.ADAPTER).expected("value accepted by " + adapter)
+                .foundValue(ReadTreeValues.toJson(visit.value()))
+                .message("The type adapter " + adapter + " refuses " + Anomaly.render(ReadTreeValues.toJson(visit.value())) + ": " + failure + ".")
                 .build();
     }
 
