@@ -45,10 +45,10 @@ final class ValidationModels {
     private static final ValidationOptions NORMAL = ValidationOptions.builder().severity(Category.UNKNOWN_KEY, Severity.WARNING)
             .severity(Category.DUPLICATE, Severity.WARNING).build();
     /**
-     * The options of the strict mode: the defaults of NTSchema, where an unknown key and a duplicate item of a
-     * set are errors.
+     * The options of the strict mode: the defaults of NTSchema (an unknown key and a duplicate item of a set
+     * are errors), and a whole decimal for an integer is an error too (research R12).
      */
-    private static final ValidationOptions STRICT = ValidationOptions.defaults();
+    private static final ValidationOptions STRICT = ValidationOptions.builder().severity(Category.DECIMAL_FOR_INTEGER, Severity.ERROR).build();
 
     private final NTConfig ntConfig;
     private final Map<Key, Model> models = new ConcurrentHashMap<>();

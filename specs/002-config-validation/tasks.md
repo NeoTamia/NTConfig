@@ -454,7 +454,7 @@ errors, globally or per call; `ntconfig:default-filled` stays a warning (R27).
 **Independent Test**: `lenient.yml` loads with two warnings in normal mode and fails with two errors in
 strict mode.
 
-- [ ] T035 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/StrictValidationTest.kt`
+- [x] T035 [US4] Write `modules/core/src/test/kotlin/re/neotamia/config/validation/StrictValidationTest.kt`
   (US4 scenarios 2 to 4 and 6, FR-040, FR-041, FR-043, R12, contract report "Strict" column):
   `setStrictMode(true)` and `lenient.yml` plus `precise: 9007199254740993` fail with three errors
   (`unknown-key`, `decimal-for-integer`, `ntconfig:precision-loss`), nothing written, the instance
@@ -463,7 +463,7 @@ strict mode.
   server is at `$.servers[1].nmae` and its message contains `"host"` or the closest known key; `prot`
   suggests `"port"`. **Expected red**: in strict mode `decimal-for-integer` and `ntconfig:precision-loss`
   stay warnings and the load succeeds.
-- [ ] T036 [US4] Set the strict options (`decimal-for-integer -> ERROR`) in `ValidationModels.java` and
+- [x] T036 [US4] Set the strict options (`decimal-for-integer -> ERROR`) in `ValidationModels.java` and
   apply `withSeverity(NTConfigCategories.PRECISION_LOSS, ERROR)` to the merged report in strict mode in
   `ConfigValidation.java`; extend the Javadoc of `Strictness.java` and `NTConfig.setStrictMode` (contract
   java-api "Strictness"). **Done when**: `./gradlew :modules:core:test --tests 'StrictValidationTest'`.

@@ -1966,6 +1966,12 @@ public class NTConfig {
      * untouched. When the same operation also migrated the file, the backup taken by the migration
      * is kept.
      * <p>
+     * On a load and on {@code validate} (spec 002), strict mode also makes the implicit conversions errors
+     * of the report: a whole decimal for an integer ({@code decimal-for-integer}) and a number a
+     * floating-point field does not hold exactly ({@code ntconfig:precision-loss}). The load then throws an
+     * {@link NTConfigValidationException} with every error, and the instance is left as it was. A key the
+     * file lacks stays a warning ({@code ntconfig:default-filled}) in strict mode too.
+     * <p>
      * A load cannot check the unknown keys of a root {@link Saveable} or {@link SaveableCommented}
      * model, since that would run its {@code save}: a strict load of such a model succeeds whatever
      * keys the file holds, and only the next save refuses them.
